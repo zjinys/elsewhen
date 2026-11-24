@@ -16,6 +16,7 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
   final _focusNode = FocusNode();
   bool _isSubmitting = false;
   bool _showInputGuide = false;
+  bool _recordMode = false;
   String? _completionMarker;
   String _completionQuery = '';
   String? _pendingSubmissionText;
@@ -126,9 +127,19 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
   Future<void> _handleSubmit({
     ChatInputMode mode = ChatInputMode.generate,
   }) async {
-    final recordOnly = mode == ChatInputMode.recordOnly;
-    final text = _controller.text.trim();
-    if (text.isEmpty || _isSubmitting) return;
+    final rawText = _controller.text.trim();
+    if (rawText.isEmpty || _isSubmitting) return;
+
+    final isSlashPrefix = rawText.startsWith('//') || rawText.startsWith('>');
+    final effectiveRecordOnly =
+        _recordMode || isSlashPrefix || mode == ChatInputMode.recordOnly;
+    final text = isSlashPrefix
+        ? (rawText.startsWith('//')
+            ? rawText.substring(2).trim()
+            : rawText.substring(1).trim())
+        : rawText;
+    if (text.isEmpty) return;
+    final recordOnly = effectiveRecordOnly;
 
     final conversationId = ref.read(selectedConversationIdProvider);
     if (conversationId == null) {
@@ -414,6 +425,76 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
                   )
                 : const SizedBox.shrink(),
           ),
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 6),
+            child: Row(
+              children: [
+                Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _recordMode = !_recordMode),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _recordMode
+                            ? AppTheme.accentPrimary.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _recordMode
+                              ? AppTheme.accentPrimary.withValues(alpha: 0.35)
+                              : AppTheme.surface3.withValues(alpha: 0.5),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _recordMode
+                                ? Icons.edit_note_rounded
+                                : Icons.chat_bubble_outline_rounded,
+                            size: 13,
+                            color: _recordMode
+                                ? AppTheme.accentPrimary
+                                : AppTheme.textTertiary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _recordMode ? '随手记事 (直存账本)' : 'AI 对话',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: _recordMode
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
+                              color: _recordMode
+                                  ? AppTheme.accentPrimary
+                                  : AppTheme.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (!_recordMode) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '以 // 开头可快速存证',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textTertiary.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
           // 统一输入条组件（主对话 / 知识页 / 目标讨论共用同一套几何）。
           ComposerField(
             controller: _controller,
@@ -421,15 +502,19 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
             enabled: !_isSubmitting,
             hintText: isGenerating
                 ? context.l10n.thinkingNext
-                : context.l10n.inputMessage,
+                : (_recordMode
+                    ? '随手记录事实，回车直接存入不可变账本...'
+                    : context.l10n.inputMessage),
             hintStyle: TextStyle(fontSize: scale.input),
             textStyle: TextStyle(fontSize: scale.input),
             onSubmit: _handleSubmit,
             canSend: !busy,
             spinning: busy || (_isSubmitting && _controller.text.isEmpty),
-            sendTooltip: isGenerating && queueEnabled
-                ? context.l10n.queueNext
-                : context.l10n.send,
+            sendTooltip: _recordMode
+                ? '存入账本'
+                : (isGenerating && queueEnabled
+                    ? context.l10n.queueNext
+                    : context.l10n.send),
             leading: _showInputGuide
                 ? IconButton(
                     tooltip: context.l10n.closeInputFormat,
