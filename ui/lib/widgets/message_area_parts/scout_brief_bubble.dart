@@ -57,14 +57,7 @@ class ScoutBriefBubble extends ConsumerWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
                 onTap: () {
-                  ref
-                      .read(scoutWorkspaceProvider.notifier)
-                      .set(ScoutWorkspace.discover);
-                  ref.read(scoutProductViewProvider.notifier).set('signals');
-                  ref.read(scoutProductQueryProvider.notifier).set('');
-                  ref.read(scoutSourceFilterProvider.notifier).set(null);
-                  ref.read(scoutProductSourcesProvider.notifier).clear();
-                  ref.read(sidebarTabProvider.notifier).set(SidebarTab.scout);
+                  showScoutLens(context, initialData: data);
                 },
                 child: Container(
                   padding: EdgeInsets.symmetric(

@@ -41,10 +41,9 @@ import '../providers/conversation_provider.dart';
 import '../providers/state_holder.dart';
 import '../providers/wiki_provider.dart';
 import 'wiki_page_detail_view.dart';
+import 'scout_lens_panel.dart';
 import '../providers/todo_provider.dart';
 import '../providers/settings_provider.dart';
-import '../providers/scout_research_provider.dart';
-import '../providers/scout_provider.dart';
 
 import 'dart:convert';
 

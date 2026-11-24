@@ -435,7 +435,7 @@ pub(crate) fn execute(
                 .downcast_ref::<super::budget::RequestBudgetError>()
                 .is_some()
             {
-                let text = "本轮必要上下文超过预算；输入和已完成步骤已保存。请检查模型的上下文窗口设置，或减少本轮附带资料、分批读取工具结果";
+                let text = "本轮要阅读与处理的参考资料较长，超出了当前模型的单轮上下文预算；输入和已完成步骤已保存。你可以尝试指定单篇知识页或重点拆解，或在设置中调大模型的上下文窗口";
                 ("budget", text)
             } else {
                 // Never persist raw provider bodies/URLs/arguments in diagnostics.
