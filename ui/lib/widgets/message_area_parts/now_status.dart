@@ -34,31 +34,36 @@ class NowStatusIconButton extends StatelessWidget {
                 ? AppTheme.accentPrimary.withValues(alpha: 0.18)
                 : AppTheme.accentPrimary.withValues(alpha: 0.12))
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(6),
+          hoverColor: dark
+              ? AppTheme.surface3.withValues(alpha: 0.4)
+              : AppTheme.surface3.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(8),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: isActive
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: AppTheme.accentPrimary.withValues(alpha: 0.35),
-                      width: 0.5,
-                    ),
-                  )
-                : null,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: isActive
+                    ? AppTheme.accentPrimary.withValues(alpha: 0.45)
+                    : (dark
+                        ? AppTheme.surface3.withValues(alpha: 0.35)
+                        : AppTheme.surface3.withValues(alpha: 0.5)),
+                width: 0.5,
+              ),
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 15, color: effective),
-                const SizedBox(width: 4),
+                Icon(icon, size: 14, color: effective),
+                const SizedBox(width: 5),
                 Text(
                   label,
                   style: TextStyle(
                     fontSize: TypographyTokens.secondary,
-                    fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                     color: effective,
                   ),
                 ),
@@ -113,7 +118,11 @@ class _NowStatus extends ConsumerWidget {
     final activeGoals = ref.watch(activeGoalsProvider).value ?? const [];
     // 目标为空时入口仍必须显示：目标功能没有独立一级 tab，这里是唯一入口，
     // 显示为「目标 0」会让人以为无路可走。
-    final goalLabel = context.l10n.goalSummaryCount(activeGoals.length);
+    final goalLabel = activeGoals.isEmpty
+        ? context.l10n.goals
+        : (context.l10n.localeName.startsWith('zh')
+            ? '目标${activeGoals.length}'
+            : context.l10n.goalSummaryCount(activeGoals.length));
     final activeCompanion = ref.watch(activeCompanionIdProvider);
     final dark = AppTheme.brightness == Brightness.dark;
     return GlassPanel(
@@ -127,22 +136,11 @@ class _NowStatus extends ConsumerWidget {
         builder: (context, constraints) {
           // 自然宽度紧凑规范化后仅约 400px，断点取 480 留出安全余量，大屏绝不折行。
           final compact = constraints.maxWidth < 480;
-          final wide = constraints.maxWidth >= 720;
-          final String effectiveGoalLabel;
+          final effectiveGoalLabel = goalLabel;
           final String effectiveGoalTooltip;
           if (activeGoals.isEmpty) {
-            effectiveGoalLabel = goalLabel;
             effectiveGoalTooltip = context.l10n.goals;
           } else {
-            final firstContent = activeGoals.first.content.trim();
-            final shortContent = firstContent.length > 14
-                ? '${firstContent.substring(0, 14)}…'
-                : firstContent;
-            effectiveGoalLabel = wide
-                ? (activeGoals.length > 1
-                    ? '$goalLabel · $shortContent'
-                    : '${context.l10n.goals}: $shortContent')
-                : goalLabel;
             effectiveGoalTooltip = activeGoals.first.currentFocus != null
                 ? '${activeGoals.first.content}\n${context.l10n.actionWeeks}: ${activeGoals.first.currentFocus}'
                 : activeGoals.first.content;

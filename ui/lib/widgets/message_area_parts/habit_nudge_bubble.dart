@@ -305,24 +305,56 @@ class _HabitNudgeBubbleState extends ConsumerState<HabitNudgeBubble> {
                           ),
                         ],
                       )
+                    else if (answered)
+                      Container(
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: bubbleStyle.isLight
+                              ? AppTheme.success.withValues(alpha: 0.10)
+                              : AppTheme.success.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.success.withValues(alpha: 0.28),
+                            width: 0.5,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline,
+                              size: 14,
+                              color: AppTheme.success,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              checkinText != null
+                                  ? context.l10n.recordedText(checkinText)
+                                  : (doneText.isNotEmpty ? doneText : context.l10n.recordedText('')),
+                              style: TextStyle(
+                                fontSize: scale.button,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.success,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     else
                       Text(
-                        checkinText != null
-                            ? context.l10n.recordedText(checkinText)
-                            : _statusText(
-                                response: response,
-                                snoozed: snoozed,
-                                superseded: superseded,
-                                stale: stale,
-                                planMissing: planMissing,
-                                doneText: doneText,
-                                missedText: missedText,
-                              ),
+                        _statusText(
+                          response: response,
+                          snoozed: snoozed,
+                          superseded: superseded,
+                          stale: stale,
+                          planMissing: planMissing,
+                          doneText: doneText,
+                          missedText: missedText,
+                        ),
                         style: TextStyle(
                           fontSize: scale.button,
-                          color: answered
-                              ? AppTheme.success
-                              : bubbleStyle.metadataColor,
+                          color: bubbleStyle.metadataColor,
                         ),
                       ),
                   ],

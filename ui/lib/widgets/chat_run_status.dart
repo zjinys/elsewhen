@@ -33,6 +33,17 @@ class ChatRunStatus extends ConsumerWidget {
     if (status == 'completed' || DismissedRunsStore.instance.isDismissed(run?.id)) {
       return const SizedBox.shrink();
     }
+    // 失败状态智能退场：如果会话已经有了后续消息（如用户新输入、或环境认知习惯问候），
+    // 失败横幅已经完成告知历史，立刻隐退，彻底消除遮挡输入的「僵尸横幅」。
+    if (status == 'failed') {
+      final messages = ref.watch(messagesProvider).value;
+      if (messages != null && messages.isNotEmpty) {
+        final lastMsg = messages.last;
+        if (lastMsg.id != run?.inputMessageId && lastMsg.id != run?.finalMessageId) {
+          return const SizedBox.shrink();
+        }
+      }
+    }
     final preparing = _gerundPhase(view) == 'preparing';
     final gerundIndex = ref.watch(
       _gerundPickProvider(
@@ -51,14 +62,22 @@ class ChatRunStatus extends ConsumerWidget {
             _ => _gerundLabel(context, preparing, gerundIndex),
           };
     final dark = AppTheme.brightness == Brightness.dark;
+    final isFailed = status == 'failed';
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: isFailed ? 6 : 4),
       decoration: BoxDecoration(
-        color: dark ? AppTheme.surface2.withValues(alpha: 0.85) : AppTheme.surface1,
+        color: isFailed
+            ? (dark ? const Color(0xFF281C19) : const Color(0xFFFFF3F0))
+            : (dark ? AppTheme.surface2.withValues(alpha: 0.85) : AppTheme.surface1),
         borderRadius: BorderRadius.circular(10),
-        border: DesignTokens.hairlineBorder(dark),
+        border: isFailed
+            ? Border.all(
+                color: AppTheme.warning.withValues(alpha: dark ? 0.40 : 0.45),
+                width: 0.5,
+              )
+            : DesignTokens.hairlineBorder(dark),
         boxShadow: ShadowTokens.level1(dark),
       ),
       child: Material(
@@ -67,11 +86,28 @@ class ChatRunStatus extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
+            Row(
               children: [
-                Text(label, style: const TextStyle(fontSize: 12)),
+                if (isFailed) ...[
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: AppTheme.warning,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isFailed ? FontWeight.w500 : FontWeight.normal,
+                      color: isFailed
+                          ? (dark ? const Color(0xFFFFB4A8) : const Color(0xFFBA1A1A))
+                          : AppTheme.textPrimary,
+                    ),
+                  ),
+                ),
                 if (view.active)
                   TextButton.icon(
                     onPressed:
@@ -92,16 +128,21 @@ class ChatRunStatus extends ConsumerWidget {
                 if (view.canRetry && view.connectionError == null) ...[
                   TextButton.icon(
                     onPressed: controller.retry,
-                    icon: const Icon(Icons.refresh, size: 16),
+                    icon: const Icon(Icons.refresh, size: 15),
                     label: Text(context.l10n.regenerate),
                     style: TextButton.styleFrom(
                       visualDensity: VisualDensity.compact,
+                      foregroundColor: AppTheme.accentPrimary,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 30),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
-                  TextButton.icon(
+                  IconButton(
+                    tooltip: context.l10n.cancel,
+                    icon: const Icon(Icons.close, size: 15),
+                    visualDensity: VisualDensity.compact,
+                    color: AppTheme.textSecondary,
                     onPressed: () async {
                       final runId = view.run?.id;
                       if (runId != null) {
@@ -110,15 +151,6 @@ class ChatRunStatus extends ConsumerWidget {
                       clearReplyFailed(ref, conversationId);
                       await controller.dismissOrCancel();
                     },
-                    icon: const Icon(Icons.close, size: 15),
-                    label: Text(context.l10n.cancel),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      foregroundColor: AppTheme.textSecondary,
-                    ),
                   ),
                 ],
                 if (view.connectionError != null)

@@ -270,6 +270,22 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
             ),
             const SizedBox(height: 12),
             _buildActiveSection(activeAsync),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            Center(
+              child: TextButton.icon(
+                icon: const Icon(Icons.forum_outlined, size: 15),
+                label: Text(context.l10n.goalManageInPage),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.accentPrimary,
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () {
+                  ref.read(sidebarTabProvider.notifier).set(SidebarTab.goal);
+                },
+              ),
+            ),
           ],
         ),
       );
