@@ -1,9 +1,4 @@
-//! 面板弹层的统一入口：一律 bottom sheet。
-//!
-//! 背景：「今天」行右侧各按钮（目标/待办/创建主题/审阅提议）此前各自
-//! 决定弹 dialog 还是 bottom sheet，交互方式不统一。现统一为一律
-//! bottom sheet：单手可达、内容下滑可扩到大屏，且与移动端 Material
-//! 惯例一致。此文件提供唯一的面板呈现入口与面板壳。
+//! 自适应模态架构：桌面宽屏居中卡片 Dialog，移动/窄屏标准底抽屉 BottomSheet。
 
 import 'dart:io';
 
@@ -16,14 +11,46 @@ import '../l10n/localization.dart';
 /// 移动端（Android / iOS，非 Web）判定；消息气泡长按菜单等仍在用。
 bool get isMobilePanel => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-/// 面板呈现唯一入口：一律以 bottom sheet 弹出（全平台）。
-///
-/// [sheet] 返回的应是 [AdaptivePanelSheet]（自带把手/标题/关闭行）；
-/// 内容 widget 由调用方复用同一份，不再区分桌面/移动两种骨架。
+/// 面板呈现统一自适应入口：
+/// - 桌面宽屏（>= 840px）：居中卡片 Dialog（黄金阅读宽度 580，发丝微光描边，拒绝底部升起抽屉）；
+/// - 移动端 / 窄屏（< 840px）：标准底部抽屉（BottomSheet，单手可达，带顶部拖动把手）。
 Future<T?> showPanelSheet<T>(
   BuildContext context, {
   required WidgetBuilder sheet,
 }) {
+  final size = MediaQuery.sizeOf(context);
+  final isDesktop =
+      !kIsWeb && (Platform.isLinux || Platform.isMacOS || Platform.isWindows);
+  final isWide = size.width >= 840;
+
+  if (isDesktop && isWide) {
+    return showDialog<T>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 580),
+          child: Material(
+            color: AppTheme.surface1,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: AppTheme.surface3.withValues(alpha: 0.6),
+                width: 0.5,
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            elevation: 12,
+            child: sheet(context),
+          ),
+        ),
+      ),
+    );
+  }
+
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -35,8 +62,8 @@ Future<T?> showPanelSheet<T>(
   );
 }
 
-/// 通用底部面板壳：拖动把手 + 标题/关闭行 + 内容区（限高）。
-/// 待办/目标/创建主题/审阅提议等 bottom sheet 复用。
+/// 通用自适应面板壳：
+/// 移动端展示拖动把手；桌面端自动隐藏把手并优化内边距。
 class AdaptivePanelSheet extends StatelessWidget {
   final String title;
   final WidgetBuilder builder;
@@ -53,14 +80,19 @@ class AdaptivePanelSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final isDesktopDialog = !kIsWeb &&
+        (Platform.isLinux || Platform.isMacOS || Platform.isWindows) &&
+        size.width >= 840;
+
     return SafeArea(
-      top: false,
+      top: !isDesktopDialog,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const _SheetHandle(),
+          if (!isDesktopDialog) const _SheetHandle(),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 8, 4),
+            padding: EdgeInsets.fromLTRB(20, isDesktopDialog ? 16 : 0, 8, 8),
             child: Row(
               children: [
                 Expanded(
@@ -82,6 +114,7 @@ class AdaptivePanelSheet extends StatelessWidget {
               ],
             ),
           ),
+          if (isDesktopDialog) const Divider(height: 1),
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(

@@ -230,13 +230,45 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: palette.surface2,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(radiusMedium),
-          borderSide: BorderSide.none,
-        ),
-        contentPadding: const EdgeInsets.all(space4),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         hintStyle: TextStyle(color: palette.textTertiary, fontSize: 14),
         labelStyle: TextStyle(color: palette.textSecondary, fontSize: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMedium),
+          borderSide: BorderSide(
+            color: palette.surface3.withValues(alpha: 0.6),
+            width: 0.5,
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMedium),
+          borderSide: BorderSide(
+            color: palette.surface3.withValues(alpha: 0.6),
+            width: 0.5,
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMedium),
+          borderSide: BorderSide(
+            color: palette.accentPrimary,
+            width: 1.5,
+          ),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMedium),
+          borderSide: BorderSide(
+            color: palette.error,
+            width: 1,
+          ),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusMedium),
+          borderSide: BorderSide(
+            color: palette.error,
+            width: 1.5,
+          ),
+        ),
       ),
       // 滚动条：桌面常驻细轨（4px，hover 加粗由 Scrollbar 自身处理），
       // 移动端自动隐去（thumbVisibility 由平台缺省决定，移动端捏合不出现）。
@@ -361,10 +393,14 @@ class AppTheme {
     String? hintText,
     String? labelText,
     Widget? prefixIcon,
+    Widget? suffixIcon,
   }) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(radiusMedium),
-      borderSide: BorderSide(color: surface3),
+      borderSide: BorderSide(
+        color: surface3.withValues(alpha: 0.6),
+        width: 0.5,
+      ),
     );
     return InputDecoration(
       hintText: hintText,
@@ -372,11 +408,12 @@ class AppTheme {
       labelText: labelText,
       labelStyle: TextStyle(fontSize: 12, color: textSecondary),
       prefixIcon: prefixIcon,
+      suffixIcon: suffixIcon,
       prefixIconConstraints: prefixIcon == null
           ? null
           : const BoxConstraints(minWidth: 36, minHeight: 36),
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       filled: true,
       fillColor: surface2,
       border: border,
@@ -384,6 +421,14 @@ class AppTheme {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(radiusMedium),
         borderSide: BorderSide(color: accentPrimary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(radiusMedium),
+        borderSide: BorderSide(color: error, width: 1),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(radiusMedium),
+        borderSide: BorderSide(color: error, width: 1.5),
       ),
     );
   }
