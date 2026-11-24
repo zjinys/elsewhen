@@ -81,6 +81,7 @@ class _ChatCompanionWorkspaceState
   late final _CompanionHost _host;
   late final Future<void> Function(_PanelRequest) _openCallback;
   _PanelRequest? _request;
+  final List<_PanelRequest> _history = [];
   FocusNode? _previousFocus;
 
   @override
@@ -111,15 +112,30 @@ class _ChatCompanionWorkspaceState
       return;
     }
     if (_request == null) _previousFocus = FocusManager.instance.primaryFocus;
-    _request?.complete();
+    if (_request != null) {
+      _history.removeWhere((item) => item.id == request.id);
+      _history.add(_request!);
+      if (_history.length > 5) _history.removeAt(0);
+    }
     setState(() => _request = request);
     ref.read(activeCompanionIdProvider.notifier).set(request.id);
     await request.done.future;
   }
 
+  void _popHistory() {
+    if (_history.isEmpty) return;
+    final previous = _history.removeLast();
+    setState(() => _request = previous);
+    ref.read(activeCompanionIdProvider.notifier).set(previous.id);
+  }
+
   void _close() {
     if (_request == null) return;
     _request!.complete();
+    for (final item in _history) {
+      item.complete();
+    }
+    _history.clear();
     setState(() => _request = null);
     ref.read(activeCompanionIdProvider.notifier).set(null);
     final previous = _previousFocus;
@@ -136,6 +152,10 @@ class _ChatCompanionWorkspaceState
       _host.available = null;
     }
     _request?.complete();
+    for (final item in _history) {
+      item.complete();
+    }
+    _history.clear();
     super.dispose();
   }
 
@@ -147,9 +167,18 @@ class _ChatCompanionWorkspaceState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           child: Row(
             children: [
+              if (_history.isNotEmpty) ...[
+                IconButton(
+                  tooltip: context.l10n.backToList,
+                  onPressed: _popHistory,
+                  icon: const Icon(Icons.arrow_back_ios_new, size: 14),
+                  visualDensity: VisualDensity.compact,
+                ),
+                const SizedBox(width: 4),
+              ],
               Expanded(
                 child: Text(
                   request.title(context),
