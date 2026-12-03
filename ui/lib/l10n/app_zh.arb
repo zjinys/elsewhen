@@ -4831,6 +4831,205 @@
   "wikiNoHeadings": "暂无小节标题",
   "wikiBackToTop": "回到顶部",
   "wikiEndOfArticle": "全文完",
-"baiduSearchDescription": "百度千帆网页搜索，需要 API Key",
-"baiduSearchKeyHint": "在 qianfan.cloud.baidu.com 获取千帆 API Key"
+  "baiduSearchDescription": "百度千帆网页搜索，需要 API Key",
+  "baiduSearchKeyHint": "在 qianfan.cloud.baidu.com 获取千帆 API Key",
+  "backgroundTaskQueued": "{queued} 排队",
+  "@backgroundTaskQueued": {
+    "placeholders": {
+      "queued": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskLastRunFailed": "上次运行失败",
+  "backgroundTaskLastRunInterrupted": "上次运行中断",
+  "backgroundTaskLastRunCancelled": "上次运行已取消",
+  "backgroundTaskLastRunCompleted": "上次运行已完成",
+  "backgroundTaskUpdateTask": "更新后台任务",
+  "backgroundTaskLoadTasks": "读取后台任务",
+  "backgroundTaskNoBackgroundTasks": "当前没有后台任务",
+  "backgroundTaskActive": "进行中",
+  "backgroundTaskFailed": "未完成",
+  "backgroundTaskNoActiveOrQueuedTasks": "当前没有运行中或排队中的任务",
+  "backgroundTaskNoRecentFailedTasks": "近期没有失败或中断的任务",
+  "backgroundTaskNoRecentCompletedTasks": "近期没有已完成的任务",
+  "backgroundTaskViewFailed": "查看未完成任务 ({failedCount})",
+  "@backgroundTaskViewFailed": {
+    "placeholders": {
+      "failedCount": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskViewCompleted": "查看已完成任务 ({completedCount})",
+  "@backgroundTaskViewCompleted": {
+    "placeholders": {
+      "completedCount": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskOpenConversation": "前往对话",
+  "backgroundTaskRunAgain": "重新运行",
+  "backgroundTaskCancelQueuedTask": "取消排队",
+  "backgroundTaskStop": "停止",
+  "backgroundTaskDismiss": "已阅",
+  "backgroundTaskRunning": "运行中",
+  "backgroundTaskQueuedState": "排队中",
+  "backgroundTaskStopping": "正在停止",
+  "backgroundTaskPageReady": "已生成",
+  "backgroundTaskCancelled": "已取消",
+  "backgroundTaskInterrupted": "已中断",
+  "backgroundTaskIncomplete": "未完成",
+  "backgroundTaskWaitingInQueue": "等待执行",
+  "backgroundTaskStoppingDetail": "正在停止生成",
+  "backgroundTaskPageAvailableNotificationFollowsTheCurrentReply": "知识页可打开；结果通知将在本轮回复结束后发送",
+  "backgroundTaskSynthesisComplete": "已整理完成",
+  "backgroundTaskCancelledDetail": "已手动取消",
+  "backgroundTaskInterruptedDetail": "进程中断，未自动重放",
+  "backgroundTaskIncompleteDetail": "未能完成整理",
+  "backgroundTaskFindingSources": "检索资料",
+  "backgroundTaskWritingSynthesis": "撰写整理",
+  "backgroundTaskCheckingEvidence": "核验依据",
+  "backgroundTaskReadingIdentifiedEvidence": "补读已定位的依据",
+  "backgroundTaskReadingAndSummarizing": "阅读与整理资料",
+  "backgroundTaskVerifyingAnEvidenceGap": " · 核验具体资料缺口",
+  "backgroundTaskClarifyingEvidenceLimits": " · 说明资料不足与适用边界",
+  "backgroundTaskRevisingAgainstReviewFindings": " · 根据核验结果修订正文",
+  "backgroundTaskRequests": " · {requests} 次请求",
+  "@backgroundTaskRequests": {
+    "placeholders": {
+      "requests": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskRunningQueued": "运行中 · {count} 排队",
+  "@backgroundTaskRunningQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskTooltip": "对话后台任务：{state}",
+  "@backgroundTaskTooltip": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundTaskLatest": "后台任务 · {state}：「{title}」",
+  "@backgroundTaskLatest": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundTaskTitle": "对话后台任务",
+  "providerCapabilitiesLimitsMustBePositiveIntegers": "限额必须是正整数",
+  "providerCapabilitiesReopenProviderSettings": "请重新打开渠道设置",
+  "providerCapabilitiesProviderCapabilitiesAndRequests": "渠道能力与请求诊断",
+  "providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr": "仅填写已从渠道或文档核实的物理限额；留空表示未知。记录绑定当前渠道和模型，过期后不再使用。保存表示你已核对下方依据。",
+  "providerCapabilitiesContextWindowTokens": "总窗口（token）",
+  "providerCapabilitiesInputLimitTokens": "独立输入上限（token）",
+  "providerCapabilitiesOutputLimitTokens": "独立输出上限（token）",
+  "providerCapabilitiesSource": "依据来源",
+  "providerCapabilitiesVerifiedDocumentation": "已核实文档",
+  "providerCapabilitiesReportedByProvider": "渠道明确报告",
+  "providerCapabilitiesDocumentationOrProviderReference": "文档或渠道报告依据",
+  "providerCapabilitiesValidUntilISO8601": "有效期截止（ISO 8601）",
+  "providerCapabilitiesOutputLimitIncludesReasoningTokens": "输出上限包含推理 token",
+  "providerCapabilitiesYes": "是",
+  "providerCapabilitiesNo": "否",
+  "providerCapabilitiesRecentRequestsReadOnlyUpTo100": "最近请求（只读，最多 100 个）",
+  "providerCapabilitiesNoRequestDiagnosticsYet": "尚无请求诊断",
+  "providerCapabilitiesClearCapabilityRecord": "清除能力记录",
+  "providerCapabilitiesSaveVerifiedCapabilities": "保存已核实能力",
+  "providerCapabilitiesAction": "能力依据与诊断",
+  "pageKindQueryResult": "查询整理",
+  "captureRecordMode": "随手记事 (直存账本)",
+  "captureChatMode": "AI 对话",
+  "capturePrefixHint": "以 // 开头可快速存证",
+  "captureRecordHint": "随手记录事实，回车直接存入不可变账本...",
+  "captureSave": "存入账本",
+  "memoryCandidatesConfirmHint": "确认后会加入个人记忆",
+  "memoryClaimUpdated": "记忆声明已更新 ({id})",
+  "@memoryClaimUpdated": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptError": "错误: {error}",
+  "@receiptError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiTagFormat": "形式",
+  "wikiTagApplicability": "适用性",
+  "wikiTagUncategorized": "未分类",
+  "scoutSignalRating": "评分",
+  "scoutSignalReviews": "评价",
+  "scoutSignalRank": "榜位",
+  "scoutSignalPrice": "价格",
+  "scoutSignalPricing": "定价",
+  "scoutPayWhatYouWant": "随意付",
+  "scoutSignalLastUpdated": "最后更新",
+  "scoutSignalUpdated": "更新",
+  "scoutSignalStatus": "状态",
+  "scoutSignalLicense": "许可",
+  "scoutSignalCategory": "分类",
+  "scoutSignalSeller": "卖家",
+  "scoutSignalDeveloper": "开发者",
+  "scoutReviewCount": "{count} 条",
+  "@scoutReviewCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "scoutRankValue": "{count} 名",
+  "@scoutRankValue": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "monthsAgo": "{count} 个月前",
+  "@monthsAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "yearsAgo": "{count} 年前",
+  "@yearsAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalEntryCount": "目标{count}",
+  "@goalEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wikiTagCategoryHelp": "建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。"
 }

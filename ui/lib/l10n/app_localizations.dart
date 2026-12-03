@@ -15003,6 +15003,594 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'在 qianfan.cloud.baidu.com 获取千帆 API Key'**
   String get baiduSearchKeyHint;
+
+  /// No description provided for @backgroundTaskQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'{queued} 排队'**
+  String backgroundTaskQueued(int queued);
+
+  /// No description provided for @backgroundTaskLastRunFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次运行失败'**
+  String get backgroundTaskLastRunFailed;
+
+  /// No description provided for @backgroundTaskLastRunInterrupted.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次运行中断'**
+  String get backgroundTaskLastRunInterrupted;
+
+  /// No description provided for @backgroundTaskLastRunCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次运行已取消'**
+  String get backgroundTaskLastRunCancelled;
+
+  /// No description provided for @backgroundTaskLastRunCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次运行已完成'**
+  String get backgroundTaskLastRunCompleted;
+
+  /// No description provided for @backgroundTaskUpdateTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新后台任务'**
+  String get backgroundTaskUpdateTask;
+
+  /// No description provided for @backgroundTaskLoadTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取后台任务'**
+  String get backgroundTaskLoadTasks;
+
+  /// No description provided for @backgroundTaskNoBackgroundTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前没有后台任务'**
+  String get backgroundTaskNoBackgroundTasks;
+
+  /// No description provided for @backgroundTaskActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get backgroundTaskActive;
+
+  /// No description provided for @backgroundTaskFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未完成'**
+  String get backgroundTaskFailed;
+
+  /// No description provided for @backgroundTaskNoActiveOrQueuedTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前没有运行中或排队中的任务'**
+  String get backgroundTaskNoActiveOrQueuedTasks;
+
+  /// No description provided for @backgroundTaskNoRecentFailedTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'近期没有失败或中断的任务'**
+  String get backgroundTaskNoRecentFailedTasks;
+
+  /// No description provided for @backgroundTaskNoRecentCompletedTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'近期没有已完成的任务'**
+  String get backgroundTaskNoRecentCompletedTasks;
+
+  /// No description provided for @backgroundTaskViewFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看未完成任务 ({failedCount})'**
+  String backgroundTaskViewFailed(int failedCount);
+
+  /// No description provided for @backgroundTaskViewCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看已完成任务 ({completedCount})'**
+  String backgroundTaskViewCompleted(int completedCount);
+
+  /// No description provided for @backgroundTaskOpenConversation.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往对话'**
+  String get backgroundTaskOpenConversation;
+
+  /// No description provided for @backgroundTaskRunAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新运行'**
+  String get backgroundTaskRunAgain;
+
+  /// No description provided for @backgroundTaskCancelQueuedTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消排队'**
+  String get backgroundTaskCancelQueuedTask;
+
+  /// No description provided for @backgroundTaskStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止'**
+  String get backgroundTaskStop;
+
+  /// No description provided for @backgroundTaskDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'已阅'**
+  String get backgroundTaskDismiss;
+
+  /// No description provided for @backgroundTaskRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中'**
+  String get backgroundTaskRunning;
+
+  /// No description provided for @backgroundTaskQueuedState.
+  ///
+  /// In zh, this message translates to:
+  /// **'排队中'**
+  String get backgroundTaskQueuedState;
+
+  /// No description provided for @backgroundTaskStopping.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在停止'**
+  String get backgroundTaskStopping;
+
+  /// No description provided for @backgroundTaskPageReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'已生成'**
+  String get backgroundTaskPageReady;
+
+  /// No description provided for @backgroundTaskCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get backgroundTaskCancelled;
+
+  /// No description provided for @backgroundTaskInterrupted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已中断'**
+  String get backgroundTaskInterrupted;
+
+  /// No description provided for @backgroundTaskIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'未完成'**
+  String get backgroundTaskIncomplete;
+
+  /// No description provided for @backgroundTaskWaitingInQueue.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待执行'**
+  String get backgroundTaskWaitingInQueue;
+
+  /// No description provided for @backgroundTaskStoppingDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在停止生成'**
+  String get backgroundTaskStoppingDetail;
+
+  /// No description provided for @backgroundTaskPageAvailableNotificationFollowsTheCurrentReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'知识页可打开；结果通知将在本轮回复结束后发送'**
+  String get backgroundTaskPageAvailableNotificationFollowsTheCurrentReply;
+
+  /// No description provided for @backgroundTaskSynthesisComplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'已整理完成'**
+  String get backgroundTaskSynthesisComplete;
+
+  /// No description provided for @backgroundTaskCancelledDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'已手动取消'**
+  String get backgroundTaskCancelledDetail;
+
+  /// No description provided for @backgroundTaskInterruptedDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'进程中断，未自动重放'**
+  String get backgroundTaskInterruptedDetail;
+
+  /// No description provided for @backgroundTaskIncompleteDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能完成整理'**
+  String get backgroundTaskIncompleteDetail;
+
+  /// No description provided for @backgroundTaskFindingSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'检索资料'**
+  String get backgroundTaskFindingSources;
+
+  /// No description provided for @backgroundTaskWritingSynthesis.
+  ///
+  /// In zh, this message translates to:
+  /// **'撰写整理'**
+  String get backgroundTaskWritingSynthesis;
+
+  /// No description provided for @backgroundTaskCheckingEvidence.
+  ///
+  /// In zh, this message translates to:
+  /// **'核验依据'**
+  String get backgroundTaskCheckingEvidence;
+
+  /// No description provided for @backgroundTaskReadingIdentifiedEvidence.
+  ///
+  /// In zh, this message translates to:
+  /// **'补读已定位的依据'**
+  String get backgroundTaskReadingIdentifiedEvidence;
+
+  /// No description provided for @backgroundTaskReadingAndSummarizing.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读与整理资料'**
+  String get backgroundTaskReadingAndSummarizing;
+
+  /// No description provided for @backgroundTaskVerifyingAnEvidenceGap.
+  ///
+  /// In zh, this message translates to:
+  /// **' · 核验具体资料缺口'**
+  String get backgroundTaskVerifyingAnEvidenceGap;
+
+  /// No description provided for @backgroundTaskClarifyingEvidenceLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **' · 说明资料不足与适用边界'**
+  String get backgroundTaskClarifyingEvidenceLimits;
+
+  /// No description provided for @backgroundTaskRevisingAgainstReviewFindings.
+  ///
+  /// In zh, this message translates to:
+  /// **' · 根据核验结果修订正文'**
+  String get backgroundTaskRevisingAgainstReviewFindings;
+
+  /// No description provided for @backgroundTaskRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **' · {requests} 次请求'**
+  String backgroundTaskRequests(int requests);
+
+  /// No description provided for @backgroundTaskRunningQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行中 · {count} 排队'**
+  String backgroundTaskRunningQueued(int count);
+
+  /// No description provided for @backgroundTaskTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话后台任务：{state}'**
+  String backgroundTaskTooltip(String state);
+
+  /// No description provided for @backgroundTaskLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'后台任务 · {state}：「{title}」'**
+  String backgroundTaskLatest(String state, String title);
+
+  /// No description provided for @backgroundTaskTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话后台任务'**
+  String get backgroundTaskTitle;
+
+  /// No description provided for @providerCapabilitiesLimitsMustBePositiveIntegers.
+  ///
+  /// In zh, this message translates to:
+  /// **'限额必须是正整数'**
+  String get providerCapabilitiesLimitsMustBePositiveIntegers;
+
+  /// No description provided for @providerCapabilitiesReopenProviderSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'请重新打开渠道设置'**
+  String get providerCapabilitiesReopenProviderSettings;
+
+  /// No description provided for @providerCapabilitiesProviderCapabilitiesAndRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'渠道能力与请求诊断'**
+  String get providerCapabilitiesProviderCapabilitiesAndRequests;
+
+  /// No description provided for @providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅填写已从渠道或文档核实的物理限额；留空表示未知。记录绑定当前渠道和模型，过期后不再使用。保存表示你已核对下方依据。'**
+  String get providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr;
+
+  /// No description provided for @providerCapabilitiesContextWindowTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'总窗口（token）'**
+  String get providerCapabilitiesContextWindowTokens;
+
+  /// No description provided for @providerCapabilitiesInputLimitTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立输入上限（token）'**
+  String get providerCapabilitiesInputLimitTokens;
+
+  /// No description provided for @providerCapabilitiesOutputLimitTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立输出上限（token）'**
+  String get providerCapabilitiesOutputLimitTokens;
+
+  /// No description provided for @providerCapabilitiesSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'依据来源'**
+  String get providerCapabilitiesSource;
+
+  /// No description provided for @providerCapabilitiesVerifiedDocumentation.
+  ///
+  /// In zh, this message translates to:
+  /// **'已核实文档'**
+  String get providerCapabilitiesVerifiedDocumentation;
+
+  /// No description provided for @providerCapabilitiesReportedByProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'渠道明确报告'**
+  String get providerCapabilitiesReportedByProvider;
+
+  /// No description provided for @providerCapabilitiesDocumentationOrProviderReference.
+  ///
+  /// In zh, this message translates to:
+  /// **'文档或渠道报告依据'**
+  String get providerCapabilitiesDocumentationOrProviderReference;
+
+  /// No description provided for @providerCapabilitiesValidUntilISO8601.
+  ///
+  /// In zh, this message translates to:
+  /// **'有效期截止（ISO 8601）'**
+  String get providerCapabilitiesValidUntilISO8601;
+
+  /// No description provided for @providerCapabilitiesOutputLimitIncludesReasoningTokens.
+  ///
+  /// In zh, this message translates to:
+  /// **'输出上限包含推理 token'**
+  String get providerCapabilitiesOutputLimitIncludesReasoningTokens;
+
+  /// No description provided for @providerCapabilitiesYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'是'**
+  String get providerCapabilitiesYes;
+
+  /// No description provided for @providerCapabilitiesNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'否'**
+  String get providerCapabilitiesNo;
+
+  /// No description provided for @providerCapabilitiesRecentRequestsReadOnlyUpTo100.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近请求（只读，最多 100 个）'**
+  String get providerCapabilitiesRecentRequestsReadOnlyUpTo100;
+
+  /// No description provided for @providerCapabilitiesNoRequestDiagnosticsYet.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚无请求诊断'**
+  String get providerCapabilitiesNoRequestDiagnosticsYet;
+
+  /// No description provided for @providerCapabilitiesClearCapabilityRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除能力记录'**
+  String get providerCapabilitiesClearCapabilityRecord;
+
+  /// No description provided for @providerCapabilitiesSaveVerifiedCapabilities.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存已核实能力'**
+  String get providerCapabilitiesSaveVerifiedCapabilities;
+
+  /// No description provided for @providerCapabilitiesAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'能力依据与诊断'**
+  String get providerCapabilitiesAction;
+
+  /// No description provided for @pageKindQueryResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'查询整理'**
+  String get pageKindQueryResult;
+
+  /// No description provided for @captureRecordMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'随手记事 (直存账本)'**
+  String get captureRecordMode;
+
+  /// No description provided for @captureChatMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 对话'**
+  String get captureChatMode;
+
+  /// No description provided for @capturePrefixHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以 // 开头可快速存证'**
+  String get capturePrefixHint;
+
+  /// No description provided for @captureRecordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'随手记录事实，回车直接存入不可变账本...'**
+  String get captureRecordHint;
+
+  /// No description provided for @captureSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'存入账本'**
+  String get captureSave;
+
+  /// No description provided for @memoryCandidatesConfirmHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认后会加入个人记忆'**
+  String get memoryCandidatesConfirmHint;
+
+  /// No description provided for @memoryClaimUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆声明已更新 ({id})'**
+  String memoryClaimUpdated(String id);
+
+  /// No description provided for @receiptError.
+  ///
+  /// In zh, this message translates to:
+  /// **'错误: {error}'**
+  String receiptError(String error);
+
+  /// No description provided for @wikiTagFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'形式'**
+  String get wikiTagFormat;
+
+  /// No description provided for @wikiTagApplicability.
+  ///
+  /// In zh, this message translates to:
+  /// **'适用性'**
+  String get wikiTagApplicability;
+
+  /// No description provided for @wikiTagUncategorized.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分类'**
+  String get wikiTagUncategorized;
+
+  /// No description provided for @scoutSignalRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'评分'**
+  String get scoutSignalRating;
+
+  /// No description provided for @scoutSignalReviews.
+  ///
+  /// In zh, this message translates to:
+  /// **'评价'**
+  String get scoutSignalReviews;
+
+  /// No description provided for @scoutSignalRank.
+  ///
+  /// In zh, this message translates to:
+  /// **'榜位'**
+  String get scoutSignalRank;
+
+  /// No description provided for @scoutSignalPrice.
+  ///
+  /// In zh, this message translates to:
+  /// **'价格'**
+  String get scoutSignalPrice;
+
+  /// No description provided for @scoutSignalPricing.
+  ///
+  /// In zh, this message translates to:
+  /// **'定价'**
+  String get scoutSignalPricing;
+
+  /// No description provided for @scoutPayWhatYouWant.
+  ///
+  /// In zh, this message translates to:
+  /// **'随意付'**
+  String get scoutPayWhatYouWant;
+
+  /// No description provided for @scoutSignalLastUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'最后更新'**
+  String get scoutSignalLastUpdated;
+
+  /// No description provided for @scoutSignalUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新'**
+  String get scoutSignalUpdated;
+
+  /// No description provided for @scoutSignalStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态'**
+  String get scoutSignalStatus;
+
+  /// No description provided for @scoutSignalLicense.
+  ///
+  /// In zh, this message translates to:
+  /// **'许可'**
+  String get scoutSignalLicense;
+
+  /// No description provided for @scoutSignalCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类'**
+  String get scoutSignalCategory;
+
+  /// No description provided for @scoutSignalSeller.
+  ///
+  /// In zh, this message translates to:
+  /// **'卖家'**
+  String get scoutSignalSeller;
+
+  /// No description provided for @scoutSignalDeveloper.
+  ///
+  /// In zh, this message translates to:
+  /// **'开发者'**
+  String get scoutSignalDeveloper;
+
+  /// No description provided for @scoutReviewCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条'**
+  String scoutReviewCount(String count);
+
+  /// No description provided for @scoutRankValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 名'**
+  String scoutRankValue(String count);
+
+  /// No description provided for @monthsAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个月前'**
+  String monthsAgo(int count);
+
+  /// No description provided for @yearsAgo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 年前'**
+  String yearsAgo(int count);
+
+  /// No description provided for @goalEntryCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标{count}'**
+  String goalEntryCount(int count);
+
+  /// No description provided for @wikiTagCategoryHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。'**
+  String get wikiTagCategoryHelp;
 }
 
 class _AppLocalizationsDelegate

@@ -30,7 +30,7 @@ class ChatBackgroundTasksButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tasks = ref.watch(chatBackgroundTasksProvider).value ?? const [];
     if (tasks.isEmpty) return const SizedBox.shrink();
-    final zh = context.l10n.localeName.startsWith('zh');
+    final strings = context.l10n;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final running = tasks.any(
       (t) => t.status == 'running' || t.status == 'cancelling',
@@ -57,28 +57,22 @@ class ChatBackgroundTasksButton extends ConsumerWidget {
     final String tooltip;
     final String? activeLabel;
     if (running) {
-      activeLabel = zh
-          ? '运行中${queued > 0 ? ' · $queued 排队' : ''}'
-          : 'Running${queued > 0 ? ' · $queued queued' : ''}';
-      tooltip = zh
-          ? '对话后台任务：$activeLabel'
-          : 'Background chat tasks: $activeLabel';
+      activeLabel = queued > 0
+          ? strings.backgroundTaskRunningQueued(queued)
+          : strings.backgroundTaskRunning;
+      tooltip = strings.backgroundTaskTooltip(activeLabel);
     } else if (queued > 0) {
-      activeLabel = zh ? '$queued 排队' : '$queued queued';
-      tooltip = zh
-          ? '对话后台任务：$activeLabel'
-          : 'Background chat tasks: $activeLabel';
+      activeLabel = strings.backgroundTaskQueued(queued);
+      tooltip = strings.backgroundTaskTooltip(activeLabel);
     } else {
       activeLabel = null;
       final latestState = switch (latest.status) {
-        'failed' => zh ? '上次运行失败' : 'Last run failed',
-        'interrupted' => zh ? '上次运行中断' : 'Last run interrupted',
-        'cancelled' => zh ? '上次运行已取消' : 'Last run cancelled',
-        _ => zh ? '上次运行已完成' : 'Last run completed',
+        'failed' => strings.backgroundTaskLastRunFailed,
+        'interrupted' => strings.backgroundTaskLastRunInterrupted,
+        'cancelled' => strings.backgroundTaskLastRunCancelled,
+        _ => strings.backgroundTaskLastRunCompleted,
       };
-      tooltip = zh
-          ? '后台任务 · $latestState：「${latest.title}」'
-          : 'Background tasks · $latestState: “${latest.title}”';
+      tooltip = strings.backgroundTaskLatest(latestState, latest.title);
     }
 
     final isOpen = ref.watch(activeCompanionIdProvider) == 'background_tasks';
@@ -132,9 +126,7 @@ class ChatBackgroundTasksButton extends ConsumerWidget {
           onTap: () => showChatCompanion(
             context,
             id: 'background_tasks',
-            title: (ctx) => ctx.l10n.localeName.startsWith('zh')
-                ? '对话后台任务'
-                : 'Background chat tasks',
+            title: (ctx) => ctx.l10n.backgroundTaskTitle,
             builder: (_, embedded) => _TasksDialogBody(embedded: embedded),
           ),
           borderRadius: BorderRadius.circular(8),
@@ -243,7 +235,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
 
   @override
   Widget build(BuildContext context) {
-    final zh = context.l10n.localeName.startsWith('zh');
+    final strings = context.l10n;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(chatBackgroundTasksProvider);
     final tasks = state.value ?? const [];
@@ -256,7 +248,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
         ref.invalidate(chatBackgroundTasksProvider);
       } catch (error) {
         if (context.mounted) {
-          showAppError(context, zh ? '更新后台任务' : 'Update task', error);
+          showAppError(context, strings.backgroundTaskUpdateTask, error);
         }
       }
     }
@@ -265,7 +257,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
       return Padding(
         padding: const EdgeInsets.all(14),
         child: AppErrorMessage(
-          action: zh ? '读取后台任务' : 'Load tasks',
+          action: strings.backgroundTaskLoadTasks,
           error: state.error!,
         ),
       );
@@ -279,7 +271,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
             Icon(Icons.inbox_outlined, size: 32, color: AppTheme.textTertiary),
             const SizedBox(height: 10),
             Text(
-              zh ? '当前没有后台任务' : 'No background tasks',
+              strings.backgroundTaskNoBackgroundTasks,
               style: TextStyle(
                 fontSize: TypographyTokens.body,
                 color: AppTheme.textSecondary,
@@ -308,7 +300,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
             child: Row(
               children: [
                 _FilterTabChip(
-                  label: zh ? '进行中' : 'Active',
+                  label: strings.backgroundTaskActive,
                   count: activeCount,
                   selected: _filter == _TaskFilter.active,
                   dark: dark,
@@ -316,7 +308,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                 ),
                 const SizedBox(width: 6),
                 _FilterTabChip(
-                  label: zh ? '未完成' : 'Failed',
+                  label: strings.backgroundTaskFailed,
                   count: failedCount,
                   selected: _filter == _TaskFilter.failed,
                   alertTint: failedCount > 0,
@@ -325,7 +317,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                 ),
                 const SizedBox(width: 6),
                 _FilterTabChip(
-                  label: zh ? '已完成' : 'Completed',
+                  label: strings.completed,
                   count: completedCount,
                   selected: _filter == _TaskFilter.completed,
                   dark: dark,
@@ -333,7 +325,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                 ),
                 const SizedBox(width: 6),
                 _FilterTabChip(
-                  label: zh ? '全部' : 'All',
+                  label: strings.l6All778fc,
                   count: tasks.length,
                   selected: _filter == _TaskFilter.all,
                   dark: dark,
@@ -352,7 +344,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
               children: [
                 if (state.hasError) ...[
                   AppErrorMessage(
-                    action: zh ? '读取后台任务' : 'Load tasks',
+                    action: strings.backgroundTaskLoadTasks,
                     error: state.error!,
                   ),
                   const SizedBox(height: 10),
@@ -366,15 +358,13 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                         Text(
                           switch (_filter) {
                             _TaskFilter.active =>
-                              zh
-                                  ? '当前没有运行中或排队中的任务'
-                                  : 'No active or queued tasks',
+                              strings.backgroundTaskNoActiveOrQueuedTasks,
                             _TaskFilter.failed =>
-                              zh ? '近期没有失败或中断的任务' : 'No recent failed tasks',
+                              strings.backgroundTaskNoRecentFailedTasks,
                             _TaskFilter.completed =>
-                              zh ? '近期没有已完成的任务' : 'No recent completed tasks',
+                              strings.backgroundTaskNoRecentCompletedTasks,
                             _TaskFilter.all =>
-                              zh ? '当前没有后台任务' : 'No background tasks',
+                              strings.backgroundTaskNoBackgroundTasks,
                           },
                           style: TextStyle(
                             fontSize: TypographyTokens.secondary,
@@ -388,9 +378,7 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                             onPressed: () =>
                                 setState(() => _filter = _TaskFilter.failed),
                             child: Text(
-                              zh
-                                  ? '查看未完成任务 ($failedCount)'
-                                  : 'View failed ($failedCount)',
+                              strings.backgroundTaskViewFailed(failedCount),
                             ),
                           ),
                         ] else if (_filter == _TaskFilter.active &&
@@ -400,9 +388,9 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                             onPressed: () =>
                                 setState(() => _filter = _TaskFilter.completed),
                             child: Text(
-                              zh
-                                  ? '查看已完成任务 ($completedCount)'
-                                  : 'View completed ($completedCount)',
+                              strings.backgroundTaskViewCompleted(
+                                completedCount,
+                              ),
                             ),
                           ),
                         ],
@@ -420,7 +408,6 @@ class _TasksDialogBodyState extends ConsumerState<_TasksDialogBody> {
                       isCurrentConversation:
                           currentConversationId ==
                           visible[index].conversationId,
-                      zh: zh,
                       dark: dark,
                       onOpenConversation:
                           currentConversationId == visible[index].conversationId
@@ -577,7 +564,6 @@ class _TaskCard extends StatelessWidget {
   final ChatBackgroundTaskDto task;
   final int? queuePosition;
   final bool isCurrentConversation;
-  final bool zh;
   final bool dark;
   final VoidCallback? onOpenConversation;
   final VoidCallback? onOpenPage;
@@ -589,7 +575,6 @@ class _TaskCard extends StatelessWidget {
     required this.task,
     required this.queuePosition,
     required this.isCurrentConversation,
-    required this.zh,
     required this.dark,
     this.onOpenConversation,
     this.onOpenPage,
@@ -601,11 +586,12 @@ class _TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRunning = task.status == 'running';
-    final statusStyle = _statusStyle(task.status, zh);
+    final strings = context.l10n;
+    final statusStyle = _statusStyle(task.status, strings);
     final displayTitle = queuePosition != null
         ? '$queuePosition. ${task.title}'
         : task.title;
-    final detail = _detailText(task, zh, context.l10n);
+    final detail = _detailText(task, strings);
     final error = task.errorText?.trim();
     final surface = isRunning
         ? (dark ? AppTheme.surface3 : AppTheme.surface1)
@@ -769,7 +755,7 @@ class _TaskCard extends StatelessWidget {
                           ),
                           onPressed: onOpenPage,
                           icon: const Icon(Icons.article_outlined, size: 14),
-                          label: Text(zh ? '打开知识页' : 'Open knowledge page'),
+                          label: Text(strings.artifactOpenPage),
                         ),
                       if (onOpenConversation != null)
                         OutlinedButton.icon(
@@ -787,7 +773,7 @@ class _TaskCard extends StatelessWidget {
                           ),
                           onPressed: onOpenConversation,
                           icon: const Icon(Icons.forum_outlined, size: 14),
-                          label: Text(zh ? '前往对话' : 'Open conversation'),
+                          label: Text(strings.backgroundTaskOpenConversation),
                         ),
                       if (onRetry != null)
                         OutlinedButton.icon(
@@ -807,10 +793,10 @@ class _TaskCard extends StatelessWidget {
                           icon: const Icon(Icons.refresh_rounded, size: 14),
                           label: Text(
                             task.status == 'interrupted'
-                                ? (zh ? '继续' : 'Continue')
+                                ? (strings.entityContinue)
                                 : task.status == 'cancelled'
-                                ? (zh ? '重新运行' : 'Run again')
-                                : (zh ? '重试' : 'Retry'),
+                                ? (strings.backgroundTaskRunAgain)
+                                : (strings.retry),
                           ),
                         ),
                       if (onCancel != null)
@@ -838,8 +824,8 @@ class _TaskCard extends StatelessWidget {
                           ),
                           label: Text(
                             task.status == 'queued'
-                                ? (zh ? '取消排队' : 'Cancel queued task')
-                                : (zh ? '停止' : 'Stop'),
+                                ? (strings.backgroundTaskCancelQueuedTask)
+                                : (strings.backgroundTaskStop),
                           ),
                         ),
                       if (onDismiss != null)
@@ -857,7 +843,7 @@ class _TaskCard extends StatelessWidget {
                             ),
                           ),
                           onPressed: onDismiss,
-                          child: Text(zh ? '已阅' : 'Dismiss'),
+                          child: Text(strings.backgroundTaskDismiss),
                         ),
                     ],
                   ),
@@ -940,47 +926,53 @@ class _StatusPill extends StatelessWidget {
 
 ({String label, Color color}) _statusStyle(
   String status,
-  bool zh,
+  AppLocalizations strings,
 ) => switch (status) {
-  'running' => (label: zh ? '运行中' : 'Running', color: AppTheme.accentInk),
-  'queued' => (label: zh ? '排队中' : 'Queued', color: AppTheme.warning),
-  'cancelling' => (label: zh ? '正在停止' : 'Stopping', color: AppTheme.warning),
-  'pending_delivery' => (
-    label: zh ? '已生成' : 'Page ready',
+  'running' => (
+    label: strings.backgroundTaskRunning,
     color: AppTheme.accentInk,
   ),
-  'completed' => (label: zh ? '已完成' : 'Completed', color: AppTheme.success),
+  'queued' => (
+    label: strings.backgroundTaskQueuedState,
+    color: AppTheme.warning,
+  ),
+  'cancelling' => (
+    label: strings.backgroundTaskStopping,
+    color: AppTheme.warning,
+  ),
+  'pending_delivery' => (
+    label: strings.backgroundTaskPageReady,
+    color: AppTheme.accentInk,
+  ),
+  'completed' => (label: strings.completed, color: AppTheme.success),
   'cancelled' => (
-    label: zh ? '已取消' : 'Cancelled',
+    label: strings.backgroundTaskCancelled,
     color: AppTheme.textTertiary,
   ),
-  'interrupted' => (label: zh ? '已中断' : 'Interrupted', color: AppTheme.error),
-  'failed' => (label: zh ? '未完成' : 'Incomplete', color: AppTheme.error),
+  'interrupted' => (
+    label: strings.backgroundTaskInterrupted,
+    color: AppTheme.error,
+  ),
+  'failed' => (label: strings.backgroundTaskIncomplete, color: AppTheme.error),
   _ => (label: status, color: AppTheme.textSecondary),
 };
 
-String _detailText(
-  ChatBackgroundTaskDto task,
-  bool zh,
-  AppLocalizations strings,
-) {
+String _detailText(ChatBackgroundTaskDto task, AppLocalizations strings) {
   final phaseLabel = switch (task.status) {
-    'queued' => zh ? '等待执行' : 'Waiting in queue',
-    'cancelling' => zh ? '正在停止生成' : 'Stopping',
+    'queued' => strings.backgroundTaskWaitingInQueue,
+    'cancelling' => strings.backgroundTaskStoppingDetail,
     'pending_delivery' =>
-      zh
-          ? '知识页可打开；结果通知将在本轮回复结束后发送'
-          : 'Page available; notification follows the current reply',
-    'completed' => zh ? '已整理完成' : 'Synthesis complete',
-    'cancelled' => zh ? '已手动取消' : 'Cancelled',
-    'interrupted' => zh ? '进程中断，未自动重放' : 'Interrupted',
-    'failed' => zh ? '未能完成整理' : 'Incomplete',
+      strings.backgroundTaskPageAvailableNotificationFollowsTheCurrentReply,
+    'completed' => strings.backgroundTaskSynthesisComplete,
+    'cancelled' => strings.backgroundTaskCancelledDetail,
+    'interrupted' => strings.backgroundTaskInterruptedDetail,
+    'failed' => strings.backgroundTaskIncompleteDetail,
     _ => switch (task.phase) {
-      'discovering' => zh ? '检索资料' : 'Finding sources',
-      'writing_background_result' => zh ? '撰写整理' : 'Writing synthesis',
-      'checking_knowledge_answer' => zh ? '核验依据' : 'Checking evidence',
-      'verifying_evidence' => zh ? '补读已定位的依据' : 'Reading identified evidence',
-      _ => zh ? '阅读与整理资料' : 'Reading and summarizing',
+      'discovering' => strings.backgroundTaskFindingSources,
+      'writing_background_result' => strings.backgroundTaskWritingSynthesis,
+      'checking_knowledge_answer' => strings.backgroundTaskCheckingEvidence,
+      'verifying_evidence' => strings.backgroundTaskReadingIdentifiedEvidence,
+      _ => strings.backgroundTaskReadingAndSummarizing,
     },
   };
   final started = DateTime.tryParse(task.startedAt ?? '');
@@ -995,19 +987,18 @@ String _detailText(
       requests = (decoded['requests'] as num?)?.toInt() ?? 0;
       if (task.status == 'running') {
         repairText = switch (decoded['repair_action']) {
-          'verify_evidence' =>
-            zh ? ' · 核验具体资料缺口' : ' · Verifying an evidence gap',
+          'verify_evidence' => strings.backgroundTaskVerifyingAnEvidenceGap,
           'disclose_evidence_gap' =>
-            zh ? ' · 说明资料不足与适用边界' : ' · Clarifying evidence limits',
+            strings.backgroundTaskClarifyingEvidenceLimits,
           'revise_answer' =>
-            zh ? ' · 根据核验结果修订正文' : ' · Revising against review findings',
+            strings.backgroundTaskRevisingAgainstReviewFindings,
           _ => '',
         };
       }
     }
   } catch (_) {}
   final requestText = requests > 0
-      ? (zh ? ' · $requests 次请求' : ' · $requests requests')
+      ? (strings.backgroundTaskRequests(requests))
       : '';
   final when = prettyTimestamp(
     task.finishedAt ?? task.startedAt ?? task.createdAt,

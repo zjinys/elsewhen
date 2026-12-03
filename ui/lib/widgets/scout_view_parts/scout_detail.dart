@@ -182,7 +182,7 @@ class _ScoutFindingDetailState extends ConsumerState<ScoutFindingDetail> {
                   spacing: 16,
                   runSpacing: 8,
                   children: [
-                    for (final s in item.signals)
+                    for (final s in item.signals(context.l10n))
                       Text(
                         '${s.label} ${s.value}',
                         style: TextStyle(

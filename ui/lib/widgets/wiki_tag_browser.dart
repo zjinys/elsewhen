@@ -43,7 +43,6 @@ class _WikiTagPickerState extends ConsumerState<WikiTagPicker> {
   @override
   Widget build(BuildContext context) {
     final vocabulary = ref.watch(wikiTagsProvider);
-    final english = Localizations.localeOf(context).languageCode == 'en';
     return GlassDialog(
       maxWidth: 440,
       title: Text(context.l10n.tags),
@@ -108,7 +107,7 @@ class _WikiTagPickerState extends ConsumerState<WikiTagPicker> {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                             child: Text(
-                              wikiTagCategoryLabel(category, english),
+                              wikiTagCategoryLabel(category, context.l10n),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                               ),

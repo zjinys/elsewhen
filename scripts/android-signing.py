@@ -59,10 +59,15 @@ def verify_apk(apk, signer):
         [signer, "verify", "--print-certs", str(apk)],
         capture_output=True, text=True, check=True,
     )
+    # apksigner only prints public certificate information here. Keep it in CI
+    # so a parser failure can be distinguished from an actual signer mismatch.
+    print(result.stdout, end="")
     fingerprints = re.findall(
         r"^Signer #\d+ certificate SHA-256 digest: ([0-9a-f]+)$",
         result.stdout, re.MULTILINE,
     )
+    if not fingerprints:
+        raise ValueError("无法识别 apksigner 的签名指纹输出，停止发布")
     if fingerprints != [expected_fingerprint()]:
         raise ValueError("APK 签名与固定证书不同，不能发布或覆盖更新")
     print(f"APK 固定签名核验通过：{fingerprints[0]}")

@@ -236,5 +236,26 @@
     "count": 1,
     "category": "audit",
     "reason": "已落盘的人工编辑/确认审计原因，语言切换不改变修订来源。"
+  },
+  {
+    "path": "ui/lib/widgets/message_area_parts/message_bubble.dart",
+    "text": "^〔系统标注：([\\s\\S]*?)〕\\s*",
+    "count": 1,
+    "category": "protocol",
+    "reason": "识别已存消息中的系统标注协议，不作为界面标签显示。"
+  },
+  {
+    "path": "ui/lib/widgets/wiki_tag_policy.dart",
+    "text": "编译知识",
+    "count": 1,
+    "category": "protocol",
+    "reason": "过滤知识存储中的内部操作标记，语言切换不改变标签值。"
+  },
+  {
+    "path": "ui/lib/widgets/wiki_tag_policy.dart",
+    "text": "跨资料主题",
+    "count": 1,
+    "category": "protocol",
+    "reason": "过滤知识存储中的内部操作标记，语言切换不改变标签值。"
   }
 ]

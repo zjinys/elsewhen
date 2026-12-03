@@ -222,11 +222,7 @@ extension _ProvidersView on _SettingsScreenState {
               if (changed == true && mounted) await _loadProviders();
             },
             icon: const Icon(Icons.tune, size: 16),
-            label: Text(
-              Localizations.localeOf(context).languageCode == 'zh'
-                  ? '能力依据与诊断'
-                  : 'Capabilities and diagnostics',
-            ),
+            label: Text(context.l10n.providerCapabilitiesAction),
           ),
           const SizedBox(height: AppTheme.space3),
           // 不能加 const：AppTheme.surface3 是运行时主题色，深浅模式下不同。

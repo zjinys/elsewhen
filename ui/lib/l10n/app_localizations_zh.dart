@@ -8336,4 +8336,332 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get baiduSearchKeyHint => '在 qianfan.cloud.baidu.com 获取千帆 API Key';
+
+  @override
+  String backgroundTaskQueued(int queued) {
+    return '$queued 排队';
+  }
+
+  @override
+  String get backgroundTaskLastRunFailed => '上次运行失败';
+
+  @override
+  String get backgroundTaskLastRunInterrupted => '上次运行中断';
+
+  @override
+  String get backgroundTaskLastRunCancelled => '上次运行已取消';
+
+  @override
+  String get backgroundTaskLastRunCompleted => '上次运行已完成';
+
+  @override
+  String get backgroundTaskUpdateTask => '更新后台任务';
+
+  @override
+  String get backgroundTaskLoadTasks => '读取后台任务';
+
+  @override
+  String get backgroundTaskNoBackgroundTasks => '当前没有后台任务';
+
+  @override
+  String get backgroundTaskActive => '进行中';
+
+  @override
+  String get backgroundTaskFailed => '未完成';
+
+  @override
+  String get backgroundTaskNoActiveOrQueuedTasks => '当前没有运行中或排队中的任务';
+
+  @override
+  String get backgroundTaskNoRecentFailedTasks => '近期没有失败或中断的任务';
+
+  @override
+  String get backgroundTaskNoRecentCompletedTasks => '近期没有已完成的任务';
+
+  @override
+  String backgroundTaskViewFailed(int failedCount) {
+    return '查看未完成任务 ($failedCount)';
+  }
+
+  @override
+  String backgroundTaskViewCompleted(int completedCount) {
+    return '查看已完成任务 ($completedCount)';
+  }
+
+  @override
+  String get backgroundTaskOpenConversation => '前往对话';
+
+  @override
+  String get backgroundTaskRunAgain => '重新运行';
+
+  @override
+  String get backgroundTaskCancelQueuedTask => '取消排队';
+
+  @override
+  String get backgroundTaskStop => '停止';
+
+  @override
+  String get backgroundTaskDismiss => '已阅';
+
+  @override
+  String get backgroundTaskRunning => '运行中';
+
+  @override
+  String get backgroundTaskQueuedState => '排队中';
+
+  @override
+  String get backgroundTaskStopping => '正在停止';
+
+  @override
+  String get backgroundTaskPageReady => '已生成';
+
+  @override
+  String get backgroundTaskCancelled => '已取消';
+
+  @override
+  String get backgroundTaskInterrupted => '已中断';
+
+  @override
+  String get backgroundTaskIncomplete => '未完成';
+
+  @override
+  String get backgroundTaskWaitingInQueue => '等待执行';
+
+  @override
+  String get backgroundTaskStoppingDetail => '正在停止生成';
+
+  @override
+  String get backgroundTaskPageAvailableNotificationFollowsTheCurrentReply =>
+      '知识页可打开；结果通知将在本轮回复结束后发送';
+
+  @override
+  String get backgroundTaskSynthesisComplete => '已整理完成';
+
+  @override
+  String get backgroundTaskCancelledDetail => '已手动取消';
+
+  @override
+  String get backgroundTaskInterruptedDetail => '进程中断，未自动重放';
+
+  @override
+  String get backgroundTaskIncompleteDetail => '未能完成整理';
+
+  @override
+  String get backgroundTaskFindingSources => '检索资料';
+
+  @override
+  String get backgroundTaskWritingSynthesis => '撰写整理';
+
+  @override
+  String get backgroundTaskCheckingEvidence => '核验依据';
+
+  @override
+  String get backgroundTaskReadingIdentifiedEvidence => '补读已定位的依据';
+
+  @override
+  String get backgroundTaskReadingAndSummarizing => '阅读与整理资料';
+
+  @override
+  String get backgroundTaskVerifyingAnEvidenceGap => ' · 核验具体资料缺口';
+
+  @override
+  String get backgroundTaskClarifyingEvidenceLimits => ' · 说明资料不足与适用边界';
+
+  @override
+  String get backgroundTaskRevisingAgainstReviewFindings => ' · 根据核验结果修订正文';
+
+  @override
+  String backgroundTaskRequests(int requests) {
+    return ' · $requests 次请求';
+  }
+
+  @override
+  String backgroundTaskRunningQueued(int count) {
+    return '运行中 · $count 排队';
+  }
+
+  @override
+  String backgroundTaskTooltip(String state) {
+    return '对话后台任务：$state';
+  }
+
+  @override
+  String backgroundTaskLatest(String state, String title) {
+    return '后台任务 · $state：「$title」';
+  }
+
+  @override
+  String get backgroundTaskTitle => '对话后台任务';
+
+  @override
+  String get providerCapabilitiesLimitsMustBePositiveIntegers => '限额必须是正整数';
+
+  @override
+  String get providerCapabilitiesReopenProviderSettings => '请重新打开渠道设置';
+
+  @override
+  String get providerCapabilitiesProviderCapabilitiesAndRequests => '渠道能力与请求诊断';
+
+  @override
+  String get providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr =>
+      '仅填写已从渠道或文档核实的物理限额；留空表示未知。记录绑定当前渠道和模型，过期后不再使用。保存表示你已核对下方依据。';
+
+  @override
+  String get providerCapabilitiesContextWindowTokens => '总窗口（token）';
+
+  @override
+  String get providerCapabilitiesInputLimitTokens => '独立输入上限（token）';
+
+  @override
+  String get providerCapabilitiesOutputLimitTokens => '独立输出上限（token）';
+
+  @override
+  String get providerCapabilitiesSource => '依据来源';
+
+  @override
+  String get providerCapabilitiesVerifiedDocumentation => '已核实文档';
+
+  @override
+  String get providerCapabilitiesReportedByProvider => '渠道明确报告';
+
+  @override
+  String get providerCapabilitiesDocumentationOrProviderReference =>
+      '文档或渠道报告依据';
+
+  @override
+  String get providerCapabilitiesValidUntilISO8601 => '有效期截止（ISO 8601）';
+
+  @override
+  String get providerCapabilitiesOutputLimitIncludesReasoningTokens =>
+      '输出上限包含推理 token';
+
+  @override
+  String get providerCapabilitiesYes => '是';
+
+  @override
+  String get providerCapabilitiesNo => '否';
+
+  @override
+  String get providerCapabilitiesRecentRequestsReadOnlyUpTo100 =>
+      '最近请求（只读，最多 100 个）';
+
+  @override
+  String get providerCapabilitiesNoRequestDiagnosticsYet => '尚无请求诊断';
+
+  @override
+  String get providerCapabilitiesClearCapabilityRecord => '清除能力记录';
+
+  @override
+  String get providerCapabilitiesSaveVerifiedCapabilities => '保存已核实能力';
+
+  @override
+  String get providerCapabilitiesAction => '能力依据与诊断';
+
+  @override
+  String get pageKindQueryResult => '查询整理';
+
+  @override
+  String get captureRecordMode => '随手记事 (直存账本)';
+
+  @override
+  String get captureChatMode => 'AI 对话';
+
+  @override
+  String get capturePrefixHint => '以 // 开头可快速存证';
+
+  @override
+  String get captureRecordHint => '随手记录事实，回车直接存入不可变账本...';
+
+  @override
+  String get captureSave => '存入账本';
+
+  @override
+  String get memoryCandidatesConfirmHint => '确认后会加入个人记忆';
+
+  @override
+  String memoryClaimUpdated(String id) {
+    return '记忆声明已更新 ($id)';
+  }
+
+  @override
+  String receiptError(String error) {
+    return '错误: $error';
+  }
+
+  @override
+  String get wikiTagFormat => '形式';
+
+  @override
+  String get wikiTagApplicability => '适用性';
+
+  @override
+  String get wikiTagUncategorized => '未分类';
+
+  @override
+  String get scoutSignalRating => '评分';
+
+  @override
+  String get scoutSignalReviews => '评价';
+
+  @override
+  String get scoutSignalRank => '榜位';
+
+  @override
+  String get scoutSignalPrice => '价格';
+
+  @override
+  String get scoutSignalPricing => '定价';
+
+  @override
+  String get scoutPayWhatYouWant => '随意付';
+
+  @override
+  String get scoutSignalLastUpdated => '最后更新';
+
+  @override
+  String get scoutSignalUpdated => '更新';
+
+  @override
+  String get scoutSignalStatus => '状态';
+
+  @override
+  String get scoutSignalLicense => '许可';
+
+  @override
+  String get scoutSignalCategory => '分类';
+
+  @override
+  String get scoutSignalSeller => '卖家';
+
+  @override
+  String get scoutSignalDeveloper => '开发者';
+
+  @override
+  String scoutReviewCount(String count) {
+    return '$count 条';
+  }
+
+  @override
+  String scoutRankValue(String count) {
+    return '$count 名';
+  }
+
+  @override
+  String monthsAgo(int count) {
+    return '$count 个月前';
+  }
+
+  @override
+  String yearsAgo(int count) {
+    return '$count 年前';
+  }
+
+  @override
+  String goalEntryCount(int count) {
+    return '目标$count';
+  }
+
+  @override
+  String get wikiTagCategoryHelp =>
+      '建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。';
 }

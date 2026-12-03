@@ -1,3 +1,5 @@
+import '../l10n/localization.dart';
+
 /// User-facing knowledge tags; operational markers stay in storage.
 bool isUserWikiTag(String tag) =>
     !tag.startsWith('sys:') &&
@@ -30,12 +32,12 @@ String wikiTagCategory(String tag) {
       : 'other';
 }
 
-String wikiTagCategoryLabel(String category, bool english) =>
+String wikiTagCategoryLabel(String category, AppLocalizations strings) =>
     switch (category) {
-      'topic' => english ? 'Topic' : '主题',
-      'goal' => english ? 'Goal' : '目标',
-      'method' => english ? 'Method' : '方法',
-      'format' => english ? 'Format' : '形式',
-      'status' => english ? 'Applicability' : '适用性',
-      _ => english ? 'Uncategorized' : '未分类',
+      'topic' => strings.pageKindTopic,
+      'goal' => strings.syncKindGoal,
+      'method' => strings.pageKindMethod,
+      'format' => strings.wikiTagFormat,
+      'status' => strings.wikiTagApplicability,
+      _ => strings.wikiTagUncategorized,
     };

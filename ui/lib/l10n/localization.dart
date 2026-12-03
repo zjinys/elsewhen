@@ -66,8 +66,7 @@ extension AppLocalizationContext on BuildContext {
     'series' => l10n.pageKindSeries,
     'source' => l10n.pageKindSource,
     'note' => l10n.pageKindNote,
-    'query_result' =>
-      l10n.localeName.startsWith('zh') ? '查询整理' : 'Query synthesis',
+    'query_result' => l10n.pageKindQueryResult,
     _ => kind,
   };
 }

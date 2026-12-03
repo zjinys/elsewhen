@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/api.dart' as api;
+import '../l10n/localization.dart';
 
 class ProviderCapabilitiesDialog extends StatefulWidget {
   const ProviderCapabilitiesDialog({super.key, required this.provider});
@@ -25,9 +26,6 @@ class _ProviderCapabilitiesDialogState
   bool _saving = false;
   String? _error;
   List<api.ProviderRequestDiagnosticDto> _requests = [];
-
-  bool get _chinese => Localizations.localeOf(context).languageCode == 'zh';
-  String _text(String chinese, String english) => _chinese ? chinese : english;
 
   @override
   void initState() {
@@ -71,7 +69,7 @@ class _ProviderCapabilitiesDialogState
     final value = int.tryParse(text);
     if (value == null || value <= 0) {
       throw FormatException(
-        _text('限额必须是正整数', 'Limits must be positive integers'),
+        context.l10n.providerCapabilitiesLimitsMustBePositiveIntegers,
       );
     }
     return value;
@@ -85,7 +83,9 @@ class _ProviderCapabilitiesDialogState
     try {
       final token = widget.provider.revisionToken;
       if (token == null) {
-        throw StateError(_text('请重新打开渠道设置', 'Reopen provider settings'));
+        throw StateError(
+          context.l10n.providerCapabilitiesReopenProviderSettings,
+        );
       }
       await api.saveProviderCapabilities(
         providerId: widget.provider.id,
@@ -135,7 +135,9 @@ class _ProviderCapabilitiesDialogState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(_text('渠道能力与请求诊断', 'Provider capabilities and requests')),
+    title: Text(
+      context.l10n.providerCapabilitiesProviderCapabilitiesAndRequests,
+    ),
     content: SizedBox(
       width: 620,
       child: SingleChildScrollView(
@@ -146,28 +148,39 @@ class _ProviderCapabilitiesDialogState
             Text('${widget.provider.name} · ${widget.provider.model}'),
             const SizedBox(height: 12),
             Text(
-              _text(
-                '仅填写已从渠道或文档核实的物理限额；留空表示未知。记录绑定当前渠道和模型，过期后不再使用。保存表示你已核对下方依据。',
-                'Enter only limits verified with the provider or its documentation. Blank means unknown. Records apply to this endpoint and model until expiry. Saving confirms that you checked the reference.',
-              ),
+              context
+                  .l10n
+                  .providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr,
             ),
             const SizedBox(height: 16),
             if (!_loaded && _error == null) const LinearProgressIndicator(),
             if (_loaded) ...[
-              _field(_window, _text('总窗口（token）', 'Context window (tokens)')),
-              _field(_input, _text('独立输入上限（token）', 'Input limit (tokens)')),
-              _field(_output, _text('独立输出上限（token）', 'Output limit (tokens)')),
+              _field(
+                _window,
+                context.l10n.providerCapabilitiesContextWindowTokens,
+              ),
+              _field(_input, context.l10n.providerCapabilitiesInputLimitTokens),
+              _field(
+                _output,
+                context.l10n.providerCapabilitiesOutputLimitTokens,
+              ),
               DropdownButtonFormField<String>(
                 initialValue: _source,
-                decoration: InputDecoration(labelText: _text('依据来源', 'Source')),
+                decoration: InputDecoration(
+                  labelText: context.l10n.providerCapabilitiesSource,
+                ),
                 items: [
                   DropdownMenuItem(
                     value: 'verified_documentation',
-                    child: Text(_text('已核实文档', 'Verified documentation')),
+                    child: Text(
+                      context.l10n.providerCapabilitiesVerifiedDocumentation,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: 'provider_reported',
-                    child: Text(_text('渠道明确报告', 'Reported by provider')),
+                    child: Text(
+                      context.l10n.providerCapabilitiesReportedByProvider,
+                    ),
                   ),
                 ],
                 onChanged: _saving
@@ -177,32 +190,33 @@ class _ProviderCapabilitiesDialogState
               const SizedBox(height: 12),
               _field(
                 _reference,
-                _text('文档或渠道报告依据', 'Documentation or provider reference'),
+                context
+                    .l10n
+                    .providerCapabilitiesDocumentationOrProviderReference,
               ),
               _field(
                 _expires,
-                _text('有效期截止（ISO 8601）', 'Valid until (ISO 8601)'),
+                context.l10n.providerCapabilitiesValidUntilISO8601,
               ),
               DropdownButtonFormField<String>(
                 initialValue: _reasoning?.toString() ?? 'unknown',
                 decoration: InputDecoration(
-                  labelText: _text(
-                    '输出上限包含推理 token',
-                    'Output limit includes reasoning tokens',
-                  ),
+                  labelText: context
+                      .l10n
+                      .providerCapabilitiesOutputLimitIncludesReasoningTokens,
                 ),
                 items: [
                   DropdownMenuItem(
                     value: 'unknown',
-                    child: Text(_text('未知', 'Unknown')),
+                    child: Text(context.l10n.l6Unknownd9c32),
                   ),
                   DropdownMenuItem(
                     value: 'true',
-                    child: Text(_text('是', 'Yes')),
+                    child: Text(context.l10n.providerCapabilitiesYes),
                   ),
                   DropdownMenuItem(
                     value: 'false',
-                    child: Text(_text('否', 'No')),
+                    child: Text(context.l10n.providerCapabilitiesNo),
                   ),
                 ],
                 onChanged: _saving
@@ -215,13 +229,10 @@ class _ProviderCapabilitiesDialogState
               ),
               const SizedBox(height: 20),
               Text(
-                _text(
-                  '最近请求（只读，最多 100 个）',
-                  'Recent requests (read only, up to 100)',
-                ),
+                context.l10n.providerCapabilitiesRecentRequestsReadOnlyUpTo100,
               ),
               if (_requests.isEmpty)
-                Text(_text('尚无请求诊断', 'No request diagnostics yet')),
+                Text(context.l10n.providerCapabilitiesNoRequestDiagnosticsYet),
               for (final request in _requests)
                 ExpansionTile(
                   title: Text(
@@ -252,15 +263,15 @@ class _ProviderCapabilitiesDialogState
     actions: [
       TextButton(
         onPressed: _saving ? null : () => Navigator.of(context).pop(),
-        child: Text(_text('关闭', 'Close')),
+        child: Text(context.l10n.close),
       ),
       TextButton(
         onPressed: _loaded && !_saving ? () => _save(clear: true) : null,
-        child: Text(_text('清除能力记录', 'Clear capability record')),
+        child: Text(context.l10n.providerCapabilitiesClearCapabilityRecord),
       ),
       FilledButton(
         onPressed: _loaded && !_saving ? _save : null,
-        child: Text(_text('保存已核实能力', 'Save verified capabilities')),
+        child: Text(context.l10n.providerCapabilitiesSaveVerifiedCapabilities),
       ),
     ],
   );

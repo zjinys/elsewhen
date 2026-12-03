@@ -124,7 +124,7 @@ class _EditTagsDialogState extends State<_EditTagsDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${context.l10n.wikiTagsHelp}\n${context.l10n.localeName.startsWith('zh') ? '建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。' : 'Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags.'}',
+            '${context.l10n.wikiTagsHelp}\n${context.l10n.wikiTagCategoryHelp}',
             style: TextStyle(fontSize: 12, color: AppTheme.textTertiary),
           ),
           const SizedBox(height: AppTheme.space3),

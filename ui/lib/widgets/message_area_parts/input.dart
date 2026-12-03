@@ -95,7 +95,9 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
     if (!_restoringDraft) {
       final conversationId = ref.read(selectedConversationIdProvider);
       if (conversationId != null) {
-        ref.read(conversationDraftProvider.notifier).saveValue(
+        ref
+            .read(conversationDraftProvider.notifier)
+            .saveValue(
               conversationId,
               text: _controller.text,
               selection: _controller.selection,
@@ -181,8 +183,8 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
         _recordMode || isSlashPrefix || mode == ChatInputMode.recordOnly;
     final text = isSlashPrefix
         ? (rawText.startsWith('//')
-            ? rawText.substring(2).trim()
-            : rawText.substring(1).trim())
+              ? rawText.substring(2).trim()
+              : rawText.substring(1).trim())
         : rawText;
     if (text.isEmpty) return;
     final recordOnly = effectiveRecordOnly;
@@ -326,9 +328,8 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
     ref.read(sidebarTabProvider.notifier).set(SidebarTab.wiki);
     openWikiPageTab(ref, page);
     if (mounted) {
-      FeedbackToast.of(context).show(
-        SnackBar(content: Text(context.l10n.enteredTopic(page.title))),
-      );
+      FeedbackToast.of(context)
+          .show(SnackBar(content: Text(context.l10n.enteredTopic(page.title))));
     }
   }
 
@@ -430,7 +431,7 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
         selectedId != null &&
         ref.watch(conversationRepositoryProvider).supportsChatRuns &&
         ref.watch(
-            chatRunStateProvider(selectedId)
+          chatRunStateProvider(selectedId)
               .select((value) => value.value?.busy ?? true),
         );
     final isGenerating =
@@ -537,7 +538,9 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            _recordMode ? '随手记事 (直存账本)' : 'AI 对话',
+                            _recordMode
+                                ? context.l10n.captureRecordMode
+                                : context.l10n.captureChatMode,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: _recordMode
@@ -556,7 +559,7 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
                 if (!_recordMode) ...[
                   const SizedBox(width: 8),
                   Text(
-                    '以 // 开头可快速存证',
+                    context.l10n.capturePrefixHint,
                     style: TextStyle(
                       fontSize: 11,
                       color: AppTheme.textTertiary.withValues(alpha: 0.7),
@@ -574,18 +577,18 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
             hintText: isGenerating
                 ? context.l10n.thinkingNext
                 : (_recordMode
-                    ? '随手记录事实，回车直接存入不可变账本...'
-                    : context.l10n.inputMessage),
+                      ? context.l10n.captureRecordHint
+                      : context.l10n.inputMessage),
             hintStyle: TextStyle(fontSize: scale.input),
             textStyle: TextStyle(fontSize: scale.input),
             onSubmit: _handleSubmit,
             canSend: !busy,
             spinning: busy || (_isSubmitting && _controller.text.isEmpty),
             sendTooltip: _recordMode
-                ? '存入账本'
+                ? context.l10n.captureSave
                 : (isGenerating && queueEnabled
-                    ? context.l10n.queueNext
-                    : context.l10n.send),
+                      ? context.l10n.queueNext
+                      : context.l10n.send),
             leading: _showInputGuide
                 ? IconButton(
                     tooltip: context.l10n.closeInputFormat,

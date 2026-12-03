@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:elsewhen_ui/bridge/generated.dart/api/scout.dart' as api;
 import 'package:elsewhen_ui/providers/scout_provider.dart';
+import 'package:elsewhen_ui/l10n/app_localizations_zh.dart';
+import 'package:elsewhen_ui/l10n/app_localizations_en.dart';
 
 ScoutFindingItem item(Map<String, dynamic> payload, {String key = 'k'}) =>
     ScoutFindingItem(
@@ -18,19 +20,40 @@ api.ScoutFindingDto dto({
   String itemKey = 'key1',
   String kind = 'new',
   String? deltaJson,
-}) =>
-    api.ScoutFindingDto(
-      id: 2,
-      sourceId: 's',
-      snapshotId: 1,
-      kind: kind,
-      itemKey: itemKey,
-      payloadJson: payloadJson,
-      deltaJson: deltaJson,
-      detectedAt: '2026-11-16T00:00:00Z',
-    );
+}) => api.ScoutFindingDto(
+  id: 2,
+  sourceId: 's',
+  snapshotId: 1,
+  kind: kind,
+  itemKey: itemKey,
+  payloadJson: payloadJson,
+  deltaJson: deltaJson,
+  detectedAt: '2026-11-16T00:00:00Z',
+);
 
 void main() {
+  test('signal labels follow the UI locale without changing source data', () {
+    final payload = {
+      'rating_count': 12,
+      'price_cents': 0,
+      'rank': 25,
+      'developer': '示例作者',
+    };
+    final finding = item(payload);
+    final english = finding.signals(AppLocalizationsEn());
+    final chinese = finding.signals(AppLocalizationsZh());
+    expect(
+      english.map((s) => s.value),
+      containsAll(['12 reviews', '#25', 'Free', '示例作者']),
+    );
+    expect(
+      chinese.map((s) => s.value),
+      containsAll(['12 条', '25 名', '免费', '示例作者']),
+    );
+    expect(english.last.label, 'Developer');
+    expect(chinese.last.label, '开发者');
+    expect(finding.payload, payload);
+  });
   mainSignals();
   group('ScoutFindingItem.title', () {
     test('跨源兜底链 name/title/full_name', () {
@@ -54,10 +77,7 @@ void main() {
         item({'summary': '&lt;p&gt; Open recorder &lt;/p&gt;'}).subtitle,
         'Open recorder',
       );
-      expect(
-        item({'summary': 'A &amp; B <b>bold</b>'}).subtitle,
-        'A & B bold',
-      );
+      expect(item({'summary': 'A &amp; B <b>bold</b>'}).subtitle, 'A & B bold');
     });
 
     test('去 RSS 尾部导航噪音', () {
@@ -97,12 +117,13 @@ void main() {
     });
 
     test('gone 且 payload 有 title 时标题可读', () {
-      final got = ScoutFindingItem.fromDto(dto(
-        kind: 'gone',
-        itemKey: 'tag:www.producthunt.com,2005:Post/1313374',
-        payloadJson:
-            '{"id":"tag:www.producthunt.com,2005:Post/1313374","title":"Kairos"}',
-      ));
+      final got = ScoutFindingItem.fromDto(
+        dto(
+          kind: 'gone',
+          itemKey: 'tag:www.producthunt.com,2005:Post/1313374',
+          payloadJson: '{"id":"tag:www.producthunt.com,2005:Post/1313374","title":"Kairos"}',
+        ),
+      );
       expect(got.title, 'Kairos');
     });
   });
@@ -111,20 +132,19 @@ void main() {
 // ── 关键指标 / delta / 新增字段 ────────────────────────────────────
 
 void mainSignals() {
-
-ScoutFindingItem changed(
-  Map<String, dynamic> payload,
-  Map<String, dynamic> delta,
-) => ScoutFindingItem(
-  id: 1,
-  sourceId: 's',
-  kind: 'changed',
-  itemKey: 'k',
-  payload: payload,
-  delta: delta,
-  detectedAt: '2026-11-16T00:00:00Z',
-  readAt: null,
-);
+  ScoutFindingItem changed(
+    Map<String, dynamic> payload,
+    Map<String, dynamic> delta,
+  ) => ScoutFindingItem(
+    id: 1,
+    sourceId: 's',
+    kind: 'changed',
+    itemKey: 'k',
+    payload: payload,
+    delta: delta,
+    detectedAt: '2026-11-16T00:00:00Z',
+    readAt: null,
+  );
 
   // ── 关键指标 / delta / 新增字段 ────────────────────────────────
 
@@ -136,9 +156,12 @@ ScoutFindingItem changed(
       'license_spdx_id': 'Apache-2.0',
       'language': 'Rust',
     });
-    final labels = it.signals.map((s) => s.label).toList();
+    final labels = it
+        .signals(AppLocalizationsZh())
+        .map((s) => s.label)
+        .toList();
     expect(labels, ['star', 'fork', 'issue', '许可', '语言']);
-    expect(it.signals.first.value, '57.2k');
+    expect(it.signals(AppLocalizationsZh()).first.value, '57.2k');
   });
 
   test('diff is carried onto the matching signal', () {
@@ -148,32 +171,41 @@ ScoutFindingItem changed(
         'stargazers_count': {'from': 57191, 'to': 57225, 'diff': 34},
       },
     );
-    final sig = it.signals.first;
+    final sig = it.signals(AppLocalizationsZh()).first;
     expect(sig.diff, 34);
     expect(sig.hasDiff, isTrue);
   });
 
   test('gumroad price renders with currency, zero is 免费', () {
     final paid = item({'price_cents': 24900, 'currency_code': 'usd'});
-    expect(paid.signals.first.value, 'USD 249.00');
+    expect(paid.signals(AppLocalizationsZh()).first.value, 'USD 249.00');
     final free = item({'price_cents': 0, 'currency_code': 'usd'});
-    expect(free.signals.first.value, '免费');
+    expect(free.signals(AppLocalizationsZh()).first.value, '免费');
   });
 
   test('pay-what-you-want gets its own signal', () {
     final it = item({'price_cents': 500, 'is_pay_what_you_want': true});
-    expect(it.signals.map((s) => s.value), contains('随意付'));
+    expect(
+      it.signals(AppLocalizationsZh()).map((s) => s.value),
+      contains('随意付'),
+    );
   });
 
   test('app store rank and genre are surfaced', () {
     final it = item({'rank': 25, 'genres_0_name': 'News'});
-    expect(it.signals.first.value, '25 名');
-    expect(it.signals.map((s) => s.value), contains('News'));
+    expect(it.signals(AppLocalizationsZh()).first.value, '25 名');
+    expect(
+      it.signals(AppLocalizationsZh()).map((s) => s.value),
+      contains('News'),
+    );
   });
 
   test('archived repo is flagged', () {
     final it = item({'archived': true});
-    expect(it.signals.map((s) => s.value), contains('已归档'));
+    expect(
+      it.signals(AppLocalizationsZh()).map((s) => s.value),
+      contains('已归档'),
+    );
   });
 
   test('topics are capped at four', () {

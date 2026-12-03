@@ -78,7 +78,7 @@ pub(super) struct Scenario {
 #[test]
 fn frozen_24_scenario_retrieval_baseline() {
     let scenarios: Vec<Scenario> = serde_json::from_str(include_str!(
-        "../../../../docs/testing/fixtures/pes-memory-history-v1.json"
+        "../../../../tests/fixtures/pes-memory-history-v1.json"
     ))
     .unwrap();
     assert_eq!(scenarios.len(), 24);

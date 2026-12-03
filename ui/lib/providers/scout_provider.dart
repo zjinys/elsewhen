@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../utils/scout_text.dart';
+import '../l10n/localization.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -149,11 +150,15 @@ class ScoutFindingItem {
   /// 几类：热度、口碑、价格、活跃度、排名。这里把它们统一成「标签 + 值」
   /// 的短列表，UI 直接平铺。delta 能算出来时顺带给出变化方向，这样
   /// 「+34 stars」比裸的「57225 stars」有用得多。
-  List<ScoutSignal> get signals {
+  List<ScoutSignal> signals(AppLocalizations strings) {
     final p = payload;
     final out = <ScoutSignal>[];
 
-    void addNum(String key, String label, {String suffix = ''}) {
+    void addNum(
+      String key,
+      String label, {
+      String Function(String)? formatValue,
+    }) {
       final v = p[key];
       if (v is! num) return;
       final d = delta[key];
@@ -161,7 +166,7 @@ class ScoutFindingItem {
       out.add(
         ScoutSignal(
           label: label,
-          value: '${_compactNumber(v)}$suffix',
+          value: formatValue?.call(_compactNumber(v)) ?? _compactNumber(v),
           diff: diff is num ? diff : null,
         ),
       );
@@ -170,11 +175,23 @@ class ScoutFindingItem {
     addNum('stargazers_count', 'star');
     addNum('forks_count', 'fork');
     addNum('open_issues_count', 'issue');
-    addNum('rating', '评分');
-    addNum('rating_count', '评价', suffix: ' 条');
-    addNum('ratings_average', '评分');
-    addNum('ratings_count', '评价', suffix: ' 条');
-    addNum('rank', '榜位', suffix: ' 名');
+    addNum('rating', strings.scoutSignalRating);
+    addNum(
+      'rating_count',
+      strings.scoutSignalReviews,
+      formatValue: strings.scoutReviewCount,
+    );
+    addNum('ratings_average', strings.scoutSignalRating);
+    addNum(
+      'ratings_count',
+      strings.scoutSignalReviews,
+      formatValue: strings.scoutReviewCount,
+    );
+    addNum(
+      'rank',
+      strings.scoutSignalRank,
+      formatValue: strings.scoutRankValue,
+    );
 
     // 价格：分转元/美元，取整到分位；0 显示「免费」。
     final cents = p['price_cents'];
@@ -182,55 +199,101 @@ class ScoutFindingItem {
       final cur = (p['currency_code'] as String?)?.toUpperCase() ?? 'USD';
       out.add(
         ScoutSignal(
-          label: '价格',
-          value: cents == 0 ? '免费' : '$cur ${(cents / 100).toStringAsFixed(2)}',
+          label: strings.scoutSignalPrice,
+          value: cents == 0
+              ? strings.scoutBillingFree
+              : '$cur ${(cents / 100).toStringAsFixed(2)}',
           diff: null,
         ),
       );
       if (p['is_pay_what_you_want'] == true) {
-        out.add(const ScoutSignal(label: '定价', value: '随意付', diff: null));
+        out.add(
+          ScoutSignal(
+            label: strings.scoutSignalPricing,
+            value: strings.scoutPayWhatYouWant,
+            diff: null,
+          ),
+        );
       }
     }
 
     // 活跃度：pushed_at 距今多久（GitHub）。
     final pushed = p['pushed_at'];
     if (pushed is String) {
-      final rel = _relativeDays(pushed);
+      final rel = _relativeDays(pushed, strings);
       if (rel != null) {
-        out.add(ScoutSignal(label: '最后更新', value: rel, diff: null));
+        out.add(
+          ScoutSignal(
+            label: strings.scoutSignalLastUpdated,
+            value: rel,
+            diff: null,
+          ),
+        );
       }
     }
     final updated = p['updated'];
     if (updated is String && p['pushed_at'] == null) {
-      final rel = _relativeDays(updated);
+      final rel = _relativeDays(updated, strings);
       if (rel != null) {
-        out.add(ScoutSignal(label: '更新', value: rel, diff: null));
+        out.add(
+          ScoutSignal(
+            label: strings.scoutSignalUpdated,
+            value: rel,
+            diff: null,
+          ),
+        );
       }
     }
 
     // 状态标记：归档 / 许可证 / 语言——短文本，直接给。
     if (p['archived'] == true) {
-      out.add(const ScoutSignal(label: '状态', value: '已归档', diff: null));
+      out.add(
+        ScoutSignal(
+          label: strings.scoutSignalStatus,
+          value: strings.todoStatusArchived,
+          diff: null,
+        ),
+      );
     }
     final lic = p['license_spdx_id'];
     if (lic is String && lic.isNotEmpty) {
-      out.add(ScoutSignal(label: '许可', value: lic, diff: null));
+      out.add(
+        ScoutSignal(label: strings.scoutSignalLicense, value: lic, diff: null),
+      );
     }
     final lang = p['language'];
     if (lang is String && lang.isNotEmpty) {
-      out.add(ScoutSignal(label: '语言', value: lang, diff: null));
+      out.add(ScoutSignal(label: strings.language, value: lang, diff: null));
     }
     final genre = p['genres_0_name'];
     if (genre is String && genre.isNotEmpty) {
-      out.add(ScoutSignal(label: '分类', value: genre, diff: null));
+      out.add(
+        ScoutSignal(
+          label: strings.scoutSignalCategory,
+          value: genre,
+          diff: null,
+        ),
+      );
     }
     final seller = p['seller_name'];
     if (seller is String && seller.isNotEmpty) {
-      out.add(ScoutSignal(label: '卖家', value: seller, diff: null));
+      out.add(
+        ScoutSignal(
+          label: strings.scoutSignalSeller,
+          value: seller,
+          diff: null,
+        ),
+      );
     }
     final dev = p['developer'];
     if (dev is String && dev.isNotEmpty) {
-      out.add(ScoutSignal(label: '开发者', value: _stripHtml(dev), diff: null));
+      out.add(
+        ScoutSignal(
+          label: strings.scoutSignalDeveloper,
+          value: _stripHtml(dev),
+          diff: null,
+        ),
+      );
     }
 
     return out;
@@ -266,16 +329,16 @@ class ScoutFindingItem {
   }
 
   /// 「3 天前」这类相对时间；解析失败返回 null（宁可不显示，不显示错误）。
-  static String? _relativeDays(String iso) {
+  static String? _relativeDays(String iso, AppLocalizations strings) {
     final d = DateTime.tryParse(iso);
     if (d == null) return null;
     final diff = DateTime.now().toUtc().difference(d.toUtc());
-    if (diff.isNegative) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} 分钟前';
-    if (diff.inHours < 24) return '${diff.inHours} 小时前';
-    if (diff.inDays < 30) return '${diff.inDays} 天前';
-    if (diff.inDays < 365) return '${diff.inDays ~/ 30} 个月前';
-    return '${diff.inDays ~/ 365} 年前';
+    if (diff.isNegative) return strings.justNow;
+    if (diff.inMinutes < 60) return strings.minutesAgo(diff.inMinutes);
+    if (diff.inHours < 24) return strings.hoursAgo(diff.inHours);
+    if (diff.inDays < 30) return strings.daysAgo(diff.inDays);
+    if (diff.inDays < 365) return strings.monthsAgo(diff.inDays ~/ 30);
+    return strings.yearsAgo(diff.inDays ~/ 365);
   }
 
   /// 外链兜底链：url → html_url → permalink → link。

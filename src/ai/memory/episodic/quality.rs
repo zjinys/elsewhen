@@ -80,7 +80,7 @@ fn episodic_real_model_comparison() {
         .unwrap()
         .with_output_reserve(1024);
     let scenarios: Vec<Value> = serde_json::from_str(include_str!(
-        "../../../../docs/testing/fixtures/episodic-recall-v1.json"
+        "../../../../tests/fixtures/episodic-recall-v1.json"
     ))
     .unwrap();
     for scenario in scenarios {

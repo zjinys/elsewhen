@@ -42,7 +42,7 @@ fn compare(
     window: Option<u32>,
 ) -> anyhow::Result<()> {
     let scenarios: Vec<Scenario> = serde_json::from_str(include_str!(
-        "../../../../docs/testing/fixtures/pes-memory-history-v1.json"
+        "../../../../tests/fixtures/pes-memory-history-v1.json"
     ))
     .unwrap();
     let run = uuid::Uuid::new_v4().to_string();

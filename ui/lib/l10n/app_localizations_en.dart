@@ -8884,4 +8884,359 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get baiduSearchKeyHint =>
       'Get a Qianfan API key at qianfan.cloud.baidu.com';
+
+  @override
+  String backgroundTaskQueued(int queued) {
+    return '$queued queued';
+  }
+
+  @override
+  String get backgroundTaskLastRunFailed => 'Last run failed';
+
+  @override
+  String get backgroundTaskLastRunInterrupted => 'Last run interrupted';
+
+  @override
+  String get backgroundTaskLastRunCancelled => 'Last run cancelled';
+
+  @override
+  String get backgroundTaskLastRunCompleted => 'Last run completed';
+
+  @override
+  String get backgroundTaskUpdateTask => 'Update task';
+
+  @override
+  String get backgroundTaskLoadTasks => 'Load tasks';
+
+  @override
+  String get backgroundTaskNoBackgroundTasks => 'No background tasks';
+
+  @override
+  String get backgroundTaskActive => 'Active';
+
+  @override
+  String get backgroundTaskFailed => 'Failed';
+
+  @override
+  String get backgroundTaskNoActiveOrQueuedTasks => 'No active or queued tasks';
+
+  @override
+  String get backgroundTaskNoRecentFailedTasks => 'No recent failed tasks';
+
+  @override
+  String get backgroundTaskNoRecentCompletedTasks =>
+      'No recent completed tasks';
+
+  @override
+  String backgroundTaskViewFailed(int failedCount) {
+    return 'View failed ($failedCount)';
+  }
+
+  @override
+  String backgroundTaskViewCompleted(int completedCount) {
+    return 'View completed ($completedCount)';
+  }
+
+  @override
+  String get backgroundTaskOpenConversation => 'Open conversation';
+
+  @override
+  String get backgroundTaskRunAgain => 'Run again';
+
+  @override
+  String get backgroundTaskCancelQueuedTask => 'Cancel queued task';
+
+  @override
+  String get backgroundTaskStop => 'Stop';
+
+  @override
+  String get backgroundTaskDismiss => 'Dismiss';
+
+  @override
+  String get backgroundTaskRunning => 'Running';
+
+  @override
+  String get backgroundTaskQueuedState => 'Queued';
+
+  @override
+  String get backgroundTaskStopping => 'Stopping';
+
+  @override
+  String get backgroundTaskPageReady => 'Page ready';
+
+  @override
+  String get backgroundTaskCancelled => 'Cancelled';
+
+  @override
+  String get backgroundTaskInterrupted => 'Interrupted';
+
+  @override
+  String get backgroundTaskIncomplete => 'Incomplete';
+
+  @override
+  String get backgroundTaskWaitingInQueue => 'Waiting in queue';
+
+  @override
+  String get backgroundTaskStoppingDetail => 'Stopping';
+
+  @override
+  String get backgroundTaskPageAvailableNotificationFollowsTheCurrentReply =>
+      'Page available; notification follows the current reply';
+
+  @override
+  String get backgroundTaskSynthesisComplete => 'Synthesis complete';
+
+  @override
+  String get backgroundTaskCancelledDetail => 'Cancelled';
+
+  @override
+  String get backgroundTaskInterruptedDetail => 'Interrupted';
+
+  @override
+  String get backgroundTaskIncompleteDetail => 'Incomplete';
+
+  @override
+  String get backgroundTaskFindingSources => 'Finding sources';
+
+  @override
+  String get backgroundTaskWritingSynthesis => 'Writing synthesis';
+
+  @override
+  String get backgroundTaskCheckingEvidence => 'Checking evidence';
+
+  @override
+  String get backgroundTaskReadingIdentifiedEvidence =>
+      'Reading identified evidence';
+
+  @override
+  String get backgroundTaskReadingAndSummarizing => 'Reading and summarizing';
+
+  @override
+  String get backgroundTaskVerifyingAnEvidenceGap =>
+      ' · Verifying an evidence gap';
+
+  @override
+  String get backgroundTaskClarifyingEvidenceLimits =>
+      ' · Clarifying evidence limits';
+
+  @override
+  String get backgroundTaskRevisingAgainstReviewFindings =>
+      ' · Revising against review findings';
+
+  @override
+  String backgroundTaskRequests(int requests) {
+    return ' · $requests requests';
+  }
+
+  @override
+  String backgroundTaskRunningQueued(int count) {
+    return 'Running · $count queued';
+  }
+
+  @override
+  String backgroundTaskTooltip(String state) {
+    return 'Background chat tasks: $state';
+  }
+
+  @override
+  String backgroundTaskLatest(String state, String title) {
+    return 'Background tasks · $state: “$title”';
+  }
+
+  @override
+  String get backgroundTaskTitle => 'Background chat tasks';
+
+  @override
+  String get providerCapabilitiesLimitsMustBePositiveIntegers =>
+      'Limits must be positive integers';
+
+  @override
+  String get providerCapabilitiesReopenProviderSettings =>
+      'Reopen provider settings';
+
+  @override
+  String get providerCapabilitiesProviderCapabilitiesAndRequests =>
+      'Provider capabilities and requests';
+
+  @override
+  String get providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr =>
+      'Enter only limits verified with the provider or its documentation. Blank means unknown. Records apply to this endpoint and model until expiry. Saving confirms that you checked the reference.';
+
+  @override
+  String get providerCapabilitiesContextWindowTokens =>
+      'Context window (tokens)';
+
+  @override
+  String get providerCapabilitiesInputLimitTokens => 'Input limit (tokens)';
+
+  @override
+  String get providerCapabilitiesOutputLimitTokens => 'Output limit (tokens)';
+
+  @override
+  String get providerCapabilitiesSource => 'Source';
+
+  @override
+  String get providerCapabilitiesVerifiedDocumentation =>
+      'Verified documentation';
+
+  @override
+  String get providerCapabilitiesReportedByProvider => 'Reported by provider';
+
+  @override
+  String get providerCapabilitiesDocumentationOrProviderReference =>
+      'Documentation or provider reference';
+
+  @override
+  String get providerCapabilitiesValidUntilISO8601 => 'Valid until (ISO 8601)';
+
+  @override
+  String get providerCapabilitiesOutputLimitIncludesReasoningTokens =>
+      'Output limit includes reasoning tokens';
+
+  @override
+  String get providerCapabilitiesYes => 'Yes';
+
+  @override
+  String get providerCapabilitiesNo => 'No';
+
+  @override
+  String get providerCapabilitiesRecentRequestsReadOnlyUpTo100 =>
+      'Recent requests (read only, up to 100)';
+
+  @override
+  String get providerCapabilitiesNoRequestDiagnosticsYet =>
+      'No request diagnostics yet';
+
+  @override
+  String get providerCapabilitiesClearCapabilityRecord =>
+      'Clear capability record';
+
+  @override
+  String get providerCapabilitiesSaveVerifiedCapabilities =>
+      'Save verified capabilities';
+
+  @override
+  String get providerCapabilitiesAction => 'Capabilities and diagnostics';
+
+  @override
+  String get pageKindQueryResult => 'Query synthesis';
+
+  @override
+  String get captureRecordMode => 'Quick note (save to ledger)';
+
+  @override
+  String get captureChatMode => 'AI chat';
+
+  @override
+  String get capturePrefixHint => 'Start with // to record a fact';
+
+  @override
+  String get captureRecordHint =>
+      'Record a fact; press Enter to save it to the immutable ledger...';
+
+  @override
+  String get captureSave => 'Save to ledger';
+
+  @override
+  String get memoryCandidatesConfirmHint =>
+      'Added to personal memory after confirmation';
+
+  @override
+  String memoryClaimUpdated(String id) {
+    return 'Memory claim updated ($id)';
+  }
+
+  @override
+  String receiptError(String error) {
+    return 'Error: $error';
+  }
+
+  @override
+  String get wikiTagFormat => 'Format';
+
+  @override
+  String get wikiTagApplicability => 'Applicability';
+
+  @override
+  String get wikiTagUncategorized => 'Uncategorized';
+
+  @override
+  String get scoutSignalRating => 'Rating';
+
+  @override
+  String get scoutSignalReviews => 'Reviews';
+
+  @override
+  String get scoutSignalRank => 'Rank';
+
+  @override
+  String get scoutSignalPrice => 'Price';
+
+  @override
+  String get scoutSignalPricing => 'Pricing';
+
+  @override
+  String get scoutPayWhatYouWant => 'Pay what you want';
+
+  @override
+  String get scoutSignalLastUpdated => 'Last updated';
+
+  @override
+  String get scoutSignalUpdated => 'Updated';
+
+  @override
+  String get scoutSignalStatus => 'Status';
+
+  @override
+  String get scoutSignalLicense => 'License';
+
+  @override
+  String get scoutSignalCategory => 'Category';
+
+  @override
+  String get scoutSignalSeller => 'Seller';
+
+  @override
+  String get scoutSignalDeveloper => 'Developer';
+
+  @override
+  String scoutReviewCount(String count) {
+    return '$count reviews';
+  }
+
+  @override
+  String scoutRankValue(String count) {
+    return '#$count';
+  }
+
+  @override
+  String monthsAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count months ago',
+      one: '1 month ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String yearsAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count years ago',
+      one: '1 year ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String goalEntryCount(int count) {
+    return '$count goals';
+  }
+
+  @override
+  String get wikiTagCategoryHelp =>
+      'Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags.';
 }

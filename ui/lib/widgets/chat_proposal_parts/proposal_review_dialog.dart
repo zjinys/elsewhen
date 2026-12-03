@@ -351,8 +351,8 @@ class _ChatProposalReviewDialogState
       elevation: 0,
       color: isViewing
           ? (dark
-              ? AppTheme.accentPrimary.withValues(alpha: 0.18)
-              : AppTheme.accentPrimary.withValues(alpha: 0.12))
+                ? AppTheme.accentPrimary.withValues(alpha: 0.18)
+                : AppTheme.accentPrimary.withValues(alpha: 0.12))
           : (dark ? AppTheme.surface1 : AppTheme.surface2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
@@ -444,8 +444,8 @@ class _ChatProposalReviewDialogState
       elevation: 0,
       color: isViewing
           ? (dark
-              ? AppTheme.accentPrimary.withValues(alpha: 0.18)
-              : AppTheme.accentPrimary.withValues(alpha: 0.12))
+                ? AppTheme.accentPrimary.withValues(alpha: 0.18)
+                : AppTheme.accentPrimary.withValues(alpha: 0.12))
           : (dark ? AppTheme.surface1 : AppTheme.surface2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
@@ -479,7 +479,7 @@ class _ChatProposalReviewDialogState
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _cleanReceiptResult(receipt.result),
+                      _cleanReceiptResult(context.l10n, receipt.result),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -513,7 +513,7 @@ class _ChatProposalReviewDialogState
     );
   }
 
-  String _cleanReceiptResult(String result) {
+  String _cleanReceiptResult(AppLocalizations strings, String result) {
     final trimmed = result.trim();
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       try {
@@ -521,10 +521,10 @@ class _ChatProposalReviewDialogState
         if (map.containsKey('claim_id')) {
           final idStr = map['claim_id'].toString();
           final shortId = idStr.length > 8 ? idStr.substring(0, 8) : idStr;
-          return '记忆声明已更新 ($shortId)';
+          return strings.memoryClaimUpdated(shortId);
         }
         if (map.containsKey('error')) {
-          return '错误: ${map['error']}';
+          return strings.receiptError('${map['error']}');
         }
         if (map.containsKey('message')) {
           return map['message'].toString();
@@ -669,7 +669,7 @@ class _MemoryCandidatesCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '确认后会加入个人记忆',
+          context.l10n.memoryCandidatesConfirmHint,
           style: theme.textTheme.bodyMedium?.copyWith(
             fontWeight: FontWeight.w600,
           ),
@@ -677,7 +677,7 @@ class _MemoryCandidatesCard extends StatelessWidget {
         const SizedBox(height: 8),
         for (final candidate in candidates) ...[
           Text(
-            '${candidate['title'] ?? '记忆'}',
+            '${candidate['title'] ?? context.l10n.memoryManager}',
             style: theme.textTheme.titleSmall,
           ),
           const SizedBox(height: 2),

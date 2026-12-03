@@ -132,9 +132,7 @@ class _NowStatus extends ConsumerWidget {
     // 显示为「目标 0」会让人以为无路可走。
     final goalLabel = activeGoals.isEmpty
         ? context.l10n.goals
-        : (context.l10n.localeName.startsWith('zh')
-              ? '目标${activeGoals.length}'
-              : context.l10n.goalSummaryCount(activeGoals.length));
+        : context.l10n.goalEntryCount(activeGoals.length);
     final activeCompanion = ref.watch(activeCompanionIdProvider);
     final dark = AppTheme.brightness == Brightness.dark;
     return GlassPanel(

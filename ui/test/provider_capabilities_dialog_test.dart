@@ -1,4 +1,5 @@
 import 'package:elsewhen_ui/bridge/api.dart' as api;
+import 'package:elsewhen_ui/l10n/app_localizations.dart';
 import 'package:elsewhen_ui/widgets/provider_capabilities_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +36,9 @@ void main() {
       ))!.firstWhere((value) => value.id == id);
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -52,7 +56,9 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pump();
       for (var attempt = 0; attempt < 20; attempt++) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
         await tester.pump();
         if (find.byType(LinearProgressIndicator).evaluate().isEmpty) break;
       }

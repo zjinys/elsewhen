@@ -4028,6 +4028,205 @@
   "wikiNoHeadings": "No headings",
   "wikiBackToTop": "Back to top",
   "wikiEndOfArticle": "End of article",
-"baiduSearchDescription": "Baidu web search through Qianfan; requires an API key",
-"baiduSearchKeyHint": "Get a Qianfan API key at qianfan.cloud.baidu.com"
+  "baiduSearchDescription": "Baidu web search through Qianfan; requires an API key",
+  "baiduSearchKeyHint": "Get a Qianfan API key at qianfan.cloud.baidu.com",
+  "backgroundTaskQueued": "{queued} queued",
+  "@backgroundTaskQueued": {
+    "placeholders": {
+      "queued": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskLastRunFailed": "Last run failed",
+  "backgroundTaskLastRunInterrupted": "Last run interrupted",
+  "backgroundTaskLastRunCancelled": "Last run cancelled",
+  "backgroundTaskLastRunCompleted": "Last run completed",
+  "backgroundTaskUpdateTask": "Update task",
+  "backgroundTaskLoadTasks": "Load tasks",
+  "backgroundTaskNoBackgroundTasks": "No background tasks",
+  "backgroundTaskActive": "Active",
+  "backgroundTaskFailed": "Failed",
+  "backgroundTaskNoActiveOrQueuedTasks": "No active or queued tasks",
+  "backgroundTaskNoRecentFailedTasks": "No recent failed tasks",
+  "backgroundTaskNoRecentCompletedTasks": "No recent completed tasks",
+  "backgroundTaskViewFailed": "View failed ({failedCount})",
+  "@backgroundTaskViewFailed": {
+    "placeholders": {
+      "failedCount": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskViewCompleted": "View completed ({completedCount})",
+  "@backgroundTaskViewCompleted": {
+    "placeholders": {
+      "completedCount": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskOpenConversation": "Open conversation",
+  "backgroundTaskRunAgain": "Run again",
+  "backgroundTaskCancelQueuedTask": "Cancel queued task",
+  "backgroundTaskStop": "Stop",
+  "backgroundTaskDismiss": "Dismiss",
+  "backgroundTaskRunning": "Running",
+  "backgroundTaskQueuedState": "Queued",
+  "backgroundTaskStopping": "Stopping",
+  "backgroundTaskPageReady": "Page ready",
+  "backgroundTaskCancelled": "Cancelled",
+  "backgroundTaskInterrupted": "Interrupted",
+  "backgroundTaskIncomplete": "Incomplete",
+  "backgroundTaskWaitingInQueue": "Waiting in queue",
+  "backgroundTaskStoppingDetail": "Stopping",
+  "backgroundTaskPageAvailableNotificationFollowsTheCurrentReply": "Page available; notification follows the current reply",
+  "backgroundTaskSynthesisComplete": "Synthesis complete",
+  "backgroundTaskCancelledDetail": "Cancelled",
+  "backgroundTaskInterruptedDetail": "Interrupted",
+  "backgroundTaskIncompleteDetail": "Incomplete",
+  "backgroundTaskFindingSources": "Finding sources",
+  "backgroundTaskWritingSynthesis": "Writing synthesis",
+  "backgroundTaskCheckingEvidence": "Checking evidence",
+  "backgroundTaskReadingIdentifiedEvidence": "Reading identified evidence",
+  "backgroundTaskReadingAndSummarizing": "Reading and summarizing",
+  "backgroundTaskVerifyingAnEvidenceGap": " · Verifying an evidence gap",
+  "backgroundTaskClarifyingEvidenceLimits": " · Clarifying evidence limits",
+  "backgroundTaskRevisingAgainstReviewFindings": " · Revising against review findings",
+  "backgroundTaskRequests": " · {requests} requests",
+  "@backgroundTaskRequests": {
+    "placeholders": {
+      "requests": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskRunningQueued": "Running · {count} queued",
+  "@backgroundTaskRunningQueued": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backgroundTaskTooltip": "Background chat tasks: {state}",
+  "@backgroundTaskTooltip": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundTaskLatest": "Background tasks · {state}: “{title}”",
+  "@backgroundTaskLatest": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "backgroundTaskTitle": "Background chat tasks",
+  "providerCapabilitiesLimitsMustBePositiveIntegers": "Limits must be positive integers",
+  "providerCapabilitiesReopenProviderSettings": "Reopen provider settings",
+  "providerCapabilitiesProviderCapabilitiesAndRequests": "Provider capabilities and requests",
+  "providerCapabilitiesEnterOnlyLimitsVerifiedWithTheProviderOr": "Enter only limits verified with the provider or its documentation. Blank means unknown. Records apply to this endpoint and model until expiry. Saving confirms that you checked the reference.",
+  "providerCapabilitiesContextWindowTokens": "Context window (tokens)",
+  "providerCapabilitiesInputLimitTokens": "Input limit (tokens)",
+  "providerCapabilitiesOutputLimitTokens": "Output limit (tokens)",
+  "providerCapabilitiesSource": "Source",
+  "providerCapabilitiesVerifiedDocumentation": "Verified documentation",
+  "providerCapabilitiesReportedByProvider": "Reported by provider",
+  "providerCapabilitiesDocumentationOrProviderReference": "Documentation or provider reference",
+  "providerCapabilitiesValidUntilISO8601": "Valid until (ISO 8601)",
+  "providerCapabilitiesOutputLimitIncludesReasoningTokens": "Output limit includes reasoning tokens",
+  "providerCapabilitiesYes": "Yes",
+  "providerCapabilitiesNo": "No",
+  "providerCapabilitiesRecentRequestsReadOnlyUpTo100": "Recent requests (read only, up to 100)",
+  "providerCapabilitiesNoRequestDiagnosticsYet": "No request diagnostics yet",
+  "providerCapabilitiesClearCapabilityRecord": "Clear capability record",
+  "providerCapabilitiesSaveVerifiedCapabilities": "Save verified capabilities",
+  "providerCapabilitiesAction": "Capabilities and diagnostics",
+  "pageKindQueryResult": "Query synthesis",
+  "captureRecordMode": "Quick note (save to ledger)",
+  "captureChatMode": "AI chat",
+  "capturePrefixHint": "Start with // to record a fact",
+  "captureRecordHint": "Record a fact; press Enter to save it to the immutable ledger...",
+  "captureSave": "Save to ledger",
+  "memoryCandidatesConfirmHint": "Added to personal memory after confirmation",
+  "memoryClaimUpdated": "Memory claim updated ({id})",
+  "@memoryClaimUpdated": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "receiptError": "Error: {error}",
+  "@receiptError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiTagFormat": "Format",
+  "wikiTagApplicability": "Applicability",
+  "wikiTagUncategorized": "Uncategorized",
+  "scoutSignalRating": "Rating",
+  "scoutSignalReviews": "Reviews",
+  "scoutSignalRank": "Rank",
+  "scoutSignalPrice": "Price",
+  "scoutSignalPricing": "Pricing",
+  "scoutPayWhatYouWant": "Pay what you want",
+  "scoutSignalLastUpdated": "Last updated",
+  "scoutSignalUpdated": "Updated",
+  "scoutSignalStatus": "Status",
+  "scoutSignalLicense": "License",
+  "scoutSignalCategory": "Category",
+  "scoutSignalSeller": "Seller",
+  "scoutSignalDeveloper": "Developer",
+  "scoutReviewCount": "{count} reviews",
+  "@scoutReviewCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "scoutRankValue": "#{count}",
+  "@scoutRankValue": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "monthsAgo": "{count, plural, one{1 month ago} other{{count} months ago}}",
+  "@monthsAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "yearsAgo": "{count, plural, one{1 year ago} other{{count} years ago}}",
+  "@yearsAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalEntryCount": "{count} goals",
+  "@goalEntryCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "wikiTagCategoryHelp": "Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags."
 }
