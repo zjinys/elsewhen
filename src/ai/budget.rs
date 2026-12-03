@@ -41,6 +41,86 @@ impl std::error::Error for RequestBudgetError {}
 pub(crate) const PRUNED_TOOL_RESULT_PLACEHOLDER: &str =
     "[此前的工具结果已因上下文预算省略；如当前回答依赖其中的信息，请重新调用相应工具。]";
 
+fn readonly_tool_receipt(
+    messages: &[Value],
+    tool_index: usize,
+    readonly_tools: &std::collections::HashSet<String>,
+) -> Option<String> {
+    let id = messages.get(tool_index)?.get("tool_call_id")?.as_str()?;
+    let call = messages[..tool_index].iter().rev().find_map(|message| {
+        (message["role"].as_str() == Some("assistant"))
+            .then(|| message["tool_calls"].as_array())
+            .flatten()
+            .and_then(|calls| calls.iter().find(|call| call["id"] == id))
+            .cloned()
+    })?;
+    let name = call["function"]["name"].as_str()?;
+    let readonly = readonly_tools.contains(name);
+    readonly.then(|| {
+        let content = messages[tool_index]["content"].as_str().unwrap_or_default();
+        let chars = content.chars().count();
+        let result: Value = serde_json::from_str(content).unwrap_or(Value::Null);
+        let arguments: Value = call["function"]["arguments"]
+            .as_str()
+            .and_then(|value| serde_json::from_str(value).ok())
+            .unwrap_or(Value::Null);
+        let mut sources = Vec::new();
+        for key in ["slug", "page_slug", "url"] {
+            if let Some(source) = arguments[key].as_str()
+                && !source.trim().is_empty()
+            {
+                sources.push(source.trim().chars().take(120).collect::<String>());
+            }
+        }
+        let mut hashes = Vec::new();
+        collect_receipt_metadata(&result, &mut sources, &mut hashes, 0);
+        sources.dedup();
+        hashes.dedup();
+        let sources = if sources.is_empty() {
+            "未知".to_string()
+        } else {
+            sources.into_iter().take(5).collect::<Vec<_>>().join(",")
+        };
+        let hashes = if hashes.is_empty() {
+            "不可用".to_string()
+        } else {
+            hashes.into_iter().take(5).collect::<Vec<_>>().join(",")
+        };
+        format!("【只读工具 {name} 结果已省略；原版本可重取性未核实；来源={sources}；原始内容约 {chars} 字；content_hash={hashes}。重新调用得到的是新结果，不能替代历史依据。】")
+    })
+}
+
+fn collect_receipt_metadata(
+    value: &Value,
+    sources: &mut Vec<String>,
+    hashes: &mut Vec<String>,
+    depth: usize,
+) {
+    if depth > 12 {
+        return;
+    }
+    match value {
+        Value::Object(object) => {
+            for (key, value) in object {
+                if let Some(text) = value.as_str().filter(|text| !text.trim().is_empty()) {
+                    if matches!(key.as_str(), "slug" | "page_slug" | "url") {
+                        sources.push(text.trim().chars().take(120).collect());
+                    } else if matches!(key.as_str(), "content_hash" | "contentHash") {
+                        hashes.push(text.trim().chars().take(80).collect());
+                    }
+                }
+                collect_receipt_metadata(value, sources, hashes, depth + 1);
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                collect_receipt_metadata(value, sources, hashes, depth + 1);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// 服务端"输入超长"的识别：各家网关话术不同，匹配 code 与 message 文本
 /// （吸收 AIcove isContextOverflow 表；200/2xx 显然不算）。
 /// 只在明确的客户端错误码上发表意见，避免把网络错误误判成超长。
@@ -93,6 +173,35 @@ pub(crate) fn input_limit(window: usize, output: usize) -> Result<usize> {
     Ok(window - output - margin)
 }
 
+pub(crate) fn recent_turn_start(
+    messages: impl Iterator<Item = (usize, bool, usize)>,
+    input_budget: usize,
+) -> Option<usize> {
+    let mut turns = Vec::<(usize, usize)>::new();
+    for (index, user, cost) in messages {
+        if user {
+            turns.push((index, 0));
+        }
+        if let Some((_, total)) = turns.last_mut() {
+            *total = total.saturating_add(cost);
+        }
+    }
+    let (_, current) = turns.pop()?;
+    let (mut start, previous) = turns.pop()?;
+    let mut remaining = (input_budget / 3)
+        .min(20_000)
+        .saturating_sub(current)
+        .saturating_sub(previous);
+    for (index, cost) in turns.into_iter().rev() {
+        if cost > remaining {
+            break;
+        }
+        remaining -= cost;
+        start = index;
+    }
+    Some(start)
+}
+
 /// 一次装配的降级状态：早期工具结果是否已占位化（幂等保护）。
 #[derive(Default)]
 struct PruneState {
@@ -138,7 +247,9 @@ fn segment_policy(
 
 /// Request-only metadata follows message mutations and smaller-window retries.
 /// It is never added to the serialized payload.
+#[derive(Clone)]
 pub(crate) struct RequestPolicies {
+    pub(crate) input_cap: Option<usize>,
     messages: Vec<MessagePolicy>,
     history_omitted: bool,
     next_report_id: usize,
@@ -146,15 +257,137 @@ pub(crate) struct RequestPolicies {
     /// 早期工具结果占位化状态（fit 内幂等，只试一轮防死循环）。
     pub(crate) pruned_tool_results: usize,
     tool_results_pruned: bool,
+    deduplicated: Vec<(usize, Value, MessagePolicy)>,
+    readonly_tools: std::collections::HashSet<String>,
 }
 
 impl RequestPolicies {
+    pub(crate) fn input_limit(&self, window: usize, output: usize) -> Result<usize> {
+        let total = input_limit(window, output)?;
+        Ok(self.input_cap.map_or(total, |limit| limit.min(total)))
+    }
+    /// Commit the same reversible compaction used by send before a tool sizes
+    /// its response. Otherwise the agent measures the untrimmed history while
+    /// the provider sends a different, fitted copy, often reporting zero room.
+    pub(crate) fn reserve_tool_results(
+        &self,
+        model: &str,
+        request: &Value,
+        context: &mut Vec<super::memory::ContextMessage>,
+        window: usize,
+        output: usize,
+        reserve: usize,
+    ) -> Result<()> {
+        let mut best = (request.clone(), self.clone());
+        best.1.fit(model, &mut best.0, window, output)?;
+        let wire = best.0["messages"].as_array().expect("fitted messages");
+        let retained_start = recent_turn_start(
+            wire.iter().enumerate().map(|(index, message)| {
+                (
+                    index,
+                    message["role"] == "user",
+                    text_tokens(model, &message.to_string()) + 12,
+                )
+            }),
+            self.input_limit(window, output)?,
+        )
+        .map(|index| best.1.messages[index].report_id);
+        let previous_start = wire
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, message)| message["role"] == "user")
+            .nth(1)
+            .map(|(index, _)| best.1.messages[index].report_id);
+        let minimum_reserve = reserve.min(4096);
+        // Search in bounded 128-token increments; never increase the physical
+        // window or reduce the actual output reserve to manufacture headroom.
+        for (protected_start, target) in
+            [(retained_start, reserve), (previous_start, minimum_reserve)]
+        {
+            if input_tokens(model, &best.0).saturating_add(target)
+                <= self.input_limit(window, output)?
+            {
+                continue;
+            }
+            let mut low = 1usize;
+            let mut high = target / 128;
+            while low <= high {
+                let mid = low + (high - low) / 2;
+                let mut candidate = (request.clone(), self.clone());
+                match candidate.1.fit(
+                    model,
+                    &mut candidate.0,
+                    window,
+                    output.saturating_add(mid * 128),
+                ) {
+                    Ok(_)
+                        if protected_start.is_none_or(|id| {
+                            candidate
+                                .1
+                                .messages
+                                .iter()
+                                .any(|policy| policy.report_id == id)
+                        }) =>
+                    {
+                        if input_tokens(model, &candidate.0) < input_tokens(model, &best.0) {
+                            best = candidate;
+                        }
+                        low = mid + 1;
+                    }
+                    Ok(_) => high = mid - 1,
+                    Err(error) if error.downcast_ref::<RequestBudgetError>().is_some() => {
+                        high = mid - 1;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        // Tool reservation rewrites the caller's reusable context. Keep
+        // duplicates there: a later fit may omit the rule that replaced them.
+        best.1.restore_deduplicated(&mut best.0);
+        let wire = best.0["messages"].as_array().expect("fitted messages");
+        let mut fitted = Vec::with_capacity(wire.len());
+        for (message, policy) in wire.iter().zip(best.1.messages.iter()) {
+            let content = message["content"]
+                .as_str()
+                .ok_or_else(|| RequestBudgetError("工具预算仅支持文本上下文".into()))?;
+            let mut restored = context.get(policy.report_id).cloned().unwrap_or_else(|| {
+                super::memory::ContextMessage::new(
+                    message["role"].as_str().unwrap_or("system"),
+                    content,
+                )
+            });
+            restored.content = content.to_owned();
+            restored.segment = policy.segment.clone();
+            restored.time_reminder = policy.time_reminder;
+            fitted.push(restored);
+        }
+        validate_context_exchanges(&fitted)?;
+        *context = fitted;
+        Ok(())
+    }
+
+    pub(crate) fn set_readonly_tools<'a>(
+        &mut self,
+        tools: impl IntoIterator<Item = &'a super::tool::ToolSpec>,
+    ) {
+        self.readonly_tools = tools
+            .into_iter()
+            .filter(|tool| tool.is_readonly)
+            .map(|tool| tool.name.clone())
+            .collect();
+    }
+
     pub(crate) fn from_context(messages: &[super::memory::ContextMessage]) -> Self {
         let covered = super::time_context::current_anchor_index(messages);
         let latest_user = messages.iter().rposition(|m| m.role == "user");
         Self {
+            input_cap: None,
             pruned_tool_results: 0,
             tool_results_pruned: false,
+            deduplicated: Vec::new(),
+            readonly_tools: std::collections::HashSet::new(),
             messages: messages
                 .iter()
                 .enumerate()
@@ -186,8 +419,11 @@ impl RequestPolicies {
             .as_array()
             .and_then(|messages| messages.iter().rposition(|m| m["role"] == "user"));
         Self {
+            input_cap: None,
             pruned_tool_results: 0,
             tool_results_pruned: false,
+            deduplicated: Vec::new(),
+            readonly_tools: std::collections::HashSet::new(),
             messages: request["messages"]
                 .as_array()
                 .into_iter()
@@ -264,6 +500,57 @@ impl RequestPolicies {
         best.map(|(i, _)| i)
     }
 
+    fn restore_deduplicated(&mut self, request: &mut Value) {
+        if let Some(messages) = request["messages"].as_array_mut() {
+            for (index, message, policy) in self.deduplicated.drain(..).rev() {
+                let index = index.min(messages.len());
+                messages.insert(index, message);
+                self.messages.insert(index, policy);
+            }
+        }
+    }
+
+    /// Only full rule bodies still present in the fitted wire request can
+    /// replace a memory. Never use essence tags, substrings or previous turns.
+    fn deduplicate_rule_memories(&mut self, request: &mut Value) {
+        let Some(messages) = request["messages"].as_array_mut() else {
+            return;
+        };
+        let mut rule_hashes = std::collections::HashSet::new();
+        for (message, policy) in messages.iter().zip(&self.messages) {
+            if policy.segment.origin != SegmentOrigin::Rules
+                || policy.segment.purpose != SegmentPurpose::ToolResult
+            {
+                continue;
+            }
+            let text = message["content"].as_str().unwrap_or("");
+            if let Some(start) = text.find('{') {
+                if let Ok(value) = serde_json::from_str::<Value>(&text[start..]) {
+                    for rule in value["active_rules"].as_array().into_iter().flatten() {
+                        if let Some(hash) = super::memory::claims::complete_rule_memory_hash(rule) {
+                            rule_hashes.insert(hash);
+                        }
+                    }
+                }
+            }
+        }
+        for index in (0..self.messages.len()).rev() {
+            if self.messages[index].segment.purpose != SegmentPurpose::PersonalMemory {
+                continue;
+            }
+            let text = messages[index]["content"].as_str().unwrap_or("");
+            let body_hash = text
+                .find('{')
+                .and_then(|start| serde_json::from_str::<Value>(&text[start..]).ok())
+                .and_then(|value| value["body_hash"].as_str().map(String::from));
+            if body_hash.is_some_and(|hash| rule_hashes.contains(&hash)) {
+                let message = messages.remove(index);
+                let policy = self.messages.remove(index);
+                self.deduplicated.push((index, message, policy));
+            }
+        }
+    }
+
     pub(crate) fn fit(
         &mut self,
         model: &str,
@@ -271,7 +558,8 @@ impl RequestPolicies {
         window: usize,
         output: usize,
     ) -> Result<usize> {
-        let limit = input_limit(window, output)?;
+        self.restore_deduplicated(request);
+        let limit = self.input_limit(window, output)?;
         if request["messages"].as_array().map(Vec::len) != Some(self.messages.len()) {
             return Err(RequestBudgetError("请求上下文元信息与消息数量不一致".into()).into());
         }
@@ -322,8 +610,9 @@ impl RequestPolicies {
             } // 释放 request 可变借用
             let count = input_tokens(model, request);
             if count <= limit {
+                self.deduplicate_rule_memories(request);
                 exchanges::validate(self.messages.iter().map(|m| &m.native_exchange))?;
-                return Ok(count);
+                return Ok(input_tokens(model, request));
             }
             // 砍轮之前先瘦身可再生内容：早期工具结果换占位（保留最近 3 次）。
             // 工具结果重新调用即可取回，比丢对话历史便宜；消息本身留在位上，
@@ -336,7 +625,7 @@ impl RequestPolicies {
                     let messages = request["messages"]
                         .as_array_mut()
                         .expect("request messages");
-                    prune_old_tool_results(messages, 3)
+                    prune_old_tool_results(messages, 3, &self.readonly_tools)
                 };
                 self.pruned_tool_results = pruned;
                 if pruned > 0 && input_tokens(model, request) < before {
@@ -368,25 +657,18 @@ impl RequestPolicies {
                     continue;
                 }
             }
-            let messages = request["messages"]
-                .as_array_mut()
-                .expect("request messages");
-            let turns: Vec<_> = messages
+            let turns: Vec<_> = request["messages"]
+                .as_array()
+                .expect("request messages")
                 .iter()
                 .enumerate()
                 .filter(|(_, m)| m["role"] == "user")
                 .map(|(i, _)| i)
                 .collect();
-            // 10-19 档案 P0-b（根因 A）：最近两个交换不可裁剪。只保当前轮
-            // 时模型不知道上一轮刚完成的承诺（出事的 340 条会话里 preselection
-            // 与砍轮只剩 7 条，「invisible turn」直接 completed 幻觉）。宁可
-            // 在此 fail-fast 走诚实失败，也不交付一个注定失忆的 run。
+            // A large tool result can exceed the window even in the first turn.
+            // Shrink it before concluding that only the current user input remains
+            // and cannot be recovered.
             if turns.len() <= 2 {
-                // R2.5 通用恢复（2026-11-05）：只剩最近两轮、砍无可砍仍超限
-                // 时，把最大的近期工具结果带披露地截断，而不是整轮拒绝。
-                // 工具结果可重新调用取回；小结果（写操作回执等，截断下限
-                // 4000 字符）原样保留。截到保留下限仍装不下，才诚实失败并
-                // 给出可操作建议——「上下文超限」不应是用户可见的死局。
                 let index = {
                     let messages = request["messages"].as_array().expect("request messages");
                     largest_trimmable_tool_result(messages)
@@ -408,11 +690,16 @@ impl RequestPolicies {
                         continue;
                     }
                 }
-                return Err(RequestBudgetError(format!("请求输入约 {count} token，超过当前输入预算 {limit}（窗口 {window}，输出预留 {output}）；最近两轮对话不可省略，工具结果已截到下限，无法再压缩——可改用更大上下文窗口的 Provider、停用不常用的 MCP 服务，或缩短本次输入后重试")).into());
+            }
+            if turns.len() < 2 {
+                return Err(RequestBudgetError(format!("请求输入约 {count} token，超过当前输入预算 {limit}（窗口 {window}，输出预留 {output}）；当前轮本身已超过可用上下文，无法继续压缩——请缩短本次输入或改用更大上下文窗口的 Provider")).into());
             }
             // Remove whole earlier user/assistant/tool groups. Required system
             // evidence survives; temporal hints follow their owner instead.
             let (start, end) = (turns[0], turns[1]);
+            let messages = request["messages"]
+                .as_array_mut()
+                .expect("request messages");
             let old = messages.drain(start..end).collect::<Vec<_>>();
             let policies = self.messages.drain(start..end).collect::<Vec<_>>();
             let retained: Vec<_> = old
@@ -460,26 +747,66 @@ pub fn fit_request_with_background(
 
 /// 把除最近 `keep` 个之外的 role=="tool" 消息内容换成占位文本。
 /// 返回实际替换的数量；替换只针对 string content（OpenAI wire 格式）。
-fn prune_old_tool_results(messages: &mut [Value], keep: usize) -> usize {
-    let tool_indices: Vec<usize> = messages
+fn prune_old_tool_results(
+    messages: &mut [Value],
+    keep: usize,
+    readonly_tools: &std::collections::HashSet<String>,
+) -> usize {
+    let mut tool_indices: Vec<usize> = messages
         .iter()
         .enumerate()
         .filter(|(_, m)| m["role"].as_str() == Some("tool"))
         .map(|(i, _)| i)
         .collect();
-    if tool_indices.len() <= keep {
-        return 0;
-    }
-    let cut = tool_indices.len() - keep;
+    let latest_user = messages
+        .iter()
+        .rposition(|message| message["role"].as_str() == Some("user"));
     let mut replaced = 0;
+    // A single large historical read is enough to exceed the budget. Dehydrate
+    // it regardless of the recent-results count; current-turn results remain
+    // intact so the model can finish the operation it just requested.
+    for &index in &tool_indices {
+        if latest_user.is_some_and(|latest| index < latest)
+            && messages[index]["content"]
+                .as_str()
+                .is_some_and(|content| content.chars().count() > 2000)
+            && let Some(replacement) = readonly_tool_receipt(messages, index, readonly_tools)
+            && let Some(content) = messages[index].get_mut("content").filter(|c| c.is_string())
+        {
+            *content = Value::String(replacement);
+            replaced += 1;
+        }
+    }
+    if tool_indices.len() <= keep {
+        return replaced;
+    }
+    tool_indices.sort_by_key(|&index| {
+        let failed_turn = messages[..index]
+            .iter()
+            .rev()
+            .find(|message| {
+                message["role"].as_str() == Some("assistant") && message["tool_calls"].is_null()
+            })
+            .is_some_and(|message| {
+                let content = message["content"].as_str().unwrap_or_default();
+                content.contains("这一轮还没有完成")
+                    || content.contains("生成失败")
+                    || content.contains("本轮到此为止")
+            });
+        (!failed_turn, index)
+    });
+    let cut = tool_indices.len() - keep;
     for &i in &tool_indices[..cut] {
-        let already_pruned =
-            messages[i]["content"].as_str() == Some(PRUNED_TOOL_RESULT_PLACEHOLDER);
+        let already_pruned = messages[i]["content"].as_str().is_some_and(|content| {
+            content == PRUNED_TOOL_RESULT_PLACEHOLDER || content.starts_with("【只读工具 ")
+        });
         if already_pruned {
             continue;
         }
+        let replacement = readonly_tool_receipt(messages, i, readonly_tools)
+            .unwrap_or_else(|| PRUNED_TOOL_RESULT_PLACEHOLDER.to_string());
         if let Some(content) = messages[i].get_mut("content").filter(|c| c.is_string()) {
-            *content = Value::String(PRUNED_TOOL_RESULT_PLACEHOLDER.into());
+            *content = Value::String(replacement);
             replaced += 1;
         }
     }
@@ -511,6 +838,9 @@ pub(crate) const TOOL_RESULT_HALVED_SUFFIX: &str = "……\n【工具结果因�
 /// 的降级优于整轮拒绝（「永不拒绝」红线）。未截断且不足 4000 字符的
 /// 小结果（可能是写入回执）不动；已截断的大结果可继续收敛到 2000 字符。
 fn tool_result_halved(content: &str) -> Option<String> {
+    if serde_json::from_str::<Value>(content).is_ok() {
+        return None;
+    }
     let truncated = content.ends_with(TOOL_RESULT_HALVED_SUFFIX);
     let body = content
         .strip_suffix(TOOL_RESULT_HALVED_SUFFIX)
@@ -689,35 +1019,6 @@ fn is_cjk(ch: char) -> bool {
     )
 }
 
-/// 上下文窗口的保守默认（provider 未显式配置时）。
-/// 收录门槛与 rikkahub request-dialect 同理：主流模型族 + 官方文档口径，
-/// 宁小勿大（偏小只是预算紧，偏大是请求被拒）。未知模型一律 32768。
-pub fn default_window(model: &str) -> usize {
-    let m = model.to_ascii_lowercase();
-    let m = m.rsplit('/').next().unwrap_or(&m); // 兼容 openrouter 风格 vendor/model
-    if m.starts_with("gpt-4o") || m.starts_with("gpt-5") {
-        65536
-    } else if m.starts_with("deepseek") {
-        // DeepSeek 官方 API 现役模型 64K 上下文
-        65536
-    } else if m.starts_with("glm")
-        || m.starts_with("qwen")
-        || m.starts_with("kimi")
-        || m.starts_with("moonshot")
-        || m.starts_with("doubao")
-        || m.starts_with("claude")
-        || m.starts_with("gemini")
-    {
-        // 智谱 GLM / 通义千问 / Kimi(月之暗面) / 豆包 / Claude / Gemini 现役均为 128K 档
-        131072
-    } else {
-        32768
-    }
-}
-/// 输出上限的系统默认（provider 不再提供该设置；按模型族口径给定）。
-/// max_tokens 是上限不是目标：偏小只会让长结构化输出被截断（正反馈为
-/// 「响应被截断」诚实失败），偏大才可能撞上游硬限制——所以这里比
-/// default_window 更激进。仍避免超过模型窗口可容纳的一半，未知模型 16384。
 pub fn default_output(model: &str) -> usize {
     let m = model.to_ascii_lowercase();
     let m = m.rsplit('/').next().unwrap_or(&m); // 兼容 openrouter 风格 vendor/model
@@ -727,10 +1028,8 @@ pub fn default_output(model: &str) -> usize {
             || m.starts_with("deepseek-reasoner")
             || m.starts_with("deepseek-r1")
         {
-            // V3.2/V4 系与推理模型官方输出上限 ≥32K（V4 系甚至 384K）
             32768
         } else {
-            // 老代 deepseek-chat / deepseek-coder 硬上限 8K
             8192
         }
     } else if m.starts_with("gpt-4o")
@@ -746,8 +1045,6 @@ pub fn default_output(model: &str) -> usize {
         || m.starts_with("claude")
         || m.starts_with("gemini")
     {
-        // 主流现役模型族官方输出上限 ≥32K（GLM-4.6 128K、Claude 64K、
-        // Doubao Seed 32K、GPT-4o 16384 但兼容渠道普遍放宽）
         32768
     } else {
         16384
@@ -769,6 +1066,12 @@ pub fn chat_output(model: &str) -> usize {
         // 其余（32K/16K 生成档）聊天取半，不低于老代档
         n => n.max(16384) / 2,
     }
+}
+
+/// Coordinate chat output with the effective working window, not the model's
+/// advertised maximum. Reserve at least three quarters for input and framing.
+pub(crate) fn chat_output_for_window(model: &str, window: usize) -> usize {
+    chat_output(model).min((window / 4).max(1))
 }
 pub fn input_tokens(model: &str, request: &Value) -> usize {
     // Includes message roles, call IDs/arguments, reasoning, tool schemas and

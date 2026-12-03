@@ -4,6 +4,168 @@ use super::missing_call_reply;
 use super::protocol_http_fixture;
 use super::*;
 
+#[test]
+fn repeated_write_after_reopen_reuses_receipt_and_unknown_write_is_blocked() {
+    let (mut store, path) = temporary_database();
+    let conversation = store
+        .create_conversation(Some("write replay"), None)
+        .unwrap();
+    let input = store
+        .send_message(&conversation, "user", "创建待办", None)
+        .unwrap();
+    let run = store
+        .create_chat_run(&conversation, &input, "replay", "owner")
+        .unwrap();
+    let identity = crate::ai::generation::RunIdentity {
+        id: run.id.clone(),
+        owner: "owner".into(),
+        started_at: std::time::Instant::now(),
+    };
+    store.chat_run_identity = Some(identity.clone());
+    let registry = ToolRegistry::eager();
+    let enabled = std::collections::HashSet::new();
+    let call = ToolCall::new("create_todo", json!({"title":"只创建一次"}));
+    // Simulate losing the receipt after constructing the business proposal.
+    store.connection.execute_batch("CREATE TEMP TRIGGER reject_receipt BEFORE UPDATE OF result_json ON chat_tool_exchanges BEGIN SELECT RAISE(ABORT,'receipt lost'); END").unwrap();
+    let failed = dispatch_for_turn(
+        &call,
+        &registry,
+        &store,
+        &conversation,
+        false,
+        true,
+        &[],
+        &enabled,
+        ToolRuntime::default(),
+        &[],
+    );
+    assert!(failed.unwrap_err().to_string().contains("receipt lost"));
+    assert!(
+        store
+            .pending_actions_for_conversation(&conversation)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        store
+            .connection
+            .query_row("SELECT count(*) FROM chat_tool_exchanges", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    store
+        .connection
+        .execute_batch("DROP TRIGGER reject_receipt")
+        .unwrap();
+    let first = dispatch_for_turn(
+        &call,
+        &registry,
+        &store,
+        &conversation,
+        false,
+        true,
+        &[],
+        &enabled,
+        ToolRuntime::default(),
+        &[],
+    )
+    .unwrap();
+    assert!(first.success, "{}", first.content);
+    let proposals = store
+        .pending_actions_for_conversation(&conversation)
+        .unwrap()
+        .len();
+    assert_eq!(proposals, 1);
+    let meter = OpenAiCompatibleProvider::new(crate::ai::provider::OpenAiCompatibleConfig {
+        context_window: Some(4096),
+        max_tokens: Some(512),
+        ..Default::default()
+    })
+    .unwrap();
+    let overflow = crate::ai::generation::request(
+        &store,
+        &meter,
+        "fixture",
+        vec![ContextMessage::new(
+            "user",
+            "oversized input after write ".repeat(4000),
+        )],
+        None,
+    )
+    .unwrap_err();
+    assert!(overflow.is::<crate::ai::budget::RequestBudgetError>());
+    drop(store);
+    let mut store = Store::open(&path).unwrap();
+    store.chat_run_identity = Some(identity);
+    let repeated = ToolCall::new("create_todo", call.arguments.clone());
+    let replay = dispatch_for_turn(
+        &repeated,
+        &registry,
+        &store,
+        &conversation,
+        false,
+        true,
+        &[],
+        &enabled,
+        ToolRuntime::default(),
+        &[],
+    )
+    .unwrap();
+    assert!(replay.success);
+    assert_eq!(first.content, replay.content);
+    assert_eq!(
+        store
+            .pending_actions_for_conversation(&conversation)
+            .unwrap()
+            .len(),
+        proposals
+    );
+    assert!(
+        store
+            .tool_exchange_for_result(&conversation, &replay)
+            .unwrap()
+            .is_some()
+    );
+    assert_ne!(first.id, replay.id);
+    assert_eq!(first.exchange_id, replay.exchange_id);
+    assert_eq!(
+        store
+            .connection
+            .query_row("SELECT count(*) FROM chat_tool_exchanges", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    let unknown = ToolCall::new("create_todo", json!({"title":"结果不明"}));
+    store.begin_tool_exchange(&conversation, &unknown).unwrap();
+    let retry = ToolCall::new("create_todo", unknown.arguments.clone());
+    let blocked = dispatch_for_turn(
+        &retry,
+        &registry,
+        &store,
+        &conversation,
+        false,
+        true,
+        &[],
+        &enabled,
+        ToolRuntime::default(),
+        &[],
+    )
+    .unwrap();
+    assert!(!blocked.success);
+    assert!(blocked.content.contains("阻止重复执行"));
+    assert_eq!(
+        store
+            .pending_actions_for_conversation(&conversation)
+            .unwrap()
+            .len(),
+        proposals
+    );
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}
+
 // Included after continuity_tests.rs to share the recording provider fixture.
 
 #[test]
@@ -274,7 +436,7 @@ fn empty_reasoning_or_length_response_does_not_claim_tools_are_unsupported() {
         let mut first = reply_with(Some(reason), "", vec![]);
         first.reasoning_content = Some("internal reasoning".into());
         let provider = RecordingProvider::new(vec![first, AiReply::text("方案尚需补充时间安排。")]);
-        run_agent_loop(
+        let result = run_agent_loop(
             &provider,
             "test-provider",
             &mut context,
@@ -282,8 +444,13 @@ fn empty_reasoning_or_length_response_does_not_claim_tools_are_unsupported() {
             &store,
             &conv,
             chrono::Utc::now(),
-        )
-        .unwrap();
+        );
+        if reason == "length" {
+            assert!(result.err().unwrap().to_string().contains("输出达到上限"));
+            assert_eq!(provider.requests.borrow().len(), 1);
+        } else {
+            result.unwrap();
+        }
         assert!(provider.requests.borrow().iter().all(|r| r.1));
         assert!(!context.iter().any(|m| m.content == TEXT_PROTOCOL_NUDGE));
         drop(store);
@@ -435,4 +602,89 @@ fn http_protocol_error_after_a_write_keeps_the_draft_and_normalizes_history() {
     assert!(store.list_wiki_pages(None, None).unwrap().is_empty());
     drop(store);
     let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn list_rules_first_fragment_in_native_and_text_http_requests() {
+    for native in [true, false] {
+        let message = if native {
+            json!({"tool_calls":[{"id":"rule-page","type":"function","function":{"name":"list_rules","arguments":"{}"}}]})
+        } else {
+            json!({"content":r#"[工具调用]{"name":"list_rules","arguments":{}}"#})
+        };
+        let (url, server) = protocol_http_fixture(vec![
+            (
+                200,
+                json!({"choices":[{"message":message,"finish_reason":if native {"tool_calls"} else {"stop"}}]}),
+            ),
+            (
+                200,
+                json!({"choices":[{"message":{"content":"目前只读到了规则的开头。"},"finish_reason":"stop"}]}),
+            ),
+        ]);
+        let (store, path) = temporary_database();
+        let mut settings = store.context_budget_settings().unwrap();
+        settings.tool_result_limit = Some(1260);
+        store.save_context_budget_settings(settings).unwrap();
+        store
+            .upsert_ai_provider_config(&url, "gpt-4o", "fixture-key")
+            .unwrap();
+        let body = format!("{}末页独有例外", "逐字核验🙂\n".repeat(2000));
+        let id = store
+            .add_rule(&body, crate::storage::RuleStatus::Active, None)
+            .unwrap();
+        store
+            .create_goal(
+                &format!("{}目标末端隐藏", "长目标".repeat(3000)),
+                crate::storage::GoalPhase::Near,
+            )
+            .unwrap();
+        let conv = store.create_conversation(None, None).unwrap();
+        store
+            .send_message(&conv, "user", "根据既有经验分析这个方案", None)
+            .unwrap();
+        generate_conversation_reply(&conv, &store, None).unwrap();
+        let requests = server.join().unwrap();
+        for request in &requests {
+            assert!(!request.to_string().contains("目标末端隐藏"));
+            assert!(request.to_string().contains("长目标"));
+        }
+        let messages = requests[1]["messages"].as_array().unwrap();
+        assert!(!requests[1].to_string().contains("末页独有例外"));
+        let message = messages
+            .iter()
+            .find(|m| {
+                m["content"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("\"active_rules\""))
+            })
+            .unwrap();
+        if native {
+            assert_eq!(message["role"], "tool");
+            assert_eq!(message["tool_call_id"], "rule-page");
+        } else {
+            assert_eq!(message["role"], "system");
+        }
+        let content = message["content"].as_str().unwrap();
+        let raw = &content[content.find('{').unwrap()..];
+        assert!(crate::ai::budget::text_tokens("gpt-4o", &json!(raw).to_string()) <= 1260);
+        let page: Value = serde_json::from_str(raw).unwrap();
+        let fragment = &page["active_rules"][0];
+        assert_eq!(fragment["id"], id);
+        assert_eq!(fragment["start"], 0);
+        let end = fragment["end"].as_u64().unwrap() as usize;
+        assert!(end > 0 && end < body.chars().count());
+        assert_eq!(
+            fragment["content"],
+            body.chars().take(end).collect::<String>()
+        );
+        assert_eq!(
+            fragment["body_hash"],
+            crate::storage::knowledge::content_hash(&body)
+        );
+        assert_eq!(fragment["total"], body.chars().count());
+        assert!(page["next_cursor"].is_string());
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
 }

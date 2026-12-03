@@ -34,6 +34,27 @@ pub struct WikiTag {
     pub usage_count: i64,
 }
 
+/// 知识库规模统计中单个类型的页面计数。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WikiKindCount {
+    pub kind: String,
+    pub count: i64,
+}
+
+/// 知识库规模统计（轻量 SQL 聚合，供首页图表展示）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WikiLibraryStats {
+    pub active_pages: i64,
+    pub imported_pages: i64,
+    pub insight_pages: i64,
+    pub network_pages: i64,
+    pub derivative_pages: i64,
+    pub archived_pages: i64,
+    pub incubating_pages: i64,
+    pub total_chars: i64,
+    pub kind_counts: Vec<WikiKindCount>,
+}
+
 pub(crate) fn map_wiki_page_meta(row: &rusqlite::Row) -> rusqlite::Result<WikiPageMeta> {
     let tags_raw: String = row.get(5)?;
     Ok(WikiPageMeta {

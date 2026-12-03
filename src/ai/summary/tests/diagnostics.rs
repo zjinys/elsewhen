@@ -42,35 +42,33 @@ fn p1_replay_production_summary_failure() {
         .unwrap();
     println!("出事会话：{conversation}（{message_count} 条消息）");
 
-    // 生产同款装配：无延展 prompt 的纯摘要前置（provider 实例化照抄
-    // generate_with_provider_configs 的 OpenAI-compatible 分支）。
-    let provider_config = crate::ai::provider::OpenAiCompatibleConfig {
-        base_url: config.base_url.clone(),
-        api_key: config.api_key.clone(),
-        model: config.model.clone(),
-        temperature: config.temperature as f32,
-        max_tokens: config.max_tokens.map(|v| v as u32),
-        context_window: config.context_window.map(|v| v as u32),
-    };
-    let provider = crate::ai::provider::OpenAiCompatibleProvider::new(provider_config).unwrap();
+    let provider = crate::ai::provider::configured_provider(&store, &config, None).unwrap();
     let mut context =
         crate::ai::memory::prepare_uncompressed_context(&conversation, &store).unwrap();
-    let window = config.context_window.unwrap_or(200_000) as usize;
-    let budget = window.saturating_sub(40_000).max(1);
-    let error = super::apply_summary(
+    let before = provider
+        .request_budget_report(&context, None)
+        .unwrap()
+        .unwrap();
+    let started = Instant::now();
+    super::coordinator::prepare(
         &store,
         &conversation,
-        &provider,
+        provider.as_ref(),
         &config.name,
-        &format!("{}|{}", config.base_url, config.model),
-        &config.model,
-        budget,
         &mut context,
+        None,
+        0,
     )
-    .err()
-    .expect("摘要竟然成功了——根因已被后续修复或环境差异，把输出贴回事故档案");
-    println!("真实失败链：{error:#}");
-    panic!("P1 复现成功，见上一行");
+    .unwrap();
+    let after = provider
+        .request_budget_report(&context, None)
+        .unwrap()
+        .unwrap();
+    println!(
+        "{}",
+        json!({"before":before,"after":after,"elapsed_ms":started.elapsed().as_millis()})
+    );
+    assert_eq!(after.outcome, "ready");
 }
 
 // ---------------------------------------------------------------------------
@@ -85,12 +83,7 @@ fn p1_replay_production_summary_failure() {
 #[ignore = "P1 机理实验：观察逐轮追赶动力学"]
 fn p1_chase_dynamics_experiment() {
     let (_db, store, conversation) = fixture();
-    let body = serde_json::to_string(&json!({
-        "summary": "mock 摘要文本，覆盖本轮输入的主要事实、决定与未解决问题。",
-        "coverage_notes": "零成本实验",
-        "open_questions": []
-    }))
-    .unwrap();
+    let body = good_reply().content;
     let provider = FakeProvider::new(AiReply {
         content: body,
         tool_calls: Vec::new(),

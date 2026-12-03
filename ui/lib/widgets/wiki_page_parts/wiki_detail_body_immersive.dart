@@ -18,309 +18,195 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
   }
 
   Widget _buildNormalBody(BuildContext context) {
-    return DefaultTabController(
-      length: _WikiPageSection.values.length,
-      initialIndex: _section.index,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildHeader(context),
-          if (_editError != null) _buildEditErrorBar(),
-          _buildSectionBar(),
+    return WikiTranslationView(
+      markdown: widget.page.contentMd,
+      editing: _editing || _section != _WikiPageSection.content,
+      onTapWikiPage: _openWikiPageFromSlug,
+      layoutBuilder: (toolbar, content) => DefaultTabController(
+        length: _WikiPageSection.values.length,
+        initialIndex: _section.index,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildHeader(context),
+            if (widget.page.status == 'archived') _buildArchivedBanner(context),
+            if (_editError != null) _buildEditErrorBar(),
+            _buildSectionBar(translationActions: toolbar),
 
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // 手机/窄窗：margin 收到 8、不压 760 上限——panel 铺满正文区，
-                // 避免浮动小窗在最矮可用区里只剩半屏；宽屏保持原尺寸逻辑。
-                final width = math.min(
-                  720.0,
-                  math.max(
-                    0.0,
-                    constraints.maxWidth -
-                        (constraints.maxWidth < 700 ? 8 : 24),
-                  ),
-                );
-                final height = constraints.maxWidth < 700
-                    ? math.max(0.0, constraints.maxHeight - 4)
-                    : math.min(
-                        760.0,
-                        math.max(0.0, constraints.maxHeight - 24),
-                      );
-                final maxX = math.max(0.0, constraints.maxWidth - width);
-                final maxY = math.max(0.0, constraints.maxHeight - height);
-                final x = _chatPosition == null
-                    ? maxX - 12
-                    : _chatPosition!.dx.clamp(0.0, maxX);
-                final y = _chatPosition == null
-                    ? maxY - 12
-                    : _chatPosition!.dy.clamp(0.0, maxY);
-                return Stack(
-                  children: [
-                    Positioned.fill(child: _buildSectionContent()),
-                    if (!_chatOpen)
-                      Positioned(
-                        right: 16,
-                        bottom: 16,
-                        child: FloatingActionButton.small(
-                          // 每个页面 body 一个唯一 tag。详情页用 IndexedStack
-                          // 同时挂载多个 page tab；固定字符串会让多个 FAB 共享
-                          // tag，路由切换时 Hero 扫描抛
-                          // 「multiple heroes share the same tag」。
-                          heroTag: _chatFabHeroTag,
-                          tooltip: context.l10n.wikiDiscussPage,
-                          onPressed: () => _updateBody(() {
-                            _chatOpen = true;
-                            _chatInitialized = true;
-                          }),
-                          child: const Icon(Icons.auto_awesome_outlined),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  // 手机/窄窗：margin 收到 8、不压 760 上限——panel 铺满正文区，
+                  // 避免浮动小窗在最矮可用区里只剩半屏；宽屏保持原尺寸逻辑。
+                  final width = math.min(
+                    720.0,
+                    math.max(
+                      0.0,
+                      constraints.maxWidth -
+                          (constraints.maxWidth < 700 ? 8 : 24),
+                    ),
+                  );
+                  final height = constraints.maxWidth < 700
+                      ? math.max(0.0, constraints.maxHeight - 4)
+                      : math.min(
+                          760.0,
+                          math.max(0.0, constraints.maxHeight - 24),
+                        );
+                  final maxX = math.max(0.0, constraints.maxWidth - width);
+                  final maxY = math.max(0.0, constraints.maxHeight - height);
+                  final x = _chatPosition == null
+                      ? maxX - 12
+                      : _chatPosition!.dx.clamp(0.0, maxX);
+                  final y = _chatPosition == null
+                      ? maxY - 12
+                      : _chatPosition!.dy.clamp(0.0, maxY);
+                  return Stack(
+                    children: [
+                      Positioned.fill(child: content),
+                      if (!_chatOpen)
+                        Positioned(
+                          right: 16,
+                          bottom: 16,
+                          child: FloatingActionButton.small(
+                            // 每个页面 body 一个唯一 tag。详情页用 IndexedStack
+                            // 同时挂载多个 page tab；固定字符串会让多个 FAB 共享
+                            // tag，路由切换时 Hero 扫描抛
+                            // 「multiple heroes share the same tag」。
+                            heroTag: _chatFabHeroTag,
+                            tooltip: context.l10n.wikiDiscussPage,
+                            onPressed: () => _updateBody(() {
+                              _chatOpen = true;
+                              _chatInitialized = true;
+                            }),
+                            child: const Icon(Icons.auto_awesome_outlined),
+                          ),
                         ),
-                      ),
-                    // 沉浸期间正常态聊天面板不挂载：沉浸覆盖层里有同 slug 的另一个
-                    // panel，并存会成两个独立实例（各自调 AI 后端），状态会乱。
-                    if (_chatInitialized && _immersiveEntry == null)
-                      Positioned(
-                        left: x,
-                        top: y,
-                        width: width,
-                        height: height,
-                        child: Offstage(
-                          offstage: !_chatOpen,
-                          child: Material(
-                            elevation: 12,
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.radiusMedium,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: WikiAiChatPanel(
-                              slug: widget.page.slug,
-                              onMinimize: () =>
-                                  _updateBody(() => _chatOpen = false),
-                              onDragUpdate: (delta) => _updateBody(() {
-                                _chatPosition = Offset(
-                                  (x + delta.dx).clamp(0.0, maxX),
-                                  (y + delta.dy).clamp(0.0, maxY),
-                                );
-                              }),
+                      // 沉浸期间正常态聊天面板不挂载：沉浸覆盖层里有同 slug 的另一个
+                      // panel，并存会成两个独立实例（各自调 AI 后端），状态会乱。
+                      if (_chatInitialized && _immersiveEntry == null)
+                        Positioned(
+                          left: x,
+                          top: y,
+                          width: width,
+                          height: height,
+                          child: Offstage(
+                            offstage: !_chatOpen,
+                            child: Material(
+                              elevation: 12,
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.radiusMedium,
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: WikiAiChatPanel(
+                                slug: widget.page.slug,
+                                onMinimize: () =>
+                                    _updateBody(() => _chatOpen = false),
+                                onDragUpdate: (delta) => _updateBody(() {
+                                  _chatPosition = Offset(
+                                    (x + delta.dx).clamp(0.0, maxX),
+                                    (y + delta.dy).clamp(0.0, maxY),
+                                  );
+                                }),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
 
-          _buildFooter(),
-        ],
+            _buildFooter(),
+          ],
+        ),
       ),
+      child: _buildSectionContent(),
     );
   }
 
   /// 沉浸阅读覆盖层：不透明全屏，盖住所有 chrome。
-  /// 内容 = 居中限宽的只读正文 + 右下角 AI 聊天入口（沿用原面板的可拖/可最小化机制）
-  /// + 左上角退出按钮 / Esc 退出。
-  /// 设计要点：
-  /// - 暖纸底色（surface0 微暖调），减少纯白眩光；
-  /// - 正文限宽 780px，接近纸质书行宽，视线不疲劳；
-  /// - 文字色 softened（textSecondary 代替 textPrimary），降低对比度疲劳；
-  /// - 退出按钮 / FAB 用 surface2 底色 + 微阴影，不喧宾夺主；
-  /// - 底部加阅读进度条，给长文位置感。
+  /// 内容由 [_ImmersiveReaderView] 承载（顶部精简 HUD + 阅读进度 + 目录大纲 +
+  /// 舒展暖纸阅读面 + 回到顶部/AI 对话入口），外层复用正常态同一份可拖动 AI 对话浮窗。
   Widget _buildImmersiveOverlay(BuildContext context) {
-    final isDark = AppTheme.brightness == Brightness.dark;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _hideImmersive,
       },
-      child: Focus(
-        autofocus: true,
-        // StatefulBuilder：覆盖层是独立 OverlayEntry，不随 _WikiPageBody 的 build 重建。
-        // 聊天开合 / 拖动 / 最小化这些交互要触发覆盖层自身重建，故用它的局部 setState。
-        child: StatefulBuilder(
-          builder: (context, setOverlayState) => Material(
-            color: isDark ? AppTheme.surface0 : const Color(0xFFF8F6F2),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                // 聊天面板定位逻辑与正常态一致（同一份 _chatPosition / 夹取范围）。
-                // 手机/窄窗：margin 收到 8、不压 760 上限，沉浸层里 panel
-                // 基本铺满全屏。
-                final width = math.min(
-                  720.0,
-                  math.max(
-                    0.0,
-                    constraints.maxWidth -
-                        (constraints.maxWidth < 700 ? 8 : 24),
+      // StatefulBuilder：覆盖层是独立 OverlayEntry，不随 _WikiPageBody 的 build 重建。
+      // 聊天开合 / 拖动 / 最小化这些交互要触发覆盖层自身重建，故用它的局部 setState。
+      child: StatefulBuilder(
+        builder: (context, setOverlayState) => LayoutBuilder(
+          builder: (context, constraints) {
+            // 聊天面板定位逻辑与正常态一致（同一份 _chatPosition / 夹取范围）。
+            // 手机/窄窗：margin 收到 8、不压 760 上限，沉浸层里 panel 基本铺满全屏。
+            final width = math.min(
+              720.0,
+              math.max(
+                0.0,
+                constraints.maxWidth - (constraints.maxWidth < 700 ? 8 : 24),
+              ),
+            );
+            final height = constraints.maxWidth < 700
+                ? math.max(0.0, constraints.maxHeight - 4)
+                : math.min(760.0, math.max(0.0, constraints.maxHeight - 24));
+            final maxX = math.max(0.0, constraints.maxWidth - width);
+            final maxY = math.max(0.0, constraints.maxHeight - height);
+            final x = _chatPosition == null
+                ? maxX - 12
+                : _chatPosition!.dx.clamp(0.0, maxX);
+            final y = _chatPosition == null
+                ? maxY - 12
+                : _chatPosition!.dy.clamp(0.0, maxY);
+            return Stack(
+              children: [
+                // 沉浸覆盖层是只读的，不能复用正常态 _editorKey（正常态仍挂载在底层，会 Duplicate GlobalKey）。
+                Positioned.fill(
+                  child: _ImmersiveReaderView(
+                    page: widget.page,
+                    onExit: _hideImmersive,
+                    onWikiLinkTap: _openWikiPageFromSlug,
+                    onSave: _persistEdit,
+                    onDirtyChanged: _setDirty,
+                    chatOpen: _chatOpen,
+                    onOpenChat: () => setOverlayState(() {
+                      _chatOpen = true;
+                      _chatInitialized = true;
+                    }),
                   ),
-                );
-                final height = constraints.maxWidth < 700
-                    ? math.max(0.0, constraints.maxHeight - 4)
-                    : math.min(
-                        760.0,
-                        math.max(0.0, constraints.maxHeight - 24),
-                      );
-                final maxX = math.max(0.0, constraints.maxWidth - width);
-                final maxY = math.max(0.0, constraints.maxHeight - height);
-                final x = _chatPosition == null
-                    ? maxX - 12
-                    : _chatPosition!.dx.clamp(0.0, maxX);
-                final y = _chatPosition == null
-                    ? maxY - 12
-                    : _chatPosition!.dy.clamp(0.0, maxY);
-                return Stack(
-                  children: [
-                    // 只读正文：水平居中、限宽，上下留呼吸空间。
-                    // AppFlowyEditor（shrinkWrap:false）需要有界高度才能内部滚动，
-                    // 所以用 Center（保留高度约束）而不是 Align（会松开约束）。
-                    Positioned.fill(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppTheme.space6,
-                          72,
-                          AppTheme.space6,
-                          64,
+                ),
+                // AI 聊天面板（可拖动、可最小化），与正常态同一份状态。
+                if (_chatInitialized)
+                  Positioned(
+                    left: x,
+                    top: y,
+                    width: width,
+                    height: height,
+                    child: Offstage(
+                      offstage: !_chatOpen,
+                      child: Material(
+                        elevation: 12,
+                        borderRadius: BorderRadius.circular(
+                          AppTheme.radiusMedium,
                         ),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: _kImmersiveMaxWidth,
-                            ),
-                            child: SizedBox.expand(
-                              // 沉浸覆盖层是只读的，不能用正常态的 _editorKey：正常态正文
-                              // 编辑器（_buildNormalBody 里）始终挂着、也用这个 key，沉浸再挂
-                              // 会同 key 冲突（Duplicate GlobalKey）。只读不编辑不保存，无需 key。
-                              child: _ImmersiveContent(
-                                slug: widget.page.slug,
-                                contentMd: widget.page.contentMd,
-                                onWikiLinkTap: _openWikiPageFromSlug,
-                                onSave: _persistEdit,
-                                onSaveError: (e) {},
-                                onDirtyChanged: _setDirty,
-                              ),
-                            ),
-                          ),
+                        clipBehavior: Clip.antiAlias,
+                        child: WikiAiChatPanel(
+                          slug: widget.page.slug,
+                          onMinimize: () =>
+                              setOverlayState(() => _chatOpen = false),
+                          onDragUpdate: (delta) => setOverlayState(() {
+                            _chatPosition = Offset(
+                              (x + delta.dx).clamp(0.0, maxX),
+                              (y + delta.dy).clamp(0.0, maxY),
+                            );
+                          }),
                         ),
                       ),
                     ),
-                    // 左上角退出按钮：surface2 底色 + 微阴影，不喧宾夺主。
-                    Positioned(
-                      left: 20,
-                      top: 20,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppTheme.surface2,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: [
-                            BoxShadow(
-                              color: isDark
-                                  ? Colors.black.withValues(alpha: 0.3)
-                                  : Colors.black.withValues(alpha: 0.08),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: IconButton(
-                          tooltip: context.l10n.wikiExitImmersive,
-                          onPressed: _hideImmersive,
-                          icon: Icon(
-                            Icons.close,
-                            size: 20,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                    // 右下角 AI 聊天入口（未打开时）。
-                    if (!_chatOpen)
-                      Positioned(
-                        right: 20,
-                        bottom: 20,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppTheme.surface2,
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark
-                                    ? Colors.black.withValues(alpha: 0.3)
-                                    : Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => setOverlayState(() {
-                                _chatOpen = true;
-                                _chatInitialized = true;
-                              }),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome_outlined,
-                                      size: DesignTokens.icon,
-                                      color: AppTheme.accentPrimary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      context.l10n.wikiAskAi,
-                                      style: TextStyle(
-                                        fontSize: TypographyTokens.secondary,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppTheme.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    // AI 聊天面板（可拖动、可最小化），与正常态同一份状态。
-                    if (_chatInitialized)
-                      Positioned(
-                        left: x,
-                        top: y,
-                        width: width,
-                        height: height,
-                        child: Offstage(
-                          offstage: !_chatOpen,
-                          child: Material(
-                            elevation: 12,
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.radiusMedium,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: WikiAiChatPanel(
-                              slug: widget.page.slug,
-                              onMinimize: () =>
-                                  setOverlayState(() => _chatOpen = false),
-                              onDragUpdate: (delta) => setOverlayState(() {
-                                _chatPosition = Offset(
-                                  (x + delta.dx).clamp(0.0, maxX),
-                                  (y + delta.dy).clamp(0.0, maxY),
-                                );
-                              }),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -343,7 +229,7 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
     };
   }
 
-  Widget _buildSectionBar() {
+  Widget _buildSectionBar({Widget? translationActions}) {
     return Container(
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: AppTheme.space6),
@@ -354,7 +240,7 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
         builder: (context, constraints) {
           // 窄视口（<480 内宽，对应 ~528 以下窗口）下编辑操作收成紧凑态，
           // 避免「取消/完成」按钮把 Tab 栏挤到溢出。
-          final compact = constraints.maxWidth < 480;
+          final compact = constraints.maxWidth < 900;
           return Row(
             // 不自适应时 TabBar 用自然宽度（isScrollable），宽度随内容；
             // spaceBetween 让 Tab 组贴左、编辑操作居中、聊天贴右。
@@ -369,12 +255,12 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
                   unselectedLabelColor: AppTheme.textTertiary,
                   indicatorColor: AppTheme.accentPrimary,
                   indicatorWeight: 2,
-                  labelStyle: TextStyle(
-                    fontSize: compact ? 12.5 : 13,
+                  labelStyle: const TextStyle(
+                    fontSize: TypographyTokens.secondary,
                     fontWeight: FontWeight.w600,
                   ),
-                  unselectedLabelStyle: TextStyle(
-                    fontSize: compact ? 12.5 : 13,
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: TypographyTokens.secondary,
                   ),
                   // 窄屏收紧标签左右留白：4 个标签自然宽 ≈ 240px，不加紧时
                   // 加上右侧操作组在 360dp 手机上溢出，Tab 直接盖到图标上。
@@ -400,7 +286,19 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
                   mainAxisSize: MainAxisSize.min,
                   spacing: 6,
                   children: [
+                    if (!_editing && translationActions != null)
+                      translationActions,
                     if (_canEdit) _buildInlineEditActions(compact: compact),
+                    if (!_editing &&
+                        widget.page.status != 'archived' &&
+                        widget.page.area != 'derivative')
+                      _barAction(
+                        compact: compact,
+                        icon: Icons.archive_outlined,
+                        label: context.l10n.wikiArchivePage,
+                        tooltip: context.l10n.wikiArchivePage,
+                        onPressed: _confirmArchivePage,
+                      ),
                     // 沉浸阅读：隐藏标题栏 / Tab 栏 / 页脚 / 侧栏，只留正文 + AI
                     // 聊天入口。覆盖层是只读的，与可编辑性无关，故素材页
                     // （source/note 只读）同样要有入口——放在编辑组之外。
@@ -430,41 +328,20 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
   }
 
   Widget _buildSectionContent() {
+    final isReading = _section == _WikiPageSection.content && !_editing;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppTheme.space6,
         AppTheme.space3,
         AppTheme.space6,
-        0,
+        isReading ? AppTheme.space3 : 0,
       ),
       child: Align(
         alignment: Alignment.topLeft,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _kReadingMaxWidth),
           child: switch (_section) {
-            _WikiPageSection.content => WikiContentEditor(
-              key: _editorKey,
-              slug: widget.page.slug,
-              contentMd: widget.page.contentMd,
-              editable: _editing,
-              onWikiLinkTap: _openWikiPageFromSlug,
-              onSave: _persistEdit,
-              onSaveError: (e) {
-                if (!mounted || e is _SaveCancelled) return;
-                _updateBody(() => _editError = e);
-              },
-              onDirtyChanged: _setDirty,
-              // 两层覆盖模型：编辑器覆盖 ?? 全局内容字体（system = 跟随系统字体）
-              fontFamily: ref.watch(
-                settingsProvider.select((s) => s.contentFontName),
-              ),
-              fontSize: ref.watch(
-                settingsProvider.select((s) => s.contentFontSize),
-              ),
-              lineHeight: ref.watch(
-                settingsProvider.select((s) => s.contentLineHeight),
-              ),
-            ),
+            _WikiPageSection.content => _buildNormalContentPane(context),
             _WikiPageSection.relations => SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -488,6 +365,107 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
           },
         ),
       ),
+    );
+  }
+
+  /// 常规详情页正文区：浏览态采用护目纸面卡片 + 舒适行宽(880px) + 舒展行距与块距，
+  /// 切换编辑态时保持原编辑器直铺视图以便修改保存。
+  Widget _buildNormalContentPane(BuildContext context) {
+    final fontFamily = ref.watch(
+      settingsProvider.select((s) => s.contentFontName),
+    );
+    final fontSize = ref.watch(
+      settingsProvider.select((s) => s.contentFontSize),
+    );
+    final lineHeight = ref.watch(
+      settingsProvider.select((s) => s.contentLineHeight),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final editing = _editing;
+        final isFramed = !editing && constraints.maxWidth >= 600;
+        final compact = constraints.maxWidth < 560;
+        final horizontalPad = editing
+            ? AppTheme.space6
+            : (compact ? AppTheme.space4 : 32.0);
+        final palette = _ReadingSurfacePalette.resolve(AppTheme.variant);
+
+        final editor = WikiContentEditor(
+          key: _editorKey,
+          slug: widget.page.slug,
+          contentMd: widget.page.contentMd,
+          editable: editing,
+          relaxedReading: !editing,
+          contentPadding: EdgeInsets.symmetric(horizontal: horizontalPad),
+          header: editing
+              ? null
+              : Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    20,
+                    horizontalPad,
+                    12,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _formatReadingSummary(
+                          context.l10n,
+                          widget.page.contentMd,
+                        ),
+                        style: TextStyle(
+                          fontSize: TypographyTokens.micro,
+                          color: AppTheme.textTertiary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        height: 1,
+                        color: palette.border.withValues(alpha: 0.45),
+                      ),
+                    ],
+                  ),
+                ),
+          footer: editing
+              ? null
+              : _ReadingEndFooter(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPad,
+                    36,
+                    horizontalPad,
+                    56,
+                  ),
+                  borderColor: palette.border,
+                ),
+          textColor: editing ? null : palette.text,
+          onWikiLinkTap: _openWikiPageFromSlug,
+          onSave: _persistEdit,
+          onSaveError: (e) {
+            if (!mounted || e is _SaveCancelled) return;
+            _updateBody(() => _editError = e);
+          },
+          onDirtyChanged: _setDirty,
+          fontFamily: fontFamily,
+          fontSize: fontSize,
+          lineHeight: lineHeight,
+        );
+
+        if (!isFramed) return editor;
+        return Container(
+          constraints: const BoxConstraints(maxWidth: 880),
+          decoration: BoxDecoration(
+            color: palette.paper,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+            border: Border.all(color: palette.border, width: 0.5),
+            boxShadow: AppTheme.variant == AppThemeVariant.light
+                ? ShadowTokens.level1(false)
+                : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: editor,
+        );
+      },
     );
   }
 
@@ -518,8 +496,8 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
             ),
             child: _saving
                 ? const SizedBox(
-                    width: 13,
-                    height: 13,
+                    width: DesignTokens.iconMicro,
+                    height: DesignTokens.iconMicro,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : Text(context.l10n.done),
@@ -527,26 +505,13 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
         ],
       );
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _barAction(
-          compact: compact,
-          icon: Icons.edit_outlined,
-          label: context.l10n.wikiEditContent,
-          tooltip: context.l10n.wikiEditContent,
-          onPressed: _enterEditing,
-        ),
-        // 删除：仅人工主题/档案页可删（素材页由导入维护管辖）。
-        if (_canEdit)
-          _barAction(
-            compact: compact,
-            icon: Icons.delete_outline,
-            label: context.l10n.wikiDeletePage,
-            tooltip: context.l10n.wikiDeletePage,
-            onPressed: _confirmDeletePage,
-          ),
-      ],
+    // 活跃状态仅提供「归档」；物理永久删除收敛在已归档态横幅内，避免日常工具栏重复与误删。
+    return _barAction(
+      compact: compact,
+      icon: Icons.edit_outlined,
+      label: context.l10n.wikiEditContent,
+      tooltip: context.l10n.wikiEditContent,
+      onPressed: _enterEditing,
     );
   }
 
@@ -576,20 +541,188 @@ extension _WikiPageBodyImmersive on _WikiPageBodyState {
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(
-              dialogContext.l10n.delete,
+              context.l10n.delete,
               style: TextStyle(color: AppTheme.error),
             ),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
-    final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
-    await repo.deleteWikiPage(slug: widget.page.slug);
-    ref.invalidate(wikiPageProvider(widget.page.slug));
-    ref.invalidate(wikiPagesProvider);
-    if (!mounted) return;
-    closeWikiTab(ref, 'page-${widget.page.slug}');
+    if (confirmed != true || !mounted) return;
+    _updateBody(() => _saving = true);
+    try {
+      final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+      await repo.deleteWikiPage(slug: widget.page.slug);
+      ref.invalidate(wikiPageProvider(widget.page.slug));
+      ref.invalidate(wikiPagesProvider);
+      ref.invalidate(archivedWikiPagesProvider);
+      if (!mounted) return;
+      closeWikiTab(ref, 'page-${widget.page.slug}');
+    } catch (error) {
+      if (!mounted) return;
+      showAppError(context, context.l10n.wikiDeletePage, error);
+    } finally {
+      if (mounted) _updateBody(() => _saving = false);
+    }
+  }
+
+  Widget _buildArchivedBanner(BuildContext context) {
+    final isRejected = widget.page.opinion == 'reject';
+    final dark = AppTheme.brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space6,
+        vertical: AppTheme.space2,
+      ),
+      decoration: BoxDecoration(
+        color: AppTheme.surface1.withValues(alpha: dark ? 0.5 : 0.72),
+        border: Border(bottom: DesignTokens.hairlineSide(dark)),
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _kReadingMaxWidth),
+          child: Row(
+            children: [
+              Icon(
+                isRejected ? Icons.block_outlined : Icons.inventory_2_outlined,
+                size: DesignTokens.iconMicro,
+                color: AppTheme.textSecondary,
+              ),
+              const SizedBox(width: AppTheme.space2),
+              Expanded(
+                child: Text(
+                  isRejected
+                      ? context.l10n.wikiRejectedArchivedBanner
+                      : context.l10n.wikiArchivedBanner,
+                  style: TextStyle(
+                    fontSize: TypographyTokens.secondary,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              if (!isRejected) ...[
+                const SizedBox(width: AppTheme.space3),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _unarchivePage,
+                  icon: const Icon(
+                    Icons.unarchive_outlined,
+                    size: DesignTokens.iconMicro,
+                  ),
+                  label: Text(context.l10n.wikiUnarchivePage),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 30),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: TypographyTokens.secondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                if (_canEdit) ...[
+                  const SizedBox(width: AppTheme.space2),
+                  TextButton.icon(
+                    onPressed: _saving ? null : _confirmDeletePage,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: DesignTokens.iconMicro,
+                    ),
+                    label: Text(context.l10n.wikiDeletePage),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppTheme.error,
+                      minimumSize: const Size(0, 30),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: TypographyTokens.secondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmArchivePage() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => GlassDialog(
+        title: Text(dialogContext.l10n.wikiArchiveQuestion),
+        content: Text(
+          dialogContext.l10n.wikiArchiveHelp(widget.page.title),
+          style: TextStyle(
+            fontSize: TypographyTokens.body,
+            color: AppTheme.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(
+              dialogContext.l10n.cancel,
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.l10n.wikiArchivePage),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    _updateBody(() => _saving = true);
+    try {
+      final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+      await repo.archiveWikiPage(slug: widget.page.slug);
+      ref.invalidate(wikiPageProvider(widget.page.slug));
+      ref.invalidate(wikiPagesProvider);
+      ref.invalidate(archivedWikiPagesProvider);
+      if (!mounted) return;
+      FeedbackToast.of(context).show(
+        SnackBar(
+          content: Text(context.l10n.wikiArchivedSuccess(widget.page.title)),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppError(context, context.l10n.wikiArchivePage, error);
+    } finally {
+      if (mounted) _updateBody(() => _saving = false);
+    }
+  }
+
+  Future<void> _unarchivePage() async {
+    _updateBody(() => _saving = true);
+    try {
+      final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+      await repo.unarchiveWikiPage(slug: widget.page.slug);
+      ref.invalidate(wikiPageProvider(widget.page.slug));
+      ref.invalidate(wikiPagesProvider);
+      ref.invalidate(archivedWikiPagesProvider);
+      if (!mounted) return;
+      FeedbackToast.of(context).show(
+        SnackBar(
+          content: Text(context.l10n.wikiUnarchivedSuccess(widget.page.title)),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showAppError(context, context.l10n.wikiUnarchivePage, error);
+    } finally {
+      if (mounted) _updateBody(() => _saving = false);
+    }
   }
 
   /// section bar 右侧操作的统一样式，供「编辑正文 / 沉浸阅读 / 阅读设置」共用：

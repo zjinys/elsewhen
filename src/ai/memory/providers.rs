@@ -43,19 +43,8 @@ impl MemoryProvider for SimpleMemory {
 
         // 角色设定置于最前，防止 AI 泛化成通用聊天助手
         context.splice(0..0, build_system_context(store, conversation_id)?);
-        let mut next_index = 1usize;
-        if let Some(background) = recent_background(store, conversation_id)? {
-            context.insert(next_index, background);
-            next_index += 1;
-        }
         if let Some(today) = today_memory_background(store, conversation_id)? {
-            context.insert(next_index, today);
-            next_index += 1;
-        }
-        // 认知画像切片（2026-11-05 洞见浮现 §6）：近期提炼的习惯/洞察/
-        // 固定成本作为长效记忆随背景段注入；仅提示，不要求刻意复述。
-        if let Some(profile) = user_cognition_profile_background(store, conversation_id)? {
-            context.insert(next_index, profile);
+            context.insert(1, today);
         }
 
         Ok(context)
@@ -336,33 +325,26 @@ pub(crate) fn prepare_uncompressed_context(
             )?;
         }
     }
-    let history_start = page_mark
-        .as_ref()
-        .and_then(|mark| {
-            messages
-                .iter()
-                .position(|m| m.id == mark.boundary_message_id)
-                .map(|position| position + 1)
-        })
-        .unwrap_or(0);
-    let mut context: Vec<_> = messages
-        .into_iter()
-        .skip(history_start)
-        .map(ContextMessage::from_record)
-        .collect();
-    context.splice(0..0, build_system_context(store, conversation_id)?);
+    let mut history_start = 0;
+    let mut context = build_system_context(store, conversation_id)?;
     if let Some(mark) = &page_mark {
-        match crate::ai::summary::render_mark_text(store, mark) {
+        let end = messages
+            .iter()
+            .position(|m| m.id == mark.boundary_message_id)
+            .unwrap()
+            + 1;
+        match crate::ai::summary::render_prefix_mark(store, mark, &messages[..end]) {
             Ok((text, _)) => {
-                context.insert(
-                    1.min(context.len()),
-                    ContextMessage::new("system", text).with_segment(
-                        SegmentPurpose::Summary,
-                        SegmentOrigin::Derived,
-                        Some(&mark.summary_node_id),
-                        OmissionPolicy::Required,
-                    ),
+                history_start = end;
+                let dependencies = store.context_evidence("summary", &mark.summary_node_id)?;
+                let mut message = ContextMessage::new("system", text).with_segment(
+                    SegmentPurpose::Summary,
+                    SegmentOrigin::Derived,
+                    Some(&mark.summary_node_id),
+                    OmissionPolicy::Required,
                 );
+                message.evidence_dependencies = dependencies;
+                context.insert(1.min(context.len()), message);
             }
             Err(error) => {
                 // 摘要失效（节点被删/覆盖不合法）不炸主链路：退回原文。
@@ -374,17 +356,23 @@ pub(crate) fn prepare_uncompressed_context(
             }
         }
     }
+    for message in messages.into_iter().skip(history_start) {
+        let dependencies = store.context_evidence("message", &message.id)?;
+        if message.role == "assistant" && store.validate_context_evidence(&dependencies).is_err() {
+            context.push(ContextMessage::new("system", "一段历史助手回答所依赖的来源已失效，该回答不作为当前事实使用；需要相关结论时重新检索有效来源。").with_segment(
+                SegmentPurpose::BudgetNotice, SegmentOrigin::Application, Some(&message.id), OmissionPolicy::WholeEarlierTurn,
+            ));
+        } else {
+            let mut entry = ContextMessage::from_record(message);
+            entry.evidence_dependencies = dependencies;
+            context.push(entry);
+        }
+    }
     // 动态背景段推到尾部（历史之后）：它们内容每轮都可能变，若插在
     // system 与历史之间，任何变化都会使其后的全部 KV 缓存失效——挪到
     // 尾部后，system+历史成为逐轮可复用的稳定前缀（provider 前缀缓存）。
-    if let Some(background) = recent_background(store, conversation_id)? {
-        context.push(background);
-    }
     if let Some(today) = today_memory_background(store, conversation_id)? {
         context.push(today);
-    }
-    if let Some(profile) = user_cognition_profile_background(store, conversation_id)? {
-        context.push(profile);
     }
     Ok(context)
 }
@@ -399,14 +387,8 @@ impl MemoryProvider for SlidingWindowMemory {
             .collect();
         context.splice(0..0, build_system_context(store, conversation_id)?);
         // 同 prepare_uncompressed_context：动态背景推尾部，护住前缀缓存。
-        if let Some(background) = recent_background(store, conversation_id)? {
-            context.push(background);
-        }
         if let Some(today) = today_memory_background(store, conversation_id)? {
             context.push(today);
-        }
-        if let Some(profile) = user_cognition_profile_background(store, conversation_id)? {
-            context.push(profile);
         }
         compress_context_for_model(&mut context, self.max_tokens, &self.model);
 

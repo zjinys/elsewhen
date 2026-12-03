@@ -9,6 +9,7 @@ class NowStatusIconButton extends StatelessWidget {
   final Color? color;
   final VoidCallback? onPressed;
   final bool isActive;
+  final double? maxLabelWidth;
 
   const NowStatusIconButton({
     super.key,
@@ -18,21 +19,32 @@ class NowStatusIconButton extends StatelessWidget {
     required this.onPressed,
     this.color,
     this.isActive = false,
+    this.maxLabelWidth,
   });
 
   @override
   Widget build(BuildContext context) {
     final effective = isActive
-        ? AppTheme.accentPrimary
+        ? AppTheme.accentInk
         : (color ?? AppTheme.textSecondary);
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final textWidget = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: TypographyTokens.secondary,
+        fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+        color: effective,
+      ),
+    );
     return Tooltip(
       message: tooltip,
       child: Material(
         color: isActive
             ? (dark
-                ? AppTheme.accentPrimary.withValues(alpha: 0.18)
-                : AppTheme.accentPrimary.withValues(alpha: 0.12))
+                  ? AppTheme.accentPrimary.withValues(alpha: 0.18)
+                  : AppTheme.accentPrimary.withValues(alpha: 0.12))
             : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
@@ -49,8 +61,8 @@ class NowStatusIconButton extends StatelessWidget {
                 color: isActive
                     ? AppTheme.accentPrimary.withValues(alpha: 0.45)
                     : (dark
-                        ? AppTheme.surface3.withValues(alpha: 0.35)
-                        : AppTheme.surface3.withValues(alpha: 0.5)),
+                          ? AppTheme.surface3.withValues(alpha: 0.35)
+                          : AppTheme.surface3.withValues(alpha: 0.5)),
                 width: 0.5,
               ),
             ),
@@ -59,13 +71,13 @@ class NowStatusIconButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 14, color: effective),
                 const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: TypographyTokens.secondary,
-                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                    color: effective,
-                  ),
+                Flexible(
+                  child: maxLabelWidth != null
+                      ? ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: maxLabelWidth!),
+                          child: textWidget,
+                        )
+                      : textWidget,
                 ),
               ],
             ),
@@ -121,8 +133,8 @@ class _NowStatus extends ConsumerWidget {
     final goalLabel = activeGoals.isEmpty
         ? context.l10n.goals
         : (context.l10n.localeName.startsWith('zh')
-            ? '目标${activeGoals.length}'
-            : context.l10n.goalSummaryCount(activeGoals.length));
+              ? '目标${activeGoals.length}'
+              : context.l10n.goalSummaryCount(activeGoals.length));
     final activeCompanion = ref.watch(activeCompanionIdProvider);
     final dark = AppTheme.brightness == Brightness.dark;
     return GlassPanel(
@@ -136,14 +148,34 @@ class _NowStatus extends ConsumerWidget {
         builder: (context, constraints) {
           // 自然宽度紧凑规范化后仅约 400px，断点取 480 留出安全余量，大屏绝不折行。
           final compact = constraints.maxWidth < 480;
-          final effectiveGoalLabel = goalLabel;
+          final primaryGoal = activeGoals.isEmpty
+              ? null
+              : activeGoals.firstWhere(
+                  (g) => g.phase == GoalPhase.near,
+                  orElse: () => activeGoals.first,
+                );
+          final effectiveGoalLabel = (compact || primaryGoal == null)
+              ? goalLabel
+              : () {
+                  final title = primaryGoal.content
+                      .replaceAll('\n', ' ')
+                      .trim();
+                  return activeGoals.length > 1
+                      ? '$title (+${activeGoals.length - 1})'
+                      : title;
+                }();
           final String effectiveGoalTooltip;
           if (activeGoals.isEmpty) {
             effectiveGoalTooltip = context.l10n.goals;
           } else {
-            effectiveGoalTooltip = activeGoals.first.currentFocus != null
-                ? '${activeGoals.first.content}\n${context.l10n.actionWeeks}: ${activeGoals.first.currentFocus}'
-                : activeGoals.first.content;
+            effectiveGoalTooltip = activeGoals
+                .map((g) {
+                  final focus = g.currentFocus?.trim();
+                  return (focus != null && focus.isNotEmpty)
+                      ? '${g.content}\n${context.l10n.actionWeeks}: $focus'
+                      : g.content;
+                })
+                .join('\n\n');
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,52 +183,65 @@ class _NowStatus extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.today_outlined,
-                    size: DesignTokens.iconMicro,
-                    color: AppTheme.accentPrimary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    context.l10n.today,
-                    style: TextStyle(
-                      fontSize: TypographyTokens.secondary,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                   if (!compact) ...[
-                    NowStatusIconButton(
-                      tooltip: effectiveGoalTooltip,
-                      icon: Icons.flag_outlined,
-                      label: effectiveGoalLabel,
-                      color: activeGoals.isEmpty
-                          ? AppTheme.accentPrimary
-                          : AppTheme.textSecondary,
-                      isActive: activeCompanion == 'goals',
-                      onPressed: onOpenGoals,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.today_outlined,
+                            size: DesignTokens.iconMicro,
+                            color: AppTheme.accentPrimary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            context.l10n.today,
+                            style: TextStyle(
+                              fontSize: TypographyTokens.secondary,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: NowStatusIconButton(
+                              tooltip: effectiveGoalTooltip,
+                              icon: Icons.flag_outlined,
+                              label: effectiveGoalLabel,
+                              maxLabelWidth: 200,
+                              color: activeGoals.isEmpty
+                                  ? AppTheme.accentInk
+                                  : AppTheme.textPrimary,
+                              isActive: activeCompanion == 'goals',
+                              onPressed: onOpenGoals,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          NowStatusIconButton(
+                            tooltip: context.l10n.todos,
+                            icon: Icons.check_circle_outlined,
+                            label: context.l10n.todoCountItems(openTodos ?? 0),
+                            isActive: activeCompanion == 'todos',
+                            onPressed: onOpenTodos,
+                          ),
+                          if (conversationId != null) ...[
+                            const SizedBox(width: 4),
+                            ChatProposalReviewButton(
+                              conversationId: conversationId,
+                            ),
+                          ],
+                          const SizedBox(width: 4),
+                          NowStatusIconButton(
+                            tooltip: context.l10n.createTopic,
+                            icon: Icons.note_add_outlined,
+                            label: context.l10n.createTopic,
+                            onPressed: onCreateTopic,
+                          ),
+                          const SizedBox(width: 4),
+                          const ChatBackgroundTasksButton(),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 4),
-                    NowStatusIconButton(
-                      tooltip: context.l10n.todos,
-                      icon: Icons.check_circle_outlined,
-                      label: context.l10n.todoCountItems(openTodos ?? 0),
-                      isActive: activeCompanion == 'todos',
-                      onPressed: onOpenTodos,
-                    ),
-                    if (conversationId != null) ...[
-                      const SizedBox(width: 4),
-                      ChatProposalReviewButton(conversationId: conversationId),
-                    ],
-                    const SizedBox(width: 4),
-                    NowStatusIconButton(
-                      tooltip: context.l10n.createTopic,
-                      icon: Icons.note_add_outlined,
-                      label: context.l10n.createTopic,
-                      onPressed: onCreateTopic,
-                    ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -233,6 +278,20 @@ class _NowStatus extends ConsumerWidget {
                       ],
                     ),
                   ] else ...[
+                    Icon(
+                      Icons.today_outlined,
+                      size: DesignTokens.iconMicro,
+                      color: AppTheme.accentPrimary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      context.l10n.today,
+                      style: TextStyle(
+                        fontSize: TypographyTokens.secondary,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
                     const SizedBox(width: 6),
                     TextButton.icon(
                       onPressed: onOpenTodos,
@@ -242,8 +301,12 @@ class _NowStatus extends ConsumerWidget {
                         visualDensity: VisualDensity.compact,
                         backgroundColor: activeCompanion == 'todos'
                             ? (dark
-                                ? AppTheme.accentPrimary.withValues(alpha: 0.18)
-                                : AppTheme.accentPrimary.withValues(alpha: 0.12))
+                                  ? AppTheme.accentPrimary.withValues(
+                                      alpha: 0.18,
+                                    )
+                                  : AppTheme.accentPrimary.withValues(
+                                      alpha: 0.12,
+                                    ))
                             : null,
                         textStyle: const TextStyle(
                           fontSize: TypographyTokens.secondary,
@@ -263,12 +326,12 @@ class _NowStatus extends ConsumerWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         NowStatusIconButton(
-                          tooltip: context.l10n.goals,
+                          tooltip: effectiveGoalTooltip,
                           icon: Icons.flag_outlined,
                           label: goalLabel,
                           color: activeGoals.isEmpty
-                              ? AppTheme.accentPrimary
-                              : AppTheme.textTertiary,
+                              ? AppTheme.accentInk
+                              : AppTheme.textSecondary,
                           isActive: activeCompanion == 'goals',
                           onPressed: onOpenGoals,
                         ),
@@ -287,6 +350,8 @@ class _NowStatus extends ConsumerWidget {
                             compact: true,
                           ),
                         ],
+                        const SizedBox(width: 4),
+                        const ChatBackgroundTasksButton(),
                         if (onCopyAll != null) ...[
                           const SizedBox(width: 4),
                           IconButton(

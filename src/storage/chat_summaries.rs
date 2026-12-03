@@ -6,11 +6,34 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum HistorySource {
+    Message,
+    ToolExchange,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct HistorySpan {
+    pub source: HistorySource,
     pub message_id: String,
     pub start_char: usize,
     pub end_char: usize,
     pub message_basis: String,
+    pub gap: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct ProtectedSummary {
+    pub mark_id: String,
+    pub basis: String,
+    pub spans: Vec<HistorySpan>,
+    pub body: SummaryBody,
+}
+
+pub(crate) fn protected_basis(mark: &super::PageMark) -> String {
+    content_hash(
+        &serde_json::json!([mark.summary_node_id, mark.override_json, mark.revision]).to_string(),
+    )
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -60,6 +83,7 @@ pub(crate) struct SummaryNode {
     pub basis_hash: String,
     pub spans: Vec<HistorySpan>,
     pub children: Vec<String>,
+    pub protected: Vec<ProtectedSummary>,
     pub strategy: String,
     pub provider_basis: String,
     pub model: Option<String>,
@@ -142,18 +166,36 @@ impl Store {
         let mut seen = HashSet::new();
         let mut previous: Option<(&HistorySpan, usize)> = None;
         for span in spans {
-            let message = live_message(self, conversation, &span.message_id)?;
             ensure!(
-                message_basis(&message) == span.message_basis,
-                "摘要原始消息版本已变化"
+                span.gap
+                    .as_deref()
+                    .is_none_or(|reason| reason == "evidence_unavailable"),
+                "摘要缺口原因无效"
             );
-            let chars = message.content.chars().count();
+            let (content, basis) = match span.source {
+                HistorySource::Message => {
+                    let message = live_message(self, conversation, &span.message_id)?;
+                    (message.content.clone(), message_basis(&message))
+                }
+                HistorySource::ToolExchange => {
+                    let exchange = self.saved_tool_exchange(conversation, &span.message_id)?;
+                    if span.gap.is_none() {
+                        self.validate_exchange_memory(&exchange)?;
+                        self.validate_context_evidence(
+                            &self.context_evidence("exchange", &span.message_id)?,
+                        )?;
+                    }
+                    (exchange.content, exchange.basis)
+                }
+            };
+            ensure!(basis == span.message_basis, "摘要原始依据版本已变化");
+            let chars = content.chars().count();
             ensure!(
                 span.start_char <= span.end_char && span.end_char <= chars,
                 "摘要原文范围无效"
             );
             if let Some((prev, previous_length)) = previous {
-                if prev.message_id == span.message_id {
+                if prev.source == span.source && prev.message_id == span.message_id {
                     ensure!(prev.end_char == span.start_char, "摘要覆盖存在重叠或空洞");
                 } else {
                     ensure!(
@@ -200,12 +242,13 @@ impl Store {
         id: &str,
     ) -> Result<Option<SummaryNode>> {
         let record = self.connection.query_row(
-            "SELECT id,conversation_id,basis_hash,spans_json,children_json,strategy,provider_basis,model,body_json,prompt_tokens,completion_tokens,elapsed_ms FROM chat_summary_nodes WHERE id=?1 AND conversation_id=?2",
+            "SELECT id,conversation_id,basis_hash,spans_json,children_json,strategy,provider_basis,model,body_json,prompt_tokens,completion_tokens,elapsed_ms,protected_json FROM chat_summary_nodes WHERE id=?1 AND conversation_id=?2",
             params![id, conversation], |r| Ok((
                 r.get::<_,String>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?,
                 r.get::<_,String>(3)?, r.get::<_,String>(4)?, r.get::<_,String>(5)?,
                 r.get::<_,String>(6)?, r.get::<_,Option<String>>(7)?, r.get::<_,String>(8)?,
                 r.get::<_,Option<i64>>(9)?, r.get::<_,Option<i64>>(10)?, r.get::<_,i64>(11)?,
+                r.get::<_,String>(12)?,
             )),
         ).optional()?;
         let Some((
@@ -221,6 +264,7 @@ impl Store {
             prompt_tokens,
             completion_tokens,
             elapsed_ms,
+            protected,
         )) = record
         else {
             return Ok(None);
@@ -231,6 +275,7 @@ impl Store {
             basis_hash,
             spans: serde_json::from_str(&spans)?,
             children: serde_json::from_str(&children)?,
+            protected: serde_json::from_str(&protected)?,
             strategy,
             provider_basis,
             model,
@@ -241,6 +286,8 @@ impl Store {
         };
         node.body.validate()?;
         self.validate_history_spans(conversation, &node.spans)?;
+        self.validate_protected_summaries(&node)?;
+        self.validate_context_evidence(&self.context_evidence("summary", &node.id)?)?;
         Ok(Some(node))
     }
 
@@ -249,9 +296,11 @@ impl Store {
         crate::ai::generation::check(self)?;
         node.body.validate()?;
         self.validate_history_spans(&node.conversation_id, &node.spans)?;
+        self.validate_protected_summaries(node)?;
         ensure!(node.children.len() <= 4, "摘要归并子节点数量超限");
         if !node.children.is_empty() {
             let mut coverage = Vec::new();
+            let mut protected = Vec::new();
             for child in &node.children {
                 let child = self
                     .summary_node_by_id(&node.conversation_id, child)?
@@ -259,14 +308,31 @@ impl Store {
                 // 策略（提示词版本 + 语言）必须一致；渠道可以不同——缓存
                 // 键不绑定渠道后，混编树（换渠道续建）是合法形态。
                 ensure!(child.strategy == node.strategy, "摘要子节点策略不一致");
+                protected.extend(child.protected);
                 coverage.extend(child.spans);
             }
             ensure!(coverage == node.spans, "摘要归并覆盖范围与子节点不一致");
+            ensure!(protected == node.protected, "归并不能丢弃或改写人工摘要");
         }
         self.connection.execute(
-            "INSERT OR IGNORE INTO chat_summary_nodes(id,conversation_id,basis_hash,spans_json,children_json,strategy,provider_basis,model,body_json,prompt_tokens,completion_tokens,elapsed_ms,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
-            params![node.id,node.conversation_id,node.basis_hash,serde_json::to_string(&node.spans)?,serde_json::to_string(&node.children)?,node.strategy,node.provider_basis,node.model,serde_json::to_string(&node.body)?,node.prompt_tokens.map(i64::try_from).transpose()?,node.completion_tokens.map(i64::try_from).transpose()?,i64::try_from(node.elapsed_ms)?,chrono::Utc::now().to_rfc3339()],
+            "INSERT OR IGNORE INTO chat_summary_nodes(id,conversation_id,basis_hash,spans_json,children_json,strategy,provider_basis,model,body_json,prompt_tokens,completion_tokens,elapsed_ms,created_at,protected_json) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+            params![node.id,node.conversation_id,node.basis_hash,serde_json::to_string(&node.spans)?,serde_json::to_string(&node.children)?,node.strategy,node.provider_basis,node.model,serde_json::to_string(&node.body)?,node.prompt_tokens.map(i64::try_from).transpose()?,node.completion_tokens.map(i64::try_from).transpose()?,i64::try_from(node.elapsed_ms)?,chrono::Utc::now().to_rfc3339(),serde_json::to_string(&node.protected)?],
         )?;
+        let mut dependencies = Vec::new();
+        for span in &node.spans {
+            if span.gap.is_some() {
+                continue;
+            }
+            let kind = match span.source {
+                HistorySource::Message => "message",
+                HistorySource::ToolExchange => "exchange",
+            };
+            dependencies.extend(self.context_evidence(kind, &span.message_id)?);
+        }
+        for child in &node.children {
+            dependencies.extend(self.context_evidence("summary", child)?);
+        }
+        self.bind_context_evidence("summary", &node.id, &dependencies)?;
         let bundle = self.prompt_bundle.borrow().clone();
         if let Some(bundle) = bundle {
             self.record_language_artifact(
@@ -282,6 +348,47 @@ impl Store {
         }
         if let Some(tx) = tx {
             tx.commit()?;
+        }
+        Ok(())
+    }
+
+    fn validate_protected_summaries(&self, node: &SummaryNode) -> Result<()> {
+        let mut protected = Vec::new();
+        for item in &node.protected {
+            let revoked: bool = self.connection.query_row(
+                "SELECT revoked FROM conversation_page_marks WHERE id=?1",
+                [&item.mark_id],
+                |row| row.get(0),
+            )?;
+            ensure!(!revoked, "人工摘要已被撤销");
+            let mark = self
+                .page_mark_by_id(&item.mark_id)?
+                .context("人工摘要原件已不存在")?;
+            ensure!(
+                mark.conversation_id == node.conversation_id
+                    && protected_basis(&mark) == item.basis,
+                "人工摘要编辑版本已变化"
+            );
+            let body: SummaryBody = serde_json::from_str(
+                mark.override_json
+                    .as_deref()
+                    .context("人工摘要编辑已撤销")?,
+            )?;
+            ensure!(body == item.body, "受保护人工正文被改写");
+            let original: String = self.connection.query_row(
+                "SELECT spans_json FROM chat_summary_nodes WHERE id=?1 AND conversation_id=?2",
+                params![mark.summary_node_id, node.conversation_id],
+                |row| row.get(0),
+            )?;
+            let original: Vec<HistorySpan> = serde_json::from_str(&original)?;
+            ensure!(item.spans == original, "人工摘要覆盖范围被改写");
+            for span in &item.spans {
+                ensure!(
+                    span.gap.is_none() && node.spans.contains(span) && !protected.contains(span),
+                    "人工摘要覆盖缺失或重叠"
+                );
+                protected.push(span.clone());
+            }
         }
         Ok(())
     }
@@ -304,6 +411,9 @@ impl Store {
             message_basis(frozen) == message_basis(&current),
             "原始消息版本已变化，请重新生成"
         );
+        if current.role == "assistant" {
+            self.validate_context_evidence(&self.context_evidence("message", message)?)?;
+        }
         let total_chars = current.content.chars().count();
         ensure!(start <= total_chars, "原文起点超出消息范围");
         let text: String = current
@@ -341,9 +451,12 @@ impl Store {
             .map(|message| message.id)
             .collect();
         ensure!(
-            node.spans
-                .iter()
-                .all(|span| allowed.contains(&span.message_id)),
+            node.spans.iter().all(|span| match span.source {
+                HistorySource::Message => allowed.contains(&span.message_id),
+                HistorySource::ToolExchange => self
+                    .tool_exchange_visible(conversation, &span.message_id)
+                    .unwrap_or(false),
+            }),
             "摘要超出本次运行的输入范围"
         );
         Ok(node

@@ -11,14 +11,14 @@ impl Drop for Directory {
     }
 }
 
-struct Fixture {
-    store: Store,
-    conversation: String,
+pub(super) struct Fixture {
+    pub(super) store: Store,
+    pub(super) conversation: String,
     _directory: Directory,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let directory = Directory(
             std::env::temp_dir().join(format!("elsewhen-history-{}", uuid::Uuid::new_v4())),
         );
@@ -32,7 +32,7 @@ impl Fixture {
         }
     }
 
-    fn say(&self, role: &str, text: &str) -> String {
+    pub(super) fn say(&self, role: &str, text: &str) -> String {
         self.store
             .send_message(&self.conversation, role, text, None)
             .unwrap()
@@ -42,7 +42,7 @@ impl Fixture {
         search(&self.store, &self.conversation, &[query.into()], &[]).unwrap()
     }
 
-    fn withdraw(&self, input: &str, text: &str) -> String {
+    pub(super) fn withdraw(&self, input: &str, text: &str) -> String {
         let event = self
             .store
             .insert_event(crate::event::NewEvent::now(text))
@@ -63,16 +63,16 @@ fn text(recall: &Option<HistoryRecall>) -> String {
 }
 
 #[derive(Deserialize)]
-struct Scenario {
-    id: String,
-    category: String,
-    history: Vec<[String; 2]>,
-    query: String,
-    expected: Vec<String>,
+pub(super) struct Scenario {
+    pub(super) id: String,
+    pub(super) category: String,
+    pub(super) history: Vec<[String; 2]>,
+    pub(super) query: String,
+    pub(super) expected: Vec<String>,
     #[serde(default)]
-    forbidden: Vec<String>,
+    pub(super) forbidden: Vec<String>,
     #[serde(default)]
-    withdrawn: bool,
+    pub(super) withdrawn: bool,
 }
 
 #[test]

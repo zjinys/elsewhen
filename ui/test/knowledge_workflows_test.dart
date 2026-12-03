@@ -1,3 +1,4 @@
+import 'package:elsewhen_ui/widgets/wiki_tag_input.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,13 @@ import 'package:elsewhen_ui/providers/knowledge_provider.dart';
 import 'package:elsewhen_ui/widgets/knowledge_workflows.dart';
 import 'package:elsewhen_ui/widgets/suggestion_feedback.dart';
 import 'package:elsewhen_ui/widgets/artifact_versions.dart';
+
+import 'support/localizations.dart';
+
+import 'package:elsewhen_ui/providers/wiki_provider.dart';
+import 'package:elsewhen_ui/widgets/wiki_tag_browser.dart';
+
+import 'package:elsewhen_ui/l10n/app_localizations.dart';
 
 import 'knowledge_flow_test.dart' show compiledPage;
 
@@ -26,6 +34,7 @@ class WorkflowFake extends KnowledgeRepository {
   String? decision, adopted;
   List<String>? batch;
   final offsets = <int>[];
+  final tags = <String?>[];
   final opened = <String>[];
   @override
   Future<String> reading(String slug) async => readingValue;
@@ -44,6 +53,7 @@ class WorkflowFake extends KnowledgeRepository {
     int offset,
   ) async {
     offsets.add(offset);
+    tags.add(tag);
     return api.LibraryPage(
       items: [
         api.LibraryEntry(
@@ -128,8 +138,16 @@ Future<void> mount(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [knowledgeRepositoryProvider.overrideWithValue(fake)],
+      overrides: [
+        knowledgeRepositoryProvider.overrideWithValue(fake),
+        wikiTagsProvider.overrideWith(
+          (ref) async => ['topic:小红书', 'method:选题', '旧标签'],
+        ),
+      ],
       child: MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: appTestLocalizationDelegates,
         home: Scaffold(
           body: scroll ? SingleChildScrollView(child: child) : child,
         ),
@@ -196,6 +214,95 @@ void main() {
     expect(find.text('页面 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('标签按类别选择并交给分页查询，全部标签清除筛选', (tester) async {
+    final fake = WorkflowFake();
+    await mount(tester, fake, const KnowledgeLibrary(), scroll: false);
+    await tester.tap(find.widgetWithText(OutlinedButton, '标签'));
+    await tester.pumpAndSettle();
+    expect(find.text('主题'), findsOneWidget);
+    expect(find.text('方法'), findsOneWidget);
+    expect(find.text('未分类'), findsOneWidget);
+    await tester.tap(find.text('topic:小红书'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, 'topic:小红书');
+    expect(fake.offsets.last, 0);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'topic:小红书'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部标签'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, isNull);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('点击知识页标签会切换知识库并按精确标签加载，重复选择可刷新条件', (tester) async {
+    final fake = WorkflowFake();
+    await mount(
+      tester,
+      fake,
+      const Column(
+        children: [
+          WikiTagChip(tag: 'topic:小红书'),
+          WikiTagChip(tag: 'method:选题'),
+          Expanded(child: KnowledgeLibrary()),
+        ],
+      ),
+      scroll: false,
+    );
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(fake.offsets.last, 1);
+    await tester.tap(find.text('#topic:小红书'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, 'topic:小红书');
+    expect(fake.offsets.last, 0);
+    final element = tester.element(find.byType(KnowledgeLibrary));
+    final container = ProviderScope.containerOf(element);
+    expect(container.read(wikiActiveTabIdProvider), 'import');
+    expect(container.read(sidebarTabProvider), SidebarTab.wiki);
+    await tester.tap(find.text('#method:选题'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, 'method:选题');
+    expect(fake.offsets.last, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('标签选择可搜索、取消保留条件、无匹配仍能清除筛选', (tester) async {
+    final fake = WorkflowFake();
+    await mount(tester, fake, const KnowledgeLibrary(), scroll: false);
+    await tester.tap(find.widgetWithText(OutlinedButton, '标签'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(WikiTagPicker),
+        matching: find.byType(TextField),
+      ),
+      '选题',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('topic:小红书'), findsNothing);
+    await tester.tap(find.text('method:选题'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, 'method:选题');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'method:选题'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, 'method:选题');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'method:选题'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(WikiTagPicker),
+        matching: find.byType(TextField),
+      ),
+      '不存在的标签',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部标签'));
+    await tester.pumpAndSettle();
+    expect(fake.tags.last, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('建议反馈展开后才加载并支持撤回', (tester) async {
     final fake = WorkflowFake();
     await mount(

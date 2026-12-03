@@ -4,6 +4,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:elsewhen_ui/bridge/rust_bridge_repository.dart';
 import 'package:elsewhen_ui/l10n/localization.dart';
 import 'package:elsewhen_ui/models/wiki_page.dart';
+import 'package:elsewhen_ui/widgets/adaptive_panel.dart';
 import 'package:elsewhen_ui/widgets/wiki_page_detail_view.dart';
 import 'package:elsewhen_ui/widgets/wiki_tag_input.dart';
 import 'package:elsewhen_ui/wiki/wiki_content_editor.dart';
@@ -192,4 +193,44 @@ void main() {
       expect(find.textContaining('SQL'), findsNothing);
     },
   );
+
+  testWidgets('桌面大屏下创建主题对话框保持横宽比例，不拉成瘦高长条', (tester) async {
+    final repo = _ImportRepo();
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 960);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storageRepositoryProvider.overrideWithValue(repo),
+          wikiTagsProvider.overrideWith((ref) async => const <String>[]),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: const [
+            ...appTestLocalizationDelegates,
+            AppFlowyEditorLocalizations.delegate,
+          ],
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openCreateTopicDialog(context),
+                child: const Text('open-topic'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open-topic'));
+    await tester.pumpAndSettle();
+
+    final rect = tester.getRect(find.byType(AdaptivePanelSheet));
+    expect(rect.width, greaterThanOrEqualTo(700));
+    expect(rect.width, greaterThan(rect.height));
+  });
 }

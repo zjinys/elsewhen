@@ -48,15 +48,35 @@ void main() {
         }
         await tester.tap(find.text('Microsoft Authenticator'));
         await tester.pumpAndSettle();
+        expect(find.text('翻译'), findsOneWidget);
         expect(find.text('标价（不代表成交）: USD 0.00'), findsOneWidget);
         expect(find.text('目标买方待核实 · 销量未知 · 尚未分析评价正文'), findsOneWidget);
         expect(tester.takeException(), isNull);
+        if (width > 1000) {
+          await tester.tap(find.byTooltip('关闭'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('InField'));
+          await tester.pumpAndSettle();
+          expect(find.text('Affiliate 证据待重新核实'), findsNothing);
+          expect(find.text('Affiliate 暂未确认'), findsNothing);
+          expect(tester.takeException(), isNull);
+        }
       },
     );
   }
 }
 
 class _CardsRepository extends FakeResearch {
+  @override
+  Future<Map<String, dynamic>> detail(String id, {int? before}) async => {
+    'history': [
+      {
+        'taken_at': '2026-11-25T03:00:00Z',
+        'payload': {'rank': 1, 'rating': 4.7},
+      },
+    ],
+  };
+
   @override
   Future<ScoutProductPage> products(
     String query,
@@ -113,6 +133,21 @@ class _CardsRepository extends FakeResearch {
                   {'source_id': 'cws-watchlist'},
                 ],
                 'payload': {'url': 'https://example.com/product'},
+              },
+              {
+                'product_id': 'infield',
+                'title': 'InField',
+                'affiliate': {
+                  'status': 'unknown',
+                  'stale': true,
+                  'checked_at': '2026-11-24T03:10:00Z',
+                },
+                'sources': [
+                  {'source_id': 'producthunt-daily'},
+                ],
+                'payload': {
+                  'description': 'Translate and refine text where you type.',
+                },
               },
             ]
             .map(

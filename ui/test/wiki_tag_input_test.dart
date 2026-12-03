@@ -85,13 +85,13 @@ void main() {
     await tester.tap(find.byType(TextField));
     await tester.pumpAndSettle();
     expect(find.text('已有标签，点击填入'), findsOneWidget);
-    expect(find.text('编译知识'), findsOneWidget);
+    expect(find.text('Rust'), findsOneWidget);
     expect(find.text('Rust'), findsOneWidget);
 
     // 点选后文本进控制器，面板收起。
-    await tester.tap(find.text('编译知识'));
+    await tester.tap(find.text('Rust'));
     await tester.pumpAndSettle();
-    expect(controller.text, '编译知识');
+    expect(controller.text, 'Rust');
     expect(find.text('已有标签，点击填入'), findsNothing);
   });
 
@@ -130,7 +130,7 @@ void main() {
     // 面板还在（新 token 空 → 给候选），但里面不该再有 Rust。
     expect(find.text('已有标签，点击填入'), findsOneWidget);
     expect(find.text('Rust'), findsNothing);
-    expect(find.text('编译知识'), findsOneWidget);
+    expect(find.text('小红书'), findsOneWidget);
   });
 
   testWidgets('同一 token 的前缀改变时即时刷新候选，点外部收起', (tester) async {
@@ -160,8 +160,9 @@ void main() {
     container.listen(wikiPagesProvider, (_, _) {});
     return Future<void>.delayed(Duration.zero, () {
       final tags = container.read(wikiTagVocabularyProvider);
-      expect(tags.first, '编译知识'); // ×3
-      expect(tags.take(3).toList()..sort(), ['Rust', 'lens-3', '编译知识']..sort());
+      expect(tags, isNot(contains('编译知识')));
+      expect(tags, isNot(contains('lens-3')));
+      expect(tags, contains('Rust'));
     });
   });
 }

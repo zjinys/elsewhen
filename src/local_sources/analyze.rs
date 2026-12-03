@@ -252,14 +252,7 @@ pub fn analyze_project_with_ai(store: &Store, directory: &Path) -> Result<Projec
 ## 有限文件证据
 {evidence}"#
     );
-    let provider = match OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
-        base_url: config.base_url,
-        api_key: config.api_key,
-        model: config.model,
-        temperature: config.temperature as f32,
-        max_tokens: None,
-        context_window: None,
-    }) {
+    let provider = match crate::ai::provider::configured_provider(store, &config, None) {
         Ok(provider) => provider,
         Err(error) => {
             summary.content_md = append_ai_status(
@@ -272,7 +265,7 @@ pub fn analyze_project_with_ai(store: &Store, directory: &Path) -> Result<Projec
 
     match crate::ai::generation::request(
         store,
-        &provider,
+        provider.as_ref(),
         &config.name,
         vec![ContextMessage::new("user", prompt)],
         None,

@@ -42,6 +42,7 @@ class Todo {
   final String? dueAt;
   final String? relatedEventId;
   final String? relatedWikiSlug;
+  final String? discussionPageId;
   final String? note;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -57,6 +58,7 @@ class Todo {
     this.dueAt,
     this.relatedEventId,
     this.relatedWikiSlug,
+    this.discussionPageId,
     this.note,
     this.reminder = false,
     required this.createdAt,
@@ -72,6 +74,7 @@ class Todo {
       dueAt: dto.dueAt,
       relatedEventId: dto.relatedEventId,
       relatedWikiSlug: dto.relatedWikiSlug,
+      discussionPageId: dto.discussionPageId,
       note: dto.note,
       reminder: dto.reminder,
       createdAt: DateTime.parse(dto.createdAt).toLocal(),

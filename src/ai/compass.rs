@@ -1,10 +1,9 @@
 //! One bounded semantic assessment per background tick, with strict citations.
+#[cfg(test)]
+use super::provider::{OpenAiCompatibleConfig, OpenAiCompatibleProvider};
 use super::{
     memory::ContextMessage,
-    provider::{
-        AiProvider, AiReply, FailoverEntry, FailoverProvider, OpenAiCompatibleConfig,
-        OpenAiCompatibleProvider,
-    },
+    provider::{AiProvider, AiReply, FailoverEntry, FailoverProvider},
 };
 use crate::storage::{
     GoalCompassNudge, Store,
@@ -18,23 +17,16 @@ fn provider(store: &Store) -> Result<Option<Box<dyn AiProvider>>> {
         .into_iter()
         .filter(|c| c.provider_type == "openai-compatible" && !c.api_key.trim().is_empty())
         .take(3)
-        .map(|c| {
-            let provider = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
-                base_url: c.base_url,
-                api_key: c.api_key,
-                model: c.model.clone(),
-                temperature: 0.1,
-                // 指南针是短提示任务，输出上限取主流系默认的一半。
-                max_tokens: Some(crate::ai::budget::default_output(&c.model).min(4096) as u32),
-                context_window: None,
-            })?;
-            Ok(FailoverEntry::new(c.id, c.name, Box::new(provider)))
+        .map(|mut c| {
+            c.temperature = 0.1;
+            let provider = super::provider::configured_provider(store, &c, Some(4096))?;
+            Ok(FailoverEntry::new(c.id, c.name, provider))
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(if entries.is_empty() {
         None
     } else {
-        Some(Box::new(FailoverProvider::new(entries)))
+        Some(Box::new(FailoverProvider::new(entries).with_store(store)))
     })
 }
 

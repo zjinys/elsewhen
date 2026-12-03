@@ -384,6 +384,13 @@ void main() {
     expect(find.text('自动完成的主题'), findsNothing);
     expect(find.text('来源与内容检查'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.tap(find.text('来源与内容检查'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无待核对提示。'), findsOneWidget);
+    await tester.tap(find.text('整理队列'));
+    await tester.pumpAndSettle();
+    expect(find.text('最近自动整理与洞察记录'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
   for (final accept in [false, true]) {
     testWidgets('重复导入${accept ? '确认版本' : '取消不写库'}，窄屏对照无溢出', (tester) async {

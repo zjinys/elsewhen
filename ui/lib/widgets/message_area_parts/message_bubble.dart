@@ -108,6 +108,11 @@ class _MessageBubbleState extends ConsumerState<_MessageBubble> {
             ),
           ),
         if (!isUser)
+          MessageMemoryUsage(
+            conversationId: message.conversationId,
+            messageId: message.id,
+          ),
+        if (!isUser)
           _SaveTopicButton(
             message: message,
             content: displayContent,
@@ -133,6 +138,7 @@ class _MessageBubbleState extends ConsumerState<_MessageBubble> {
     } else {
       final markdown = MarkdownView(
         markdown: displayContent,
+        historyTargetConversationId: message.conversationId,
         baseStyle: bodyStyle,
       );
       body = _isMobilePlatform ? markdown : SelectionArea(child: markdown);
@@ -159,7 +165,9 @@ class _MessageBubbleState extends ConsumerState<_MessageBubble> {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: isUser ? double.infinity : bubbleStyle.assistantMaxWidth,
+                maxWidth: isUser
+                    ? double.infinity
+                    : bubbleStyle.assistantMaxWidth,
               ),
               child: Column(
                 crossAxisAlignment: isUser
@@ -203,9 +211,9 @@ class _MessageBubbleState extends ConsumerState<_MessageBubble> {
                       decoration: isUser
                           ? bubbleStyle.userBubble(outlined: true)
                           : bubbleStyle.assistantCard(
-                              darkBorder: AppTheme.surface3.withValues(
-                                alpha: .7,
-                              ),
+                              darkBorder: bubbleStyle.isSoftDark
+                                  ? null
+                                  : AppTheme.surface3.withValues(alpha: .7),
                             ),
                       child: body,
                     ),
@@ -396,9 +404,8 @@ class _MessageBubbleState extends ConsumerState<_MessageBubble> {
         final queued = await repo.reanalyzeEvent(eventId);
         if (!queued) {
           if (context.mounted) {
-            FeedbackToast.of(context).show(
-              SnackBar(content: Text(context.l10n.eventAnalyzing)),
-            );
+            FeedbackToast.of(context)
+                .show(SnackBar(content: Text(context.l10n.eventAnalyzing)));
           }
           return;
         }
@@ -412,8 +419,7 @@ class _MessageBubbleState extends ConsumerState<_MessageBubble> {
             : action == 'discussion'
             ? context.l10n.savedAsDiscussion
             : context.l10n.reanalyzeQueued;
-        FeedbackToast.of(context)
-            .show(SnackBar(content: Text(text)));
+        FeedbackToast.of(context).show(SnackBar(content: Text(text)));
       }
     } catch (error) {
       if (context.mounted) {

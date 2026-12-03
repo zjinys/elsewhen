@@ -31,6 +31,51 @@ pub struct WikiTagDto {
     pub usage_count: i64,
 }
 
+#[derive(Clone, Debug)]
+pub struct WikiKindCountDto {
+    pub kind: String,
+    pub count: i64,
+}
+
+/// 知识库规模统计 DTO（供首页图表展示，无正文传输）。
+#[derive(Clone, Debug)]
+pub struct WikiLibraryStatsDto {
+    pub active_pages: i64,
+    pub imported_pages: i64,
+    pub insight_pages: i64,
+    pub network_pages: i64,
+    pub derivative_pages: i64,
+    pub archived_pages: i64,
+    pub incubating_pages: i64,
+    pub total_chars: i64,
+    pub kind_counts: Vec<WikiKindCountDto>,
+}
+
+impl From<crate::storage::WikiKindCount> for WikiKindCountDto {
+    fn from(item: crate::storage::WikiKindCount) -> Self {
+        Self {
+            kind: item.kind,
+            count: item.count,
+        }
+    }
+}
+
+impl From<crate::storage::WikiLibraryStats> for WikiLibraryStatsDto {
+    fn from(stats: crate::storage::WikiLibraryStats) -> Self {
+        Self {
+            active_pages: stats.active_pages,
+            imported_pages: stats.imported_pages,
+            insight_pages: stats.insight_pages,
+            network_pages: stats.network_pages,
+            derivative_pages: stats.derivative_pages,
+            archived_pages: stats.archived_pages,
+            incubating_pages: stats.incubating_pages,
+            total_chars: stats.total_chars,
+            kind_counts: stats.kind_counts.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
 impl From<crate::storage::WikiTag> for WikiTagDto {
     fn from(tag: crate::storage::WikiTag) -> Self {
         Self {
@@ -156,6 +201,22 @@ pub fn list_wiki_page_metas(limit: Option<i64>) -> Result<Vec<WikiPageMetaDto>> 
         .map(|rows| rows.into_iter().map(Into::into).collect())
 }
 
+/// 列出已归档知识页元数据（独立 SQL 查询，不受主列表 500 条限制；排除已拒绝负知识与派生页）。
+pub fn list_archived_wiki_pages(
+    query: Option<String>,
+    offset: Option<i64>,
+    limit: Option<i64>,
+) -> Result<Vec<WikiPageMetaDto>> {
+    let config = crate::config::AppConfig::load()?;
+    let store = Store::open(&config.database_path)?;
+    let pages = store.list_archived_wiki_pages(
+        query.as_deref(),
+        offset.unwrap_or(0),
+        limit.unwrap_or(100),
+    )?;
+    Ok(pages.into_iter().map(Into::into).collect())
+}
+
 /// List the canonical tag vocabulary. Unlike page metadata this is not bounded
 /// by the recent-page sidebar window.
 pub fn list_wiki_tags() -> Result<Vec<WikiTagDto>> {
@@ -164,6 +225,13 @@ pub fn list_wiki_tags() -> Result<Vec<WikiTagDto>> {
     store
         .list_wiki_tags()
         .map(|rows| rows.into_iter().map(Into::into).collect())
+}
+
+/// 获取知识库规模统计（按分区/状态/类型聚合，供首页图表展示）。
+pub fn get_wiki_library_stats() -> Result<WikiLibraryStatsDto> {
+    let config = crate::config::AppConfig::load()?;
+    let store = Store::open(&config.database_path)?;
+    store.wiki_library_stats().map(Into::into)
 }
 
 /// 某页的派生产物列表（AI 加工成果，挂在该页详情下，不进主列表）。
@@ -292,6 +360,22 @@ pub fn delete_wiki_page(slug: String) -> Result<bool> {
     let config = crate::config::AppConfig::load()?;
     let store = Store::open(&config.database_path)?;
     store.delete_wiki_page(&slug)
+}
+
+/// 归档知识页：退隐出常规列表、AI 召回与依赖检查，保留正文与来源，可随时恢复。
+pub fn archive_wiki_page(slug: String) -> Result<WikiPageDto> {
+    let config = crate::config::AppConfig::load()?;
+    let store = Store::open(&config.database_path)?;
+    let page = store.archive_wiki_page(&slug)?;
+    Ok(WikiPageDto::serve(&store, page))
+}
+
+/// 取消归档并恢复知识页为活跃状态（负知识 `opinion='reject'` 禁止经此恢复）。
+pub fn unarchive_wiki_page(slug: String) -> Result<WikiPageDto> {
+    let config = crate::config::AppConfig::load()?;
+    let store = Store::open(&config.database_path)?;
+    let page = store.unarchive_wiki_page(&slug)?;
+    Ok(WikiPageDto::serve(&store, page))
 }
 
 /// 知识库 Markdown 导出结果。

@@ -8,8 +8,11 @@
 
 pub(crate) mod analysis;
 pub mod client;
+pub(crate) mod evidence;
 mod research;
+pub(crate) mod reviews;
 mod store;
+pub(crate) mod weekly;
 
 #[cfg(test)]
 mod client_tests;

@@ -752,11 +752,15 @@ class _PredecessorDivider extends StatelessWidget {
       child: Row(
         children: [
           const Expanded(child: Divider()),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text(
-              context.l10n.goalPredecessorEntry(goalContent, count),
-              style: TextStyle(fontSize: 11, color: AppTheme.textTertiary),
+          Flexible(
+            flex: 4,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                context.l10n.goalPredecessorEntry(goalContent, count),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11, color: AppTheme.textTertiary),
+              ),
             ),
           ),
           const Expanded(child: Divider()),

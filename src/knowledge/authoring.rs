@@ -195,6 +195,9 @@ pub(crate) fn revision_basis(store: &Store, page: &WikiPage) -> Result<Value> {
         "snapshots":store.page_source_snapshots(&page.slug)?.iter().map(|s|&s.id).collect::<Vec<_>>(),
         "events":page.source_event_ids,"strength":metadata.strength,"applicable_when":metadata.applicable_when,"confirmed_at":metadata.confirmed_at,
         "dependencies":super::dependencies::state(store,&page.id)?});
+    if page.kind == "work_item" {
+        value["task"] = store.todo_for_discussion(&page.id)?.map(|t|json!({"id":t.id,"title":t.title,"status":t.status.as_str(),"priority":t.priority,"due_at":t.due_at,"note":t.note,"reference":t.related_wiki_slug,"version":t.updated_at})).unwrap_or(Value::Null);
+    }
     // Keep v7 proposal/confirmation signatures stable when no new knowledge
     // dependency exists. Unknown legacy derivative bases must still be reviewed.
     if value["dependencies"].as_array().is_some_and(Vec::is_empty) {

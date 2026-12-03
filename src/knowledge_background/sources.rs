@@ -21,7 +21,7 @@ pub(super) fn run_source_task(
 ) -> Result<i64> {
     let now = chrono::Utc::now();
     let tx = Transaction::new_unchecked(&store.connection, TransactionBehavior::Immediate)?;
-    if !store.background_processing_allowed()? {
+    if !store.automatic_knowledge_processing_allowed()? {
         tx.commit()?;
         return Ok(0);
     }

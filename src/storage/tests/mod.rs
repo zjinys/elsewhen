@@ -63,3 +63,5 @@ mod infra;
 mod scout_brief;
 mod todos_misc;
 mod wiki_pages;
+
+mod work_items;

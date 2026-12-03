@@ -42,7 +42,45 @@ pub(crate) fn top_groups(groups: Vec<(String, i64)>) -> Vec<(String, i64)> {
     groups.into_iter().take(12).collect()
 }
 
-fn active_goal_snapshots(store: &Store) -> Result<Vec<ReportGoalSnapshot>> {
+pub(crate) fn collect_report_stats(
+    store: &Store,
+    start: NaiveDate,
+    end: NaiveDate,
+) -> Result<ReportStats> {
+    let no_filter = super::event_stats::EventStatsQuery::default();
+    let overall = super::event_stats::query_event_stats(store, start, end, &no_filter, "none")?;
+    let todo_done_count = store.todos_done_between(start, end)?;
+    if overall.total == 0 && todo_done_count == 0 {
+        return Ok(ReportStats {
+            total: 0,
+            todo_done_count: 0,
+            daily: Vec::new(),
+            by_event_type: Vec::new(),
+            by_person: Vec::new(),
+            by_project: Vec::new(),
+            by_activity: Vec::new(),
+        });
+    }
+    let daily = super::event_stats::query_event_stats(store, start, end, &no_filter, "day")?;
+    let by_type =
+        super::event_stats::query_event_stats(store, start, end, &no_filter, "event_type")?;
+    let by_person = super::event_stats::query_event_stats(store, start, end, &no_filter, "person")?;
+    let by_project =
+        super::event_stats::query_event_stats(store, start, end, &no_filter, "project")?;
+    let by_activity =
+        super::event_stats::query_event_stats(store, start, end, &no_filter, "activity")?;
+    Ok(ReportStats {
+        total: overall.total,
+        todo_done_count,
+        daily: daily.grouped,
+        by_event_type: top_groups(by_type.grouped),
+        by_person: top_groups(by_person.grouped),
+        by_project: top_groups(by_project.grouped),
+        by_activity: top_groups(by_activity.grouped),
+    })
+}
+
+pub(crate) fn active_goal_snapshots(store: &Store) -> Result<Vec<ReportGoalSnapshot>> {
     let mut statement = store.connection.prepare(
         "SELECT id, phase, content FROM goals WHERE status='active'
          ORDER BY created_at ASC, id ASC",
@@ -66,19 +104,10 @@ pub(crate) fn build_period_report(
     period: NaiveDate,
 ) -> Result<Option<PeriodReport>> {
     let (start, end) = report_window(period_type, period)?;
-    let no_filter = super::event_stats::EventStatsQuery::default();
-    let overall = super::event_stats::query_event_stats(store, start, end, &no_filter, "none")?;
-    if overall.total == 0 {
+    let stats = collect_report_stats(store, start, end)?;
+    if stats.total == 0 {
         return Ok(None);
     }
-    let daily = super::event_stats::query_event_stats(store, start, end, &no_filter, "day")?;
-    let by_type =
-        super::event_stats::query_event_stats(store, start, end, &no_filter, "event_type")?;
-    let by_person = super::event_stats::query_event_stats(store, start, end, &no_filter, "person")?;
-    let by_project =
-        super::event_stats::query_event_stats(store, start, end, &no_filter, "project")?;
-    let by_activity =
-        super::event_stats::query_event_stats(store, start, end, &no_filter, "activity")?;
 
     // 生成时刻的活跃目标快照（phase + content），偏差逐字校验锚定在它上面。
     let goals = active_goal_snapshots(store)?;
@@ -88,15 +117,7 @@ pub(crate) fn build_period_report(
         period: fmt_date(period),
         start_date: fmt_date(start),
         end_date: fmt_date(end),
-        stats: ReportStats {
-            total: overall.total,
-            todo_done_count: store.todos_done_between(start, end)?,
-            daily: daily.grouped,
-            by_event_type: top_groups(by_type.grouped),
-            by_person: top_groups(by_person.grouped),
-            by_project: top_groups(by_project.grouped),
-            by_activity: top_groups(by_activity.grouped),
-        },
+        stats,
         goals,
     }))
 }
@@ -171,7 +192,7 @@ fn fold_eq(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-fn strip_code_fence(raw: &str) -> &str {
+pub(crate) fn strip_code_fence(raw: &str) -> &str {
     let trimmed = raw.trim();
     let without_open = trimmed
         .strip_prefix("```json")

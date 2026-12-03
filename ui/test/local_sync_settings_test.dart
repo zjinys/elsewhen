@@ -9,6 +9,16 @@ import 'package:elsewhen_ui/widgets/local_sync_settings.dart';
 
 import 'support/sync_setup.dart';
 
+class _FailingStateApi extends TestSyncSetupApi {
+  _FailingStateApi(super.storage);
+  bool fail = true;
+  @override
+  Future<api.LocalSyncStateDto> state() async {
+    if (fail) throw StateError('sync_membership_inactive_in_roster');
+    return super.state();
+  }
+}
+
 /// 空冲突列表替身：视口测试不渲染 wiki 冲突卡片。
 class _EmptyObjectConflictApi implements SyncObjectConflictApi {
   const _EmptyObjectConflictApi();
@@ -39,6 +49,46 @@ class _EmptyWikiConflictApi implements SyncWikiConflictApi {
 }
 
 void main() {
+  testWidgets(
+    'failed state keeps invitation entry actionable and retry recovers',
+    (tester) async {
+      final storage = TestSyncSecureStorage();
+      final bridge = _FailingStateApi(storage);
+      final controller = SyncSetupController(
+        keyStore: SyncKeyStore(storage: storage),
+        bridge: bridge,
+        previewEnabled: true,
+      );
+      await controller.refresh();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: LocalSyncSettings(controller: controller),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('连接新设备'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(OutlinedButton, '重试'), findsOneWidget);
+      await tester.tap(find.text('查看详情').first);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('sync_membership_inactive_in_roster'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('关闭'));
+      await tester.pumpAndSettle();
+      bridge.fail = false;
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, '准备本机'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+    },
+  );
   testWidgets(
     'owner preparation requires disclosure and does not claim network sync',
     (tester) async {

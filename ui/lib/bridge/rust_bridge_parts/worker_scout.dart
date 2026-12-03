@@ -19,6 +19,13 @@ extension RepoWorkerScout on RustBridgeRepository {
         debugPrint('scout research tick failed: $e');
       }
       if (_disposed) return;
+      // 周报只依赖本机镜像：先建统计，有可用渠道时再请求一次判断。
+      try {
+        if (await api.tickScoutWeekly()) scoutRevision.value++;
+      } catch (e) {
+        debugPrint('scout weekly tick failed: $e');
+      }
+      if (_disposed) return;
       final settings = await api.getScoutSettings();
       if (_disposed) return;
       if (settings == null || !settings.enabled) return;
@@ -46,6 +53,7 @@ extension RepoWorkerScout on RustBridgeRepository {
     final result = await api.pollScoutNow();
     scoutUnreadCount.value = result.unreadTotal;
     scoutRevision.value++;
+    scoutBriefRevision.value++;
     return ScoutPollResult(
       fetched: result.fetched,
       newCount: result.newCount,

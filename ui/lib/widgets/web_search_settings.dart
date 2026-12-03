@@ -41,6 +41,7 @@ class _WebSearchSettingsState extends State<WebSearchSettings> {
       'Brave Search',
       context.l10n.l6HostedSearchWithAnIndependentPrivacy51ea0,
     ),
+    ('baidu', 'Baidu', context.l10n.baiduSearchDescription),
     ('searxng', 'SearxNG', context.l10n.l6SelfHostedMetasearchNoApiKey0926f),
   ];
 
@@ -49,9 +50,11 @@ class _WebSearchSettingsState extends State<WebSearchSettings> {
     'tavily': 'https://api.tavily.com/search',
     'brave': 'https://api.search.brave.com/res/v1/web/search',
     'searxng': '',
+    'baidu': 'https://qianfan.baidubce.com/v2/ai_search/web_search',
   };
 
-  bool get _needsKey => _engine == 'tavily' || _engine == 'brave';
+  bool get _needsKey =>
+      _engine == 'tavily' || _engine == 'brave' || _engine == 'baidu';
 
   bool _saving = false;
 
@@ -188,6 +191,10 @@ class _WebSearchSettingsState extends State<WebSearchSettings> {
       borderRadius: BorderRadius.circular(12),
       onTap: () {
         setState(() {
+          if (_engine != value) {
+            _hasApiKey = false;
+            _apiKeyController.clear();
+          }
           _engine = value;
           // 切引擎时，若 base_url 为空或还是某个引擎的默认值，自动换成新引擎默认。
           final isDefault =
@@ -335,13 +342,18 @@ class _WebSearchSettingsState extends State<WebSearchSettings> {
     final hint = switch (_engine) {
       'tavily' => context.l10n.l6TvlyFreeAllowanceAtTavilyCom279ec,
       'brave' => context.l10n.l6BsaApplyAtBraveComSearch6c59c,
+      'baidu' => context.l10n.baiduSearchKeyHint,
       _ => 'API key',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${_engine == 'tavily' ? 'Tavily' : 'Brave'} API Key',
+          '${_engine == 'tavily'
+              ? 'Tavily'
+              : _engine == 'baidu'
+              ? 'Baidu'
+              : 'Brave'} API Key',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
@@ -369,18 +381,17 @@ class _WebSearchSettingsState extends State<WebSearchSettings> {
       child: FilledButton.icon(
         onPressed: _saving ? null : _save,
         icon: _saving
-            ? const SizedBox(
+            ? SizedBox(
                 width: 14,
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onPrimary,
                 ),
               )
             : const Icon(Icons.save_outlined, size: 16),
         label: Text(_saving ? context.l10n.l6Savinga032e : context.l10n.save),
         style: FilledButton.styleFrom(
-          backgroundColor: AppTheme.accentPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),

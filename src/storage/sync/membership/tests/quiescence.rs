@@ -16,66 +16,6 @@ fn concurrent_membership_changes_invalidate_old_pairing_approval() {
 }
 
 #[test]
-fn yield_requires_quiescence_and_disables_background_claims() {
-    let a = Db::owner();
-
-    // Only the active processor can yield.
-    let other = Db::new("x");
-    assert_eq!(
-        other
-            .store
-            .yield_processor_role(2, "a", &other.signer)
-            .unwrap_err()
-            .to_string(),
-        "sync_membership_not_processor"
-    );
-
-    // A running background job blocks the yield (fail-closed quiescence).
-    a.store
-        .submit_input_as_event("quiescence fact", "capture", None)
-        .unwrap();
-    let job = a.store.claim_analysis_job().unwrap().unwrap();
-    assert_eq!(
-        a.store
-            .yield_processor_role(2, "b", &a.signer)
-            .unwrap_err()
-            .to_string(),
-        "sync_background_processing_must_finish_before_enable"
-    );
-    assert_eq!(
-        a.store.get_processor_handoff_state().unwrap().state,
-        "idle",
-        "failed yield must not leave a state row behind"
-    );
-
-    // Once in-flight work is finished, the yield succeeds and records the boundary.
-    a.store
-        .complete_analysis(&job, "event-analysis", r#"{"recordable":true}"#)
-        .unwrap();
-    let proof = a.store.yield_processor_role(2, "b", &a.signer).unwrap();
-    proof.verify(&a.signer.public_key()).unwrap();
-    assert_eq!(proof.from_device_id, "a");
-    assert_eq!(proof.to_device_id, "b");
-    assert_eq!(proof.roster_revision, 2);
-    let next: i64 = a
-        .store
-        .connection
-        .query_row("SELECT next_sequence FROM sync_replica", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(proof.final_sequence as i64, next - 1);
-
-    let state = a.store.get_processor_handoff_state().unwrap();
-    assert_eq!(state.state, "relinquished");
-    assert_eq!(state.from_device_id.as_deref(), Some("a"));
-    assert_eq!(state.to_device_id.as_deref(), Some("b"));
-    assert_eq!(state.final_sequence, Some(next - 1));
-
-    // The permission view hard-blocks new background claims after the yield.
-    assert!(!a.store.background_processing_allowed().unwrap());
-    assert!(a.store.claim_analysis_job().unwrap().is_none());
-}
-
-#[test]
 fn owner_converges_stale_member_to_current_roster_revision() {
     let a = Db::owner();
     let b = Db::new("b");

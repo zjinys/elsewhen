@@ -87,21 +87,19 @@ Future<void> _revokeDevice(WidgetTester tester, String deviceName) async {
 }
 
 void main() {
-  testWidgets('owner 本机：可见成员列表、加工设备不可撤销、普通成员可撤销', (tester) async {
+  testWidgets('owner 本机：可见成员列表、主设备不可撤销、普通成员可撤销', (tester) async {
     final bridge = FakeRosterApi(
       _roster(
         members: [
           _member(id: 'a', isOwner: true, isProcessor: true, isLocal: true),
-          _member(id: 'b', isProcessor: true),
           _member(id: 'c'),
         ],
       ),
     );
     await _pump(tester, bridge);
 
-    // 只有非 owner/非加工/非本机的设备 c 有撤销按钮。
+    // 固定 owner 负责加工，普通成员 c 可撤销。
     expect(find.text('撤销'), findsOneWidget);
-    expect(find.text('需先移交 AI 分析职责后再撤销'), findsOneWidget);
     expect(find.text('设备 a（主设备 · 负责 AI 分析 · 本机）'), findsOneWidget);
 
     // 预置撤销成功后的名册（confirmRevoke 末尾的刷新会消费）。
@@ -109,8 +107,6 @@ void main() {
       _roster(
         members: [
           _member(id: 'a', isOwner: true, isProcessor: true, isLocal: true),
-          _member(id: 'b', isProcessor: true),
-          _member(id: 'c', active: false),
         ],
       ),
     );
@@ -127,11 +123,11 @@ void main() {
     final bridge = FakeRosterApi(
       _roster(
         owner: 'a',
-        processor: 'b',
+        processor: 'a',
         local: 'c',
         members: [
-          _member(id: 'a', isOwner: true),
-          _member(id: 'b', isProcessor: true),
+          _member(id: 'a', isOwner: true, isProcessor: true),
+          _member(id: 'b'),
           _member(id: 'c', isLocal: true),
           _member(id: 'd'),
         ],
@@ -141,8 +137,10 @@ void main() {
     expect(find.text('撤销'), findsNothing);
   });
 
-  testWidgets('撤销被 sync_membership_handoff_required 拦下时展示可读文案', (tester) async {
-    // UI 已隐藏加工设备的撤销按钮；此用例模拟竞态（审阅后设备升为加工端）。
+  testWidgets('撤销被 sync_membership_owner_cannot_be_revoked 拦下时展示可读文案', (
+    tester,
+  ) async {
+    // 后端拒绝撤销 owner 时保留旧视图并展示明确原因。
     final bridge = FakeRosterApi(
       _roster(
         members: [
@@ -151,13 +149,13 @@ void main() {
         ],
       ),
     );
-    bridge.revokeError = Exception('sync_membership_handoff_required');
+    bridge.revokeError = Exception('sync_membership_owner_cannot_be_revoked');
     await _pump(tester, bridge);
 
     await _revokeDevice(tester, '设备 c');
 
     expect(bridge.revocations, hasLength(1));
-    expect(find.text('该设备当前负责 AI 分析，必须先移交职责才能撤销。'), findsOneWidget);
+    expect(find.text('主设备固定负责 AI 加工，不能撤销。'), findsOneWidget);
     // 名册视图保留（不清空）。
     expect(find.text('设备 a（主设备 · 负责 AI 分析 · 本机）'), findsOneWidget);
   });

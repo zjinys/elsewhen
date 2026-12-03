@@ -12,7 +12,7 @@ import '../bridge/rust_bridge_repository.dart';
 import '../bridge/api.dart' show EntityFactDto, EntityMergeStatusDto;
 
 /// 一级导航内容域。待办使用主工作区承载，避免在弹窗里维护持续讨论。
-enum SidebarTab { conversation, wiki, review, sync, goal, scout }
+enum SidebarTab { conversation, wiki, sync, goal, scout }
 
 final sidebarTabProvider =
     NotifierProvider<StateHolder<SidebarTab>, SidebarTab>(
@@ -27,6 +27,15 @@ final wikiPagesProvider = FutureProvider<List<WikiPageMeta>>((ref) async {
   ref.watch(knowledgeRevisionProvider);
   final bridge = ref.read(storageRepositoryProvider) as RustBridgeRepository;
   return await bridge.listWikiPageMetas();
+});
+
+/// 已归档知识页元数据（独立 SQL 查询，不受主列表 500 条限制；仅在展开归档区时订阅）。
+final archivedWikiPagesProvider = FutureProvider<List<WikiPageMeta>>((
+  ref,
+) async {
+  ref.watch(knowledgeRevisionProvider);
+  final bridge = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+  return await bridge.listArchivedWikiPages(limit: 100);
 });
 
 /// 与某页相关的人物关系（双向；页面详情头部的人物关系区块用）
@@ -83,6 +92,17 @@ final entityMergeStatusProvider =
           ref.read(storageRepositoryProvider) as RustBridgeRepository;
       return bridge.getEntityMergeStatus(slug);
     });
+
+/// Exact tag filter shared by the library and page tag navigation.
+final wikiLibraryTagProvider = NotifierProvider<StateHolder<String?>, String?>(
+  () => StateHolder(null),
+);
+
+void browseWikiTag(WidgetRef ref, String tag) {
+  ref.read(wikiLibraryTagProvider.notifier).set(tag);
+  ref.read(wikiActiveTabIdProvider.notifier).set('import');
+  ref.read(sidebarTabProvider.notifier).set(SidebarTab.wiki);
+}
 
 /// 当前选中查看的 wiki 页 slug（保留：左侧列表高亮 + 兼容引用）
 final selectedWikiSlugProvider =
@@ -193,8 +213,6 @@ final wikiSaveCallbacksProvider =
       Map<String, Future<bool> Function()>
     >(() => StateHolder({}));
 
-const _maxWikiTabs = 8;
-
 /// 打开一个 tab；已存在则用新条目替换（拿到最新标题）并激活。
 void openWikiTab(WidgetRef ref, WikiTabEntry entry) {
   final tabs = [...ref.read(wikiOpenTabsProvider)];
@@ -204,12 +222,6 @@ void openWikiTab(WidgetRef ref, WikiTabEntry entry) {
     tabs[existingIndex] = entry;
   } else {
     tabs.add(entry);
-    // 上限控制：超出时优先关闭最老的（固定导入 tab 不可关）
-    while (tabs.length > _maxWikiTabs) {
-      final removable = tabs.indexWhere((t) => t.closable);
-      if (removable < 0) break;
-      tabs.removeAt(removable);
-    }
   }
   ref.read(wikiOpenTabsProvider.notifier).set(tabs);
   ref.read(wikiActiveTabIdProvider.notifier).set(entry.id);

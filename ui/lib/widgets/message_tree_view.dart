@@ -3,6 +3,7 @@ import '../l10n/localization.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/conversation.dart';
+import '../theme/app_theme.dart';
 import '../theme/design_tokens.dart';
 
 /// A tree node representing a message and its children
@@ -111,6 +112,10 @@ class _MessageTreeNodeWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSelected = node.message.id == selectedMessageId;
     final hasBranches = node.children.length > 1;
+    final dark = AppTheme.brightness == Brightness.dark;
+    final userAccent = AppTheme.accentInk;
+    final assistantAccent = AppTheme.success;
+    final branchColor = AppTheme.warning;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,13 +130,17 @@ class _MessageTreeNodeWidget extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? const Color(0xFF38BDF8).withValues(alpha: 0.2)
-                    : const Color(0xFF0A0D12).withValues(alpha: 0.6),
+                    ? AppTheme.accentPrimary.withValues(
+                        alpha: dark ? 0.20 : 0.10,
+                      )
+                    : AppTheme.surface1,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isSelected
-                      ? const Color(0xFF38BDF8)
-                      : const Color(0xFF38BDF8).withValues(alpha: 0.1),
+                      ? AppTheme.accentPrimary
+                      : AppTheme.boundaryColor.withValues(
+                          alpha: dark ? 0.45 : 0.8,
+                        ),
                   width: isSelected ? 2 : 1,
                 ),
               ),
@@ -148,8 +157,12 @@ class _MessageTreeNodeWidget extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: node.message.isUser
-                              ? const Color(0xFF38BDF8).withValues(alpha: 0.2)
-                              : const Color(0xFF6EE7B7).withValues(alpha: 0.2),
+                              ? AppTheme.accentPrimary.withValues(
+                                  alpha: dark ? 0.20 : 0.12,
+                                )
+                              : assistantAccent.withValues(
+                                  alpha: dark ? 0.20 : 0.12,
+                                ),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
@@ -158,8 +171,8 @@ class _MessageTreeNodeWidget extends StatelessWidget {
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: node.message.isUser
-                                ? const Color(0xFF38BDF8)
-                                : const Color(0xFF6EE7B7),
+                                ? userAccent
+                                : assistantAccent,
                           ),
                         ),
                       ),
@@ -174,31 +187,29 @@ class _MessageTreeNodeWidget extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFE9A568)
-                                  .withValues(alpha: 0.2),
+                              color: branchColor.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(
-                                color: const Color(0xFFE9A568)
-                                    .withValues(alpha: 0.3),
+                                color: branchColor.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.call_split,
                                   size: DesignTokens.iconMicro,
-                                  color: Color(0xFFE9A568),
+                                  color: branchColor,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   context.l10n.l6BranchesArg079379(
                                     (node.children.length).toString(),
                                   ),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
-                                    color: Color(0xFFE9A568),
+                                    color: branchColor,
                                   ),
                                 ),
                               ],
@@ -212,7 +223,7 @@ class _MessageTreeNodeWidget extends StatelessWidget {
                         _formatTime(context, node.message.createdAt),
                         style: TextStyle(
                           fontSize: 11,
-                          color: const Color(0xFFADB5BD).withValues(alpha: 0.6),
+                          color: AppTheme.textTertiary,
                         ),
                       ),
                     ],
@@ -221,9 +232,9 @@ class _MessageTreeNodeWidget extends StatelessWidget {
                   // Message content
                   Text(
                     node.message.content,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: Color(0xFFE9ECEF),
+                      color: AppTheme.textPrimary,
                       height: 1.5,
                     ),
                   ),

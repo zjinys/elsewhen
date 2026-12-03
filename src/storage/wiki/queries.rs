@@ -10,7 +10,7 @@ impl Store {
              FROM wiki_tags t
              JOIN wiki_page_tags pt ON pt.tag_name = t.name
              JOIN wiki_pages p ON p.id = pt.page_id
-             WHERE COALESCE(p.area, 'insight') <> 'derivative'
+             WHERE p.kind <> 'work_item' AND COALESCE(p.area, 'insight') <> 'derivative'
              GROUP BY t.name
              ORDER BY usage_count DESC, lower(t.name), t.name",
         )?;
@@ -123,7 +123,7 @@ impl Store {
     pub fn list_wiki_page_metas(&self, limit: i64) -> Result<Vec<WikiPageMeta>> {
         let mut statement = self.connection.prepare_cached(&format!(
             "SELECT {WIKI_PAGE_META_COLS} FROM wiki_pages \
-             WHERE COALESCE(area, 'insight') != 'derivative' \
+             WHERE kind<>'work_item' AND COALESCE(area, 'insight') != 'derivative' \
              ORDER BY updated_at DESC, rowid DESC LIMIT ?1"
         ))?;
         let rows = statement.query_map([limit], map_wiki_page_meta)?;
@@ -131,21 +131,142 @@ impl Store {
             .map_err(Into::into)
     }
 
+    /// 列出人工归档的知识页元数据：专供侧栏「已归档」折叠区使用，不受主列表 500 条窗口限制。
+    /// 硬性排除 `opinion = 'reject'`（负知识定论）与 `area = 'derivative'`（派生产物）。
+    pub fn list_archived_wiki_pages(
+        &self,
+        query: Option<&str>,
+        offset: i64,
+        limit: i64,
+    ) -> Result<Vec<WikiPageMeta>> {
+        let trimmed = query.map(str::trim).filter(|q| !q.is_empty());
+        let clamped_limit = limit.clamp(1, 200);
+        let safe_offset = offset.max(0);
+        if let Some(q) = trimmed {
+            let escaped = q
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            let pattern = format!("%{escaped}%");
+            let mut statement = self.connection.prepare_cached(&format!(
+                "SELECT {WIKI_PAGE_META_COLS} FROM wiki_pages
+                 WHERE status = 'archived' AND kind<>'work_item'
+                   AND COALESCE(opinion, '') <> 'reject'
+                   AND COALESCE(area, 'insight') <> 'derivative'
+                   AND (title LIKE ?1 ESCAPE '\\' OR summary LIKE ?1 ESCAPE '\\' OR slug LIKE ?1 ESCAPE '\\')
+                 ORDER BY updated_at DESC, rowid DESC LIMIT ?2 OFFSET ?3"
+            ))?;
+            let rows = statement.query_map(
+                params![pattern, clamped_limit, safe_offset],
+                map_wiki_page_meta,
+            )?;
+            return rows
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(Into::into);
+        }
+        let mut statement = self.connection.prepare_cached(&format!(
+            "SELECT {WIKI_PAGE_META_COLS} FROM wiki_pages
+             WHERE status = 'archived' AND kind<>'work_item'
+               AND COALESCE(opinion, '') <> 'reject'
+               AND COALESCE(area, 'insight') <> 'derivative'
+             ORDER BY updated_at DESC, rowid DESC LIMIT ?1 OFFSET ?2"
+        ))?;
+        let rows = statement.query_map(params![clamped_limit, safe_offset], map_wiki_page_meta)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(Into::into)
+    }
+
+    /// 知识库规模统计（纯 SQL 聚合，按分区/状态/类型统计页数与正文字数）。
+    pub fn wiki_library_stats(&self) -> Result<WikiLibraryStats> {
+        let (
+            active_pages,
+            imported_pages,
+            insight_pages,
+            network_pages,
+            derivative_pages,
+            archived_pages,
+            incubating_pages,
+            total_chars,
+        ) = self.connection.query_row(
+            "SELECT
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight')<>'derivative' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight')='imported' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight') NOT IN ('imported','network','derivative') THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight')='network' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight')='derivative' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight')<>'derivative' THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(area,'insight')<>'derivative' AND kind IN ('source','note') AND opinion IS NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN status!='archived' AND COALESCE(opinion,'')<>'reject' AND COALESCE(area,'insight')<>'derivative' THEN LENGTH(content_md) ELSE 0 END), 0)
+             FROM wiki_pages WHERE kind<>'work_item'",
+            [],
+            |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            },
+        )?;
+        let mut stmt = self.connection.prepare_cached(
+            "SELECT kind, COUNT(*) AS cnt
+             FROM wiki_pages
+             WHERE status!='archived' AND kind<>'work_item'
+               AND COALESCE(opinion,'')<>'reject'
+               AND COALESCE(area,'insight')<>'derivative'
+             GROUP BY kind
+             ORDER BY cnt DESC, kind ASC",
+        )?;
+        let kind_counts = stmt
+            .query_map([], |r| {
+                Ok(WikiKindCount {
+                    kind: r.get(0)?,
+                    count: r.get(1)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(WikiLibraryStats {
+            active_pages,
+            imported_pages,
+            insight_pages,
+            network_pages,
+            derivative_pages,
+            archived_pages,
+            incubating_pages,
+            total_chars,
+            kind_counts,
+        })
+    }
+
     pub(crate) fn list_wiki_directory(
         &self,
         kind: Option<&str>,
         limit: i64,
         offset: i64,
-    ) -> Result<(i64, Vec<WikiPageMeta>)> {
+    ) -> Result<(i64, i64, Vec<WikiPageMeta>)> {
+        let snapshot = self
+            .connection
+            .is_autocommit()
+            .then(|| self.connection.unchecked_transaction())
+            .transpose()?;
+        let version = self.connection.query_row(
+            "SELECT version FROM wiki_directory_version WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )?;
         let total = self.connection.query_row(
             "SELECT COUNT(*) FROM wiki_pages
-             WHERE COALESCE(area, 'insight') != 'derivative' AND (?1 IS NULL OR kind = ?1)",
+             WHERE COALESCE(area, 'insight') != 'derivative' AND ((?1 IS NULL AND kind<>'work_item') OR kind = ?1)",
             params![kind],
             |row| row.get(0),
         )?;
         let mut statement = self.connection.prepare_cached(&format!(
             "SELECT {WIKI_PAGE_META_COLS} FROM wiki_pages
-             WHERE COALESCE(area, 'insight') != 'derivative' AND (?1 IS NULL OR kind = ?1)
+             WHERE COALESCE(area, 'insight') != 'derivative' AND ((?1 IS NULL AND kind<>'work_item') OR kind = ?1)
              ORDER BY updated_at DESC, slug ASC LIMIT ?2 OFFSET ?3"
         ))?;
         let pages = statement
@@ -154,7 +275,10 @@ impl Store {
                 map_wiki_page_meta,
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok((total, pages))
+        if let Some(snapshot) = snapshot {
+            snapshot.commit()?;
+        }
+        Ok((version, total, pages))
     }
 
     pub fn list_wiki_pages(&self, kind: Option<&str>, area: Option<&str>) -> Result<Vec<WikiPage>> {
@@ -168,6 +292,9 @@ impl Store {
                 sql.push_str(" AND COALESCE(area, 'insight') = ?");
             }
             None => sql.push_str(" AND COALESCE(area, 'insight') != 'derivative'"),
+        }
+        if kind.is_none() {
+            sql.push_str(" AND kind != 'work_item'");
         }
         if let Some(k) = kind {
             owned.push(k.to_string());

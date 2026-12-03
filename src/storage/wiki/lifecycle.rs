@@ -6,6 +6,10 @@ impl Store {
     /// P5b：Wiki 页面业务删除。与本页所有写路径同一事务纪律：
     /// 先在行仍存在时捕获 `deleted=true` 同步变更（含 head 推进），再物理
     /// 删除本行（wiki_revisions / knowledge_source_pages 等随外键级联）。
+    /// - 若有独立下游知识页（`knowledge_dependencies`）或整理方案（`knowledge_topic_plan_pages`）引用，
+    ///   拒绝物理删除以防留出无依据正文（应保留为归档态）；
+    /// - 附属于本页的 `area = 'derivative'` 派生稿若无外部下游依赖，随原页一并记录同步删除并清理，
+    ///   避免产生无法检索与打开的孤儿派生行。
     /// 删除后离线对端的迟到编辑会在应用端得到 `wiki_page_deleted` 冲突候选，
     /// 不会被静默覆盖。返回 false 表示页面不存在（幂等）。
     pub fn delete_wiki_page(&self, slug: &str) -> Result<bool> {
@@ -13,6 +17,71 @@ impl Store {
             return Ok(false);
         };
         let tx = self.begin_write_transaction()?;
+        let attached_derivatives: Vec<String> = {
+            let mut stmt = self
+                .connection
+                .prepare("SELECT id FROM wiki_pages WHERE based_on = ?1 AND area = 'derivative'")?;
+            stmt.query_map([slug], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+
+        let has_external_dependents: bool = self.connection.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM knowledge_dependencies d
+                WHERE d.upstream_id = ?1
+                  AND NOT EXISTS (
+                      SELECT 1 FROM wiki_pages c
+                      WHERE c.id = d.page_id AND c.based_on = ?2 AND c.area = 'derivative'
+                  )
+            )",
+            params![page_id, slug],
+            |r| r.get(0),
+        )?;
+        if has_external_dependents {
+            anyhow::bail!("存在下游知识页依赖当前页，不支持永久删除；请保留为归档状态");
+        }
+        for deriv_id in &attached_derivatives {
+            let deriv_used: bool = self.connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM knowledge_dependencies WHERE upstream_id = ?1)",
+                [deriv_id],
+                |r| r.get(0),
+            )?;
+            if deriv_used {
+                anyhow::bail!("此页的派生内容已被其他知识页引用，不支持永久删除；请保留为归档状态");
+            }
+        }
+        let in_topic_plan: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM knowledge_topic_plan_pages WHERE page_id = ?1)",
+            [&page_id],
+            |r| r.get(0),
+        )?;
+        if in_topic_plan {
+            anyhow::bail!("当前页已关联主题整理方案，不支持永久删除；请保留为归档状态");
+        }
+
+        // 先清理附属派生物的版本/采用记录与派生物本身（记录同步删除墓碑），
+        // 避免触发 knowledge_artifact_* / knowledge_dependencies 外键约束或遗留孤儿页
+        for deriv_id in &attached_derivatives {
+            self.connection.execute(
+                "DELETE FROM knowledge_artifact_adoptions WHERE parent_id=?1 OR page_id=?1",
+                params![deriv_id],
+            )?;
+            self.connection.execute(
+                "DELETE FROM knowledge_artifact_versions WHERE parent_id=?1 OR page_id=?1",
+                params![deriv_id],
+            )?;
+            self.sync_record_wiki_page(deriv_id, true)?;
+            self.connection
+                .execute("DELETE FROM wiki_pages WHERE id=?1", params![deriv_id])?;
+        }
+        self.connection.execute(
+            "DELETE FROM knowledge_artifact_adoptions WHERE parent_id=?1 OR page_id=?1",
+            params![page_id],
+        )?;
+        self.connection.execute(
+            "DELETE FROM knowledge_artifact_versions WHERE parent_id=?1 OR page_id=?1",
+            params![page_id],
+        )?;
         self.sync_record_wiki_page(&page_id, true)?;
         self.move_habit_nudges_page(slug, None)?;
         self.connection
@@ -21,6 +90,74 @@ impl Store {
             tx.commit()?;
         }
         Ok(true)
+    }
+
+    /// 归档知识页：从活跃检索/刷新/侧栏退隐，保留正文、历史与来源证据以便随时查看或恢复。
+    /// 派生产物（`area = 'derivative'`）随原文管理，不支持单独归档。
+    pub fn archive_wiki_page(&self, slug: &str) -> Result<WikiPage> {
+        self.transition_wiki_page_archive_state(slug, true)
+    }
+
+    /// 取消归档并恢复为活跃知识页。
+    /// 被丢弃的负知识（`opinion = 'reject'`）受硬性保护，不允许经取消归档绕过定论直接复活。
+    pub fn unarchive_wiki_page(&self, slug: &str) -> Result<WikiPage> {
+        self.transition_wiki_page_archive_state(slug, false)
+    }
+
+    fn transition_wiki_page_archive_state(&self, slug: &str, archive: bool) -> Result<WikiPage> {
+        let tx = self.begin_write_transaction()?;
+        let page = self
+            .get_wiki_page(slug)?
+            .with_context(|| format!("知识页不存在: {slug}"))?;
+        if page.area == "derivative" {
+            anyhow::bail!(
+                "AI 加工派生页不支持{}",
+                if archive { "归档" } else { "取消归档" }
+            );
+        }
+        if !archive && page.opinion.as_deref() == Some("reject") {
+            anyhow::bail!("已被丢弃为负知识的页面不支持取消归档");
+        }
+        let already_in_target = if archive {
+            page.status == "archived"
+        } else {
+            page.status != "archived"
+        };
+        if already_in_target {
+            return Ok(page);
+        }
+
+        let now = chrono::Utc::now().to_rfc3339();
+        let next_status = if archive {
+            "archived"
+        } else if page.kind == "memo" {
+            "confirmed"
+        } else {
+            "active"
+        };
+        self.connection.execute(
+            "UPDATE wiki_pages SET status = ?1, updated_at = ?2 WHERE id = ?3",
+            params![next_status, now, page.id],
+        )?;
+        if !archive {
+            // status 变更不触发仅监听正文/标题/标签的 UPDATE 触发器，显式标脏确保重新进入索引
+            self.connection.execute(
+                "INSERT OR IGNORE INTO wiki_search_dirty(page_id) VALUES (?1)",
+                params![page.id],
+            )?;
+        }
+        self.sync_record_wiki_page(&page.id, false)?;
+        let action_label = if archive {
+            "归档知识页"
+        } else {
+            "取消归档知识页"
+        };
+        self.append_wiki_log(&format!("{action_label}：{slug}"))?;
+        if let Some(tx) = tx {
+            tx.commit()?;
+        }
+        self.get_wiki_page(slug)?
+            .with_context(|| format!("{action_label}后读取失败: {slug}"))
     }
 
     /// 人类直接创建一张 wiki 页（当前唯一使用方是 kind=memo 记事本，评审

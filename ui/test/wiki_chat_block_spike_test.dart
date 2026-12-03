@@ -216,8 +216,6 @@ class _FakeWikiChatRepo extends RustBridgeRepository {
   Future<String> generateReply(
     String conversationId, {
     String? providerType,
-    String? memoryType,
-    int? memoryWindowSize,
   }) async {
     aiCalls++;
     return '模拟回复';

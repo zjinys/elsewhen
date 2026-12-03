@@ -37,7 +37,7 @@ Future<void> updateThemePrefs({
 /// 主题偏好 DTO（设置页「外观」：模式 + 预设 + 字体 + 正文字号；存 app_meta。
 /// 后三项为编辑器内容区覆盖层，None = 跟随全局，见两层覆盖模型）
 class ThemePrefsDto {
-  /// "light" | "dark" | "system"
+  /// "light" | "softDark" | "dark" | "system"
   final String mode;
 
   /// 预设名，如 "amber" | "indigo" | "aqua" | "violet"

@@ -9,6 +9,7 @@ class Rule {
 
   /// 触发场景（'capture'/'conversation'/'daily_review'；空 = 全场景）
   final String triggerScene;
+  final bool alwaysCheck;
 
   /// 触发关键词（空 = 不参与事件预筛）
   final List<String> triggerKeywords;
@@ -19,6 +20,7 @@ class Rule {
     required this.status,
     required this.createdAt,
     this.triggerScene = '',
+    this.alwaysCheck = false,
     this.triggerKeywords = const [],
   });
 

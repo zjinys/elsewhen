@@ -22,18 +22,23 @@ impl Tool for ListTodosTool {
         json!({
             "type":"object",
             "properties":{
-                "status":{"type":"string","description":"可选：open/done，缺省列出所有未归档"}
+                "cursor":{"type":"string"},
+                "status":{"type":"string","enum":["open","done"],"description":"可选：open/done，缺省列出所有未归档"}
             },
             "additionalProperties":false
         })
     }
+    fn minimum_result_tokens(&self) -> usize {
+        512
+    }
     fn run(&self, args: &Value, ctx: &ToolContext) -> Result<String> {
         let status = args.get("status").and_then(|v| v.as_str());
+        anyhow::ensure!(
+            matches!(status, None | Some("open" | "done")),
+            "invalid todo status"
+        );
         let todos = ctx.store.list_todos(status)?;
-        if todos.is_empty() {
-            return Ok("当前待办为空".to_string());
-        }
-        let mut out = String::from("待办清单：\n");
+        let mut entries = Vec::with_capacity(todos.len());
         for t in todos {
             let mark = if t.status.as_str() == "done" {
                 "✓"
@@ -45,9 +50,9 @@ impl Tool for ListTodosTool {
                 .as_ref()
                 .map(|d| format!(" (截止 {d})"))
                 .unwrap_or_default();
-            out.push_str(&format!("- {mark} {}{due}\n", t.title));
+            entries.push((t.id, format!("- {mark} {}{due}\n", t.title)));
         }
-        Ok(out)
+        super::read_tools::list_fragment("todos", status.unwrap_or("all"), entries, args, ctx)
     }
 }
 

@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'detect.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `bump`, `detect_backoff`, `detect_deviation`, `finish_run`, `ready`, `recover_interrupted_runs`, `reset`, `start_run`
+// These functions are ignored because they are not marked as `pub`: `bump`, `detect_backoff`, `detect_deviation`, `finish_run`, `ready`, `recover_interrupted_runs`, `reset`, `start_run`, `tick_periodic_reports_at`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DetectBackoff`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
 
@@ -23,7 +23,7 @@ Future<PeriodReportTickResult> tickPeriodicReports() =>
 sealed class PeriodReportTickResult with _$PeriodReportTickResult {
   const PeriodReportTickResult._();
 
-  /// 未配置 AI provider：报告仍会生成，检测等待（静默重试）
+  /// 未配置 AI provider：报告仍会生成，检测/卡片生成等待（静默重试）
   const factory PeriodReportTickResult.noProvider() =
       PeriodReportTickResult_NoProvider;
 
@@ -42,7 +42,14 @@ sealed class PeriodReportTickResult with _$PeriodReportTickResult {
     required BigInt deviations,
   }) = PeriodReportTickResult_Detected;
 
-  /// 检测失败（已记账，退避后重试）
+  /// 向主对话流投递了一张目标对齐的周期回顾卡
+  const factory PeriodReportTickResult.cardDelivered({
+    required String period,
+    required String periodType,
+    required String messageId,
+  }) = PeriodReportTickResult_CardDelivered;
+
+  /// 检测/回顾卡生成失败（已记账，退避后重试）
   const factory PeriodReportTickResult.detectFailed({
     required String reportId,
     required String error,

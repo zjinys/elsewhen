@@ -1,11 +1,13 @@
 //! 自适应模态架构：桌面宽屏居中卡片 Dialog，移动/窄屏标准底抽屉 BottomSheet。
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 import '../l10n/localization.dart';
 
 /// 移动端（Android / iOS，非 Web）判定；消息气泡长按菜单等仍在用。
@@ -17,6 +19,7 @@ bool get isMobilePanel => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 Future<T?> showPanelSheet<T>(
   BuildContext context, {
   required WidgetBuilder sheet,
+  double maxWidth = 580,
 }) {
   final size = MediaQuery.sizeOf(context);
   final isDesktop =
@@ -24,22 +27,29 @@ Future<T?> showPanelSheet<T>(
   final isWide = size.width >= 840;
 
   if (isDesktop && isWide) {
+    final dark = AppTheme.brightness == Brightness.dark;
     return showDialog<T>(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
+      barrierColor: ShadowTokens.barrierColor(dark),
       builder: (context) => Dialog(
         backgroundColor: Colors.transparent,
         elevation: 0,
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 580),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Material(
             color: AppTheme.surface1,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
               side: BorderSide(
-                color: AppTheme.surface3.withValues(alpha: 0.6),
-                width: 0.5,
+                color: dark
+                    ? AppTheme.boundaryColor.withValues(alpha: 0.75)
+                    : Color.lerp(
+                        AppTheme.boundaryColor,
+                        AppTheme.textSecondary,
+                        0.20,
+                      )!,
+                width: 1,
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -71,17 +81,22 @@ class AdaptivePanelSheet extends StatelessWidget {
   /// 内容区最大高度占屏幕比例；长表单（如创建主题编辑器）可调大。
   final double maxHeightFactor;
 
+  /// 桌面大屏下的绝对最大高度上限，避免高屏窗口里竖长条失衡。
+  final double? maxHeightCap;
+
   const AdaptivePanelSheet({
     super.key,
     required this.title,
     required this.builder,
     this.maxHeightFactor = 0.7,
+    this.maxHeightCap,
   });
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final isDesktopDialog = !kIsWeb &&
+    final isDesktopDialog =
+        !kIsWeb &&
         (Platform.isLinux || Platform.isMacOS || Platform.isWindows) &&
         size.width >= 840;
 
@@ -118,7 +133,12 @@ class AdaptivePanelSheet extends StatelessWidget {
           Flexible(
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * maxHeightFactor,
+                maxHeight: maxHeightCap == null
+                    ? MediaQuery.sizeOf(context).height * maxHeightFactor
+                    : math.min(
+                        MediaQuery.sizeOf(context).height * maxHeightFactor,
+                        maxHeightCap!,
+                      ),
               ),
               child: builder(context),
             ),

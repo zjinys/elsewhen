@@ -23,11 +23,13 @@ class _BlockWidget extends StatefulWidget {
   final _Block block;
   final TextStyle base;
   final void Function(String slug)? onTapWikiPage;
+  final String? historyTargetConversationId;
 
   const _BlockWidget({
     required this.block,
     required this.base,
     this.onTapWikiPage,
+    this.historyTargetConversationId,
   });
 
   @override
@@ -69,7 +71,10 @@ class _BlockWidgetState extends State<_BlockWidget> {
         url.startsWith('mailto:');
     final recognizer = TapGestureRecognizer()
       ..onTap = () {
-        if (isHttp) {
+        if (url.startsWith('history:')) {
+          final target = widget.historyTargetConversationId;
+          if (target != null) showConversationHistory(context, target, url);
+        } else if (isHttp) {
           launchUrl(Uri.parse(url));
         } else {
           final slug = url.startsWith('wiki:') ? url.substring(5) : url;
@@ -453,7 +458,7 @@ class _BlockWidgetState extends State<_BlockWidget> {
               decoration: TextDecoration.underline,
               decorationColor: AppTheme.accentMuted,
             ),
-            recognizer: isHttp
+            recognizer: isHttp || url.startsWith('history:')
                 ? _linkRecognizer(url)
                 : _wikiRecognizer(
                     url.startsWith('wiki:') ? url.substring(5) : url,

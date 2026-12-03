@@ -4,64 +4,15 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../bridge/api.dart' as api;
 import '../bridge/rust_bridge_repository.dart';
 import '../l10n/localization.dart';
-import '../widgets/app_error_notice.dart';
-
-part 'personal_memory_parts/detail.dart';
-part 'personal_memory_parts/review.dart';
-part 'personal_memory_parts/pickers.dart';
-
-Map<String, dynamic> _memoryMap(dynamic value) =>
-    Map<String, dynamic>.from(value as Map);
-List<Map<String, dynamic>> _memoryRows(dynamic value) =>
-    (value as List? ?? const []).map(_memoryMap).toList();
-
-String _memoryLabel(BuildContext context, String value) => switch (value) {
-  'main' => context.l10n.memoryMain,
-  'wiki' => context.l10n.memoryWiki,
-  'goal' => context.l10n.memoryGoal,
-  'pending' => context.l10n.memoryPending,
-  'active' => context.l10n.memoryActive,
-  'conflicted' => context.l10n.memoryConflicted,
-  'superseded' => context.l10n.memorySuperseded,
-  'dismissed' => context.l10n.memoryDismissed,
-  'deleted' => context.l10n.memoryDeleted,
-  'semantic' => context.l10n.memorySemantic,
-  'procedural' => context.l10n.memoryProcedural,
-  'reference' => context.l10n.memoryReference,
-  'conversation' => context.l10n.memoryConversation,
-  'personal' => context.l10n.memoryPersonal,
-  'current' => context.l10n.memoryCurrent,
-  'stale' => context.l10n.memoryStale,
-  'unavailable' => context.l10n.memoryUnavailable,
-  'unassessed' => context.l10n.memoryUnassessed,
-  'supported' => context.l10n.memorySupported,
-  'contradicted' => context.l10n.memoryContradicted,
-  'insufficient' => context.l10n.memoryInsufficient,
-  'low' => context.l10n.memoryLow,
-  'normal' => context.l10n.memoryNormal,
-  'high' => context.l10n.memoryHigh,
-  'confirm' => context.l10n.memoryConfirm,
-  'dismiss' => context.l10n.memoryDismiss,
-  'delete' => context.l10n.delete,
-  'restore' => context.l10n.memoryRestore,
-  'conflict' => context.l10n.memoryConflict,
-  'supersede' => context.l10n.memorySupersede,
-  'pin' => context.l10n.memoryPin,
-  'unpin' => context.l10n.memoryUnpin,
-  'exclude' => context.l10n.memoryExclude,
-  'include' => context.l10n.memoryInclude,
-  'link_goal' => context.l10n.memoryLinkGoal,
-  'unlink_goal' => context.l10n.memoryUnlinkGoal,
-  'set_salience' => context.l10n.memorySalience,
-  _ => value,
-};
+import '../theme/app_theme.dart';
+import '../theme/content_font.dart';
+import '../theme/design_tokens.dart';
+import '../utils/pretty_time.dart';
 
 class PersonalMemoryScreen extends ConsumerStatefulWidget {
   final bool embedded;
-
   const PersonalMemoryScreen({super.key, this.embedded = false});
 
   @override
@@ -70,14 +21,11 @@ class PersonalMemoryScreen extends ConsumerStatefulWidget {
 }
 
 class _PersonalMemoryScreenState extends ConsumerState<PersonalMemoryScreen> {
-  static const _pageSize = 30;
-  final Map<String, dynamic> _filter = {};
-  List<Map<String, dynamic>> _items = [];
-  Map<String, dynamic>? _detail;
-  String? _selectedId;
-  Object? _listError, _detailError;
-  int _offset = 0, _total = 0, _listRequest = 0, _detailRequest = 0;
-  bool _loading = true, _detailLoading = false, _busy = false, _working = false;
+  Map<String, dynamic>? _document;
+  Object? _error;
+  bool _busy = false;
+  bool _loading = false;
+  Timer? _poll;
 
   RustBridgeRepository get _repo =>
       ref.read(storageRepositoryProvider) as RustBridgeRepository;
@@ -86,253 +34,836 @@ class _PersonalMemoryScreenState extends ConsumerState<PersonalMemoryScreen> {
   void initState() {
     super.initState();
     _load();
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (!_busy && !_loading) _load();
+    });
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     super.dispose();
   }
 
   Future<void> _load() async {
-    final request = ++_listRequest;
-    ++_detailRequest;
-    setState(() {
-      _loading = true;
-      _listError = null;
-      _detail = null;
-      _selectedId = null;
-      _detailError = null;
-      _detailLoading = false;
-    });
+    if (_loading) return;
+    _loading = true;
     try {
-      final page = _memoryMap(
-        jsonDecode(
-          await _repo.listPersonalMemories(
-            jsonEncode(_filter),
-            offset: _offset,
-            limit: _pageSize,
-          ),
-        ),
+      final document = Map<String, dynamic>.from(
+        jsonDecode(await _repo.getPersonalMemory()) as Map,
       );
-      if (!mounted || request != _listRequest) return;
-      final total = page['total'] as int;
-      if (total > 0 && _offset >= total) {
-        _offset = ((total - 1) ~/ _pageSize) * _pageSize;
-        await _load();
-        return;
+      if (mounted) {
+        setState(() {
+          _document = document;
+          _error = null;
+        });
       }
-      if (total == 0) _offset = 0;
-      final items = _memoryRows(page['items']);
-      setState(() {
-        _items = items;
-        _total = total;
-      });
     } catch (error) {
-      if (mounted && request == _listRequest) {
-        setState(() => _listError = error);
-      }
+      if (mounted) setState(() => _error = error);
     } finally {
-      if (mounted && request == _listRequest) setState(() => _loading = false);
+      _loading = false;
     }
   }
 
-  Future<void> _select(String id) async {
-    final request = ++_detailRequest;
-    setState(() {
-      _selectedId = id;
-      _detail = null;
-      _detailLoading = true;
-      _detailError = null;
-    });
-    try {
-      final detail = _memoryMap(
-        jsonDecode(await _repo.getPersonalMemoryDetail(id)),
-      );
-      if (mounted && request == _detailRequest) {
-        setState(() => _detail = detail);
-      }
-    } catch (error) {
-      if (mounted && request == _detailRequest) {
-        setState(() => _detailError = error);
-      }
-    } finally {
-      if (mounted && request == _detailRequest) {
-        setState(() => _detailLoading = false);
-      }
-    }
-  }
-
-  Widget _list() {
-    if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_listError != null) return _error(_listError!, _load);
-    return Column(
-      children: [
-        Expanded(
-          child: _items.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [Text(context.l10n.memoryNoSaved)],
-                    ),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final item = _items[index];
-                    return Card(
-                      margin: EdgeInsets.zero,
-                      child: ListTile(
-                        key: ValueKey('memory-row-${item['id']}'),
-                        selected: _selectedId == item['id'],
-                        onTap: _busy
-                            ? null
-                            : () => _select(item['id'] as String),
-                        contentPadding: const EdgeInsets.fromLTRB(
-                          16,
-                          10,
-                          12,
-                          10,
-                        ),
-                        title: Text(
-                          item['title'] as String,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            item['content'] as String? ??
-                                context.l10n.memoryNoContent,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right,
-                          color: Theme.of(context).colorScheme.outline,
-                        ),
-                      ),
-                    );
-                  },
-                ),
+  Future<void> _edit() async {
+    final document = _document!;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    setState(() => _busy = true);
+    var edited = document['text'] as String;
+    final content = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.surface1,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: DesignTokens.hairlineSide(dark),
         ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${_items.isEmpty ? 0 : _offset + 1}–${_offset + _items.length} / $_total ${context.l10n.memoryItems}',
-                ),
-              ),
-              IconButton(
-                tooltip: context.l10n.previousPage,
-                onPressed: _busy || _offset == 0
-                    ? null
-                    : () {
-                        _offset -= _pageSize;
-                        _load();
-                      },
-                icon: const Icon(Icons.chevron_left),
-              ),
-              IconButton(
-                tooltip: context.l10n.nextPage,
-                onPressed: _busy || _offset + _pageSize >= _total
-                    ? null
-                    : () {
-                        _offset += _pageSize;
-                        _load();
-                      },
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _error(Object error, VoidCallback retry) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppErrorMessage(action: context.l10n.memoryManager, error: error),
-          TextButton(onPressed: retry, child: Text(context.l10n.retry)),
-        ],
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, viewport) {
-      return Scaffold(
-        appBar: widget.embedded
-            ? null
-            : AppBar(
-                title: Text(context.l10n.memoryManager),
-                actions: [
-                  IconButton(
-                    tooltip: context.l10n.refresh,
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            _load();
-                          },
-                    icon: const Icon(Icons.refresh),
-                  ),
-                ],
-              ),
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        title: Row(
           children: [
-            if (_working) const LinearProgressIndicator(minHeight: 2),
-            if (_selectedId == null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: TextField(
-                  decoration: InputDecoration(prefixIcon: const Icon(Icons.search)),
-                  onChanged: (value) { _filter['query'] = value.trim(); _offset = 0; _load(); },
-                ),
-              ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final wide = constraints.maxWidth >= 860;
-                  final detailOpen = _selectedId != null;
-                  if (wide) {
-                    return detailOpen ? _detailPane(true) : _list();
-                  }
-                  return PopScope(
-                    canPop: !detailOpen || _busy,
-                    onPopInvokedWithResult: (didPop, result) {
-                      if (!didPop && !_busy) _closeDetail();
-                    },
-                    child: detailOpen ? _detailPane(true) : _list(),
-                  );
-                },
+            Icon(
+              Icons.edit_note_outlined,
+              size: 20,
+              color: AppTheme.accentPrimary,
+            ),
+            const SizedBox(width: AppTheme.space2),
+            Text(
+              context.l10n.narrativeMemoryEdit,
+              style: TextStyle(
+                fontSize: TypographyTokens.title,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
               ),
             ),
           ],
         ),
-      );
-    },
-  );
+        content: SizedBox(
+          width: 560,
+          child: TextFormField(
+            initialValue: edited,
+            onChanged: (value) => edited = value,
+            minLines: 6,
+            maxLines: 16,
+            maxLength: 6000,
+            style: TextStyle(
+              fontSize: TypographyTokens.body,
+              height: 1.6,
+              color: AppTheme.textPrimary,
+            ),
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: AppTheme.surface2.withValues(alpha: dark ? 0.65 : 0.8),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: DesignTokens.hairlineSide(dark),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: DesignTokens.hairlineSide(dark),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: AppTheme.accentPrimary,
+                  width: 1.2,
+                ),
+              ),
+              contentPadding: const EdgeInsets.all(14),
+              helperText: context.l10n.narrativeMemoryProtected,
+              helperStyle: TextStyle(
+                fontSize: TypographyTokens.secondary,
+                color: AppTheme.textSecondary,
+              ),
+              helperMaxLines: 3,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, edited),
+            child: Text(context.l10n.save),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    try {
+      if (content != null) {
+        await _repo.editPersonalMemory(document['revision'] as String, content);
+        await _load();
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
-  void _closeDetail() {
-    ++_detailRequest;
-    setState(() {
-      _selectedId = null;
-      _detail = null;
-      _detailLoading = false;
-    });
+  Future<void> _forget(String id) async {
+    setState(() => _busy = true);
+    try {
+      await _repo.forgetPersonalMemory(_document!['revision'] as String, id);
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _restore(String id) async {
+    setState(() => _busy = true);
+    try {
+      await _repo.restorePersonalMemory(_document!['revision'] as String, id);
+      await _load();
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final document = _document;
+    final paragraphs = (document?['paragraphs'] as List? ?? []).cast<Map>();
+    final forgotten = (document?['forgotten'] as List? ?? []).cast<Map>();
+    final updatedAt = document?['updated_at'] as String?;
+    final updatedLabel = prettyTimestamp(updatedAt, strings: context.l10n);
+
+    final content = ListView(
+      padding: const EdgeInsets.all(AppTheme.space6),
+      children: [
+        _MemoryCardContainer(
+          dark: dark,
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppTheme.accentPrimary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.psychology_outlined,
+                      color: AppTheme.accentPrimary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.memoryManager,
+                          style: TextStyle(
+                            fontSize: TypographyTokens.title,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textPrimary,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        if (updatedLabel != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            updatedLabel,
+                            style: TextStyle(
+                              fontSize: TypographyTokens.micro,
+                              color: AppTheme.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (document != null)
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _edit,
+                      icon: const Icon(
+                        Icons.edit_outlined,
+                        size: DesignTokens.iconMicro,
+                      ),
+                      label: Text(context.l10n.edit),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.textPrimary,
+                        side: BorderSide(color: AppTheme.boundaryColor),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface2.withValues(alpha: dark ? 0.45 : 0.7),
+                  borderRadius: BorderRadius.circular(10),
+                  border: DesignTokens.hairlineBorder(dark),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.info_outline,
+                        size: 15,
+                        color: AppTheme.textTertiary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        context.l10n.narrativeMemoryHelp,
+                        style: TextStyle(
+                          fontSize: TypographyTokens.secondary,
+                          height: 1.55,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              if (_error != null) ...[
+                _MemoryErrorNotice(error: _error!),
+                const SizedBox(height: 14),
+              ],
+              if (document == null && _error == null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              if (document != null && paragraphs.isEmpty)
+                _MemoryEmptyState(dark: dark),
+              if (paragraphs.isNotEmpty)
+                ContentFontScope(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < paragraphs.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 12),
+                        _MemoryParagraphCard(
+                          dark: dark,
+                          paragraph: paragraphs[i],
+                          busy: _busy,
+                          onForget: () =>
+                              _forget(paragraphs[i]['id'] as String),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (forgotten.isNotEmpty) ...[
+          const SizedBox(height: AppTheme.space4),
+          _MemoryExpansionCard(
+            dark: dark,
+            icon: Icons.visibility_off_outlined,
+            title: context.l10n.narrativeMemoryForgotten,
+            count: forgotten.length,
+            children: [
+              for (var i = 0; i < forgotten.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _ForgottenParagraphRow(
+                  dark: dark,
+                  text: forgotten[i]['text'] as String,
+                  busy: _busy,
+                  onRestore: () => _restore(forgotten[i]['id'] as String),
+                ),
+              ],
+            ],
+          ),
+        ],
+        if (document != null && paragraphs.isNotEmpty) ...[
+          const SizedBox(height: AppTheme.space4),
+          _MemoryExpansionCard(
+            dark: dark,
+            icon: Icons.source_outlined,
+            title: context.l10n.narrativeMemorySources,
+            children: [
+              Text(
+                context.l10n.narrativeMemoryCoverage,
+                style: TextStyle(
+                  fontSize: TypographyTokens.secondary,
+                  height: 1.55,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              if ((updatedAt ?? '').isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  updatedLabel == null || updatedLabel == updatedAt
+                      ? updatedAt!
+                      : '$updatedLabel · $updatedAt',
+                  style: TextStyle(
+                    fontSize: TypographyTokens.micro,
+                    color: AppTheme.textTertiary,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              _SourcesList(dark: dark, paragraphs: paragraphs),
+            ],
+          ),
+        ],
+      ],
+    );
+
+    return widget.embedded
+        ? content
+        : Scaffold(
+            backgroundColor: AppTheme.surface0,
+            body: SafeArea(child: content),
+          );
+  }
+}
+
+class _MemoryCardContainer extends StatelessWidget {
+  const _MemoryCardContainer({
+    required this.dark,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final bool dark;
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppTheme.surface1.withValues(alpha: dark ? 0.78 : 0.94),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.surface3.withValues(alpha: 0.6)),
+        boxShadow: ShadowTokens.level1(dark),
+      ),
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
+}
+
+class _MemoryParagraphCard extends StatelessWidget {
+  const _MemoryParagraphCard({
+    required this.dark,
+    required this.paragraph,
+    required this.busy,
+    required this.onForget,
+  });
+
+  final bool dark;
+  final Map paragraph;
+  final bool busy;
+  final VoidCallback onForget;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = paragraph['text'] as String;
+    final manual = paragraph['manual'] == true;
+    final sources = (paragraph['sources'] as List? ?? const []).cast<Map>();
+    final lifetime = paragraph['lifetime'] as Map?;
+    final expiresAt = lifetime?['kind'] == 'temporary'
+        ? prettyTimestamp(
+            lifetime?['expires_at'] as String?,
+            strings: context.l10n,
+          )
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.55 : 0.85),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(
+            text,
+            style: TextStyle(
+              fontSize: TypographyTokens.body,
+              height: 1.7,
+              color: AppTheme.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (manual)
+                      _MetaPill(
+                        icon: Icons.shield_outlined,
+                        label: context.l10n.narrativeMemoryManual,
+                        color: AppTheme.accentPrimary,
+                      ),
+                    if (!manual && expiresAt != null)
+                      _MetaPill(
+                        icon: Icons.schedule_outlined,
+                        label: expiresAt,
+                        color: AppTheme.textTertiary,
+                      ),
+                    if (!manual && sources.isNotEmpty)
+                      _MetaPill(
+                        icon: Icons.format_quote_rounded,
+                        label: '${sources.length}',
+                        color: AppTheme.textTertiary,
+                      ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: busy ? null : onForget,
+                icon: const Icon(
+                  Icons.visibility_off_outlined,
+                  size: DesignTokens.iconMicro,
+                ),
+                label: Text(
+                  context.l10n.narrativeMemoryForget,
+                  style: const TextStyle(fontSize: TypographyTokens.secondary),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.textTertiary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: TypographyTokens.micro,
+              fontWeight: FontWeight.w500,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MemoryEmptyState extends StatelessWidget {
+  const _MemoryEmptyState({required this.dark});
+
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.35 : 0.6),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.psychology_outlined,
+            size: 32,
+            color: AppTheme.textTertiary,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            context.l10n.narrativeMemoryEmpty,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: TypographyTokens.body,
+              height: 1.6,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MemoryErrorNotice extends StatelessWidget {
+  const _MemoryErrorNotice({required this.error});
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.error.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.error.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline, size: 16, color: AppTheme.error),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              error.toString(),
+              style: TextStyle(
+                fontSize: TypographyTokens.secondary,
+                color: AppTheme.error,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MemoryExpansionCard extends StatelessWidget {
+  const _MemoryExpansionCard({
+    required this.dark,
+    required this.icon,
+    required this.title,
+    required this.children,
+    this.count,
+  });
+
+  final bool dark;
+  final IconData icon;
+  final String title;
+  final List<Widget> children;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    return _MemoryCardContainer(
+      dark: dark,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          iconColor: AppTheme.textSecondary,
+          collapsedIconColor: AppTheme.textTertiary,
+          title: Row(
+            children: [
+              Icon(icon, size: DesignTokens.icon, color: AppTheme.textSecondary),
+              const SizedBox(width: 10),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: TypographyTokens.body,
+                  fontWeight: FontWeight.w600,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              if (count != null) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface3,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: TypographyTokens.micro,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      ),
+    );
+  }
+}
+
+class _ForgottenParagraphRow extends StatelessWidget {
+  const _ForgottenParagraphRow({
+    required this.dark,
+    required this.text,
+    required this.busy,
+    required this.onRestore,
+  });
+
+  final bool dark;
+  final String text;
+  final bool busy;
+  final VoidCallback onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.45 : 0.75),
+        borderRadius: BorderRadius.circular(10),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: TypographyTokens.body,
+                height: 1.55,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton(
+            onPressed: busy ? null : onRestore,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.accentPrimary,
+              side: BorderSide(
+                color: AppTheme.accentPrimary.withValues(alpha: 0.4),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: Text(
+              context.l10n.narrativeMemoryRestore,
+              style: const TextStyle(fontSize: TypographyTokens.secondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourcesList extends StatelessWidget {
+  const _SourcesList({required this.dark, required this.paragraphs});
+
+  final bool dark;
+  final List<Map> paragraphs;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[];
+    for (final paragraph in paragraphs) {
+      if (paragraph['manual'] == true) {
+        items.add(
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.surface2.withValues(alpha: dark ? 0.4 : 0.7),
+              borderRadius: BorderRadius.circular(10),
+              border: DesignTokens.hairlineBorder(dark),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.edit_note_outlined,
+                  size: 16,
+                  color: AppTheme.accentPrimary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  context.l10n.narrativeMemoryManual,
+                  style: TextStyle(
+                    fontSize: TypographyTokens.secondary,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+        continue;
+      }
+      for (final source in (paragraph['sources'] as List? ?? const []).cast<Map>()) {
+        items.add(
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              color: AppTheme.surface2.withValues(alpha: dark ? 0.4 : 0.7),
+              borderRadius: BorderRadius.circular(10),
+              border: Border(
+                left: BorderSide(
+                  color: AppTheme.accentPrimary.withValues(alpha: 0.6),
+                  width: 2.5,
+                ),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(
+                  source['quote'] as String,
+                  style: TextStyle(
+                    fontSize: TypographyTokens.secondary,
+                    height: 1.55,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  source['id'] as String,
+                  style: TextStyle(
+                    fontSize: TypographyTokens.micro,
+                    color: AppTheme.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          items[i],
+        ],
+      ],
+    );
   }
 }

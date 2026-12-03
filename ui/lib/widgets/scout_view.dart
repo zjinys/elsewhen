@@ -17,6 +17,7 @@ import '../theme/content_font.dart';
 import '../utils/pretty_time.dart';
 import 'feedback_toast.dart';
 import 'scout_source_identity.dart';
+import 'translatable_text.dart';
 import '../theme/design_tokens.dart';
 export 'scout_source_identity.dart';
 
@@ -34,9 +35,26 @@ import 'knowledge_import.dart';
 part 'scout_view_parts/scout_navigation.dart';
 part 'scout_view_parts/scout_products.dart';
 part 'scout_view_parts/scout_research_form.dart';
+part 'scout_view_parts/scout_reviews.dart';
 part 'scout_view_parts/scout_preferences.dart';
 part 'scout_view_parts/scout_detail.dart';
 part 'scout_view_parts/scout_findings.dart';
+part 'scout_view_parts/scout_weekly.dart';
+
+IconData _workspaceIcon(ScoutWorkspace workspace) => switch (workspace) {
+  ScoutWorkspace.discover => Icons.explore_outlined,
+  ScoutWorkspace.weekly => Icons.insights_outlined,
+  ScoutWorkspace.studies => Icons.science_outlined,
+  ScoutWorkspace.activity => Icons.history,
+};
+
+String _workspaceLabel(BuildContext context, ScoutWorkspace workspace) =>
+    switch (workspace) {
+      ScoutWorkspace.discover => context.l10n.scoutDiscover,
+      ScoutWorkspace.weekly => context.l10n.scoutWeekly,
+      ScoutWorkspace.studies => context.l10n.scoutStudies,
+      ScoutWorkspace.activity => context.l10n.scoutActivityLog,
+    };
 
 /// 情报阅读工作区：工作区切换（总览/研究/动态）、动态列表和站内详情。
 /// 原侧栏来源导航的工作区切换与来源筛选已搬进主区：顶部 SegmentedButton
@@ -49,12 +67,16 @@ class ScoutView extends ConsumerWidget {
     if (workspace == ScoutWorkspace.studies) {
       return _withWorkspaceNav(const ScoutResearchList());
     }
+    // 周报是本机产物，离线或服务不可达时也能读。
+    if (workspace == ScoutWorkspace.weekly) {
+      return _withWorkspaceNav(const ScoutWeeklyPane());
+    }
     final settings = ref.watch(scoutSettingsProvider);
     final scale = chatTypeScaleOf(ref.watch(settingsProvider));
     return settings.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => _ScoutMessage(
-        text: context.errorMessage(context.l10n.scoutConnection, e),
+        text: context.errorMessage(context.l10n.scoutConnection, e, log: false),
       ),
       data: (s) => s == null
           ? _ScoutNotConfigured(scale: scale)
@@ -105,16 +127,11 @@ class _ScoutWorkspaceNav extends ConsumerWidget {
               for (final w in ScoutWorkspace.values)
                 ButtonSegment(
                   value: w,
-                  icon: Icon(switch (w) {
-                    ScoutWorkspace.discover => Icons.explore_outlined,
-                    ScoutWorkspace.studies => Icons.science_outlined,
-                    ScoutWorkspace.activity => Icons.history,
-                  }, size: constraints.maxWidth < 480 ? 16 : 18),
-                  label: Text(switch (w) {
-                    ScoutWorkspace.discover => context.l10n.scoutDiscover,
-                    ScoutWorkspace.studies => context.l10n.scoutStudies,
-                    ScoutWorkspace.activity => context.l10n.scoutActivityLog,
-                  }, maxLines: 1),
+                  // 四个入口在窄屏放不下图标，只留文字。
+                  icon: constraints.maxWidth < 480
+                      ? null
+                      : Icon(_workspaceIcon(w), size: 18),
+                  label: Text(_workspaceLabel(context, w), maxLines: 1),
                 ),
             ],
             selected: {workspace},
@@ -175,7 +192,13 @@ class _ScoutWorkspaceNav extends ConsumerWidget {
             spacing: 32,
             runSpacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
-            children: [navigation, sync],
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: navigation,
+              ),
+              sync,
+            ],
           );
         },
       ),

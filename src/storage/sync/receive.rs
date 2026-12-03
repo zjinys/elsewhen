@@ -239,6 +239,14 @@ impl Store {
 
     pub(crate) fn apply_sync_mutation(&self, op: &SyncOperation) -> Result<Apply> {
         match &op.mutation {
+            SyncMutation::PersonalMemoryChanged {
+                id,
+                document,
+                base_revision,
+            } => self.apply_sync_memory(op, id, document, base_revision),
+            SyncMutation::TranslationCompleted { artifact } => {
+                self.apply_sync_translation(artifact)
+            }
             SyncMutation::KnowledgeLanguageChanged {
                 policy,
                 base_revision,
@@ -292,7 +300,7 @@ impl Store {
                     if let Some(existing) = self.sync_input_record(&input.id)? {
                         ensure!(existing == *input, "sync_input_content_conflict");
                     } else {
-                        self.connection.execute("INSERT INTO input_records(id,raw_text,source,route_status,event_id,message_id,idempotency_key,created_at,updated_at) VALUES(?1,?2,?3,'routed',?4,?5,?6,?7,?7)",params![input.id,input.raw_text,input.source,input.event_id,input.message_id,input.idempotency_key,input.created_at])?;
+                        self.connection.execute("INSERT INTO input_records(id,raw_text,source,route_status,event_id,message_id,idempotency_key,created_at,updated_at,todo_id,todo_context) VALUES(?1,?2,?3,'routed',?4,?5,?6,?7,?7,?8,?9)",params![input.id,input.raw_text,input.source,input.event_id,input.message_id,input.idempotency_key,input.created_at,input.todo_id,input.todo_context])?;
                     }
                 }
                 Ok(conflict.unwrap_or(Apply::Applied))
@@ -338,9 +346,9 @@ impl Store {
                 if *deleted {
                     let observed: std::collections::HashSet<_> =
                         observed_message_ids.iter().collect();
-                    let mut query = self
-                        .connection
-                        .prepare("SELECT id FROM messages WHERE conversation_id=?1")?;
+                    let mut query = self.connection.prepare(
+                        "SELECT id FROM messages WHERE conversation_id=?1 AND kind<>'scout_brief'",
+                    )?;
                     let current = query
                         .query_map([&conversation.id], |r| r.get::<_, String>(0))?
                         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -536,7 +544,7 @@ impl Store {
     }
 
     pub(crate) fn sync_input_record(&self, id: &str) -> Result<Option<InputRecord>> {
-        Ok(self.connection.query_row("SELECT id,raw_text,source,event_id,message_id,idempotency_key,created_at FROM input_records WHERE id=?1 AND event_id IS NOT NULL",[id],|r|Ok(InputRecord{id:r.get(0)?,raw_text:r.get(1)?,source:r.get(2)?,event_id:r.get(3)?,message_id:r.get(4)?,idempotency_key:r.get(5)?,created_at:r.get(6)?})).optional()?)
+        Ok(self.connection.query_row("SELECT id,raw_text,source,event_id,message_id,idempotency_key,created_at,todo_id,todo_context FROM input_records WHERE id=?1 AND event_id IS NOT NULL",[id],|r|Ok(InputRecord{id:r.get(0)?,raw_text:r.get(1)?,source:r.get(2)?,event_id:r.get(3)?,message_id:r.get(4)?,idempotency_key:r.get(5)?,created_at:r.get(6)?,todo_id:r.get(7)?,todo_context:r.get(8)?})).optional()?)
     }
 
     pub(crate) fn sync_message_record(&self, id: &str) -> Result<Option<MessageRecord>> {

@@ -2,8 +2,7 @@
 
 use crate::ai::memory::ContextMessage;
 use crate::ai::provider::{
-    AiProvider, FailoverEntry, FailoverProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider,
-    last_good_background_provider,
+    AiProvider, FailoverEntry, FailoverProvider, last_good_background_provider,
 };
 
 use crate::storage::{ContentPolicy, EventRecord, Store, WikiPage, WikiPageDraft};
@@ -19,6 +18,7 @@ use crate::wiki::digest::parse_proposals;
 /// 走知识后台渠道（调用方用 digest_provider），账本 task='page-reconsolidation'。
 /// P2 的证据增量/时间触发后台化后复用本函数，签名不变。
 pub fn reconsolidate_page(store: &Store, provider: &dyn AiProvider, slug: &str) -> Result<String> {
+    let _execution = crate::ai::generation::ExecutionScope::enter(store);
     const LEDGER_TASK: &str = "page-reconsolidation";
     let started_at = chrono::Utc::now().to_rfc3339();
     let ledger = |status: &str, error: Option<&str>| -> Result<()> {
@@ -179,25 +179,16 @@ pub fn digest_provider(store: &Store) -> Result<Option<(Box<dyn AiProvider>, Str
     let model = ordered[0].model.clone();
     let entries = ordered
         .into_iter()
-        .map(|config| {
-            let provider = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
-                base_url: config.base_url,
-                api_key: config.api_key,
-                model: config.model.clone(),
-                temperature: 0.3,
-                // 知识整理允许 5000 字正文；按模型族系统默认给定输出上限，
-                // 未配置的渠道也能拿到 8K/16K 而不是旧默认 4096。
-                max_tokens: Some(crate::ai::budget::default_output(&config.model) as u32),
-                context_window: None,
-            })?;
-            Ok(FailoverEntry::new(
-                config.id,
-                config.name,
-                Box::new(provider),
-            ))
+        .map(|mut config| {
+            config.temperature = 0.3;
+            let provider = crate::ai::provider::configured_provider(store, &config, None)?;
+            Ok(FailoverEntry::new(config.id, config.name, provider))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(Some((Box::new(FailoverProvider::new(entries)), model)))
+    Ok(Some((
+        Box::new(FailoverProvider::new(entries).with_store(store)),
+        model,
+    )))
 }
 
 /// Presentation receipt comes from the branch that actually ran. The original

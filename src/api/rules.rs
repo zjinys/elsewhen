@@ -6,6 +6,7 @@ use crate::storage::RuleStatus;
 /// 个人经验规则 DTO
 #[derive(Clone, Debug)]
 pub struct RuleDto {
+    pub always_check: bool,
     pub id: String,
     pub content: String,
     pub status: String,
@@ -27,6 +28,7 @@ pub fn list_rules() -> Result<Vec<RuleDto>> {
     Ok(rules
         .into_iter()
         .map(|r| RuleDto {
+            always_check: r.always_check,
             id: r.id,
             content: r.content,
             status: r.status.as_str().to_string(),
@@ -66,6 +68,7 @@ pub fn list_rules_missing_essence() -> Result<Vec<RuleDto>> {
         .into_iter()
         .filter(|r| r.essence.is_none())
         .map(|r| RuleDto {
+            always_check: r.always_check,
             id: r.id,
             content: r.content,
             status: r.status.as_str().to_string(),
@@ -95,6 +98,7 @@ pub fn set_rule_trigger(
     rule_id: String,
     trigger_scene: String,
     trigger_keywords: Vec<String>,
+    always_check: bool,
 ) -> Result<()> {
     let config = crate::config::AppConfig::load()?;
     let store = Store::open(&config.database_path)?;
@@ -110,7 +114,7 @@ pub fn set_rule_trigger(
     } else {
         Some(keywords.as_slice())
     };
-    store.set_rule_trigger(rule_id.trim(), scene_opt, keywords_opt)
+    store.set_rule_trigger(rule_id.trim(), scene_opt, keywords_opt, always_check)
 }
 
 /// 提醒偏好：instant（默认，高置信即时 + 其余聚合）/ review_only（全部聚合）/

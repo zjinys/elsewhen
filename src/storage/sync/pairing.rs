@@ -3,6 +3,7 @@
 //! frame. These internal methods do not perform network I/O or change AppConfig.
 
 use anyhow::{Context, Result, ensure};
+use rusqlite::params;
 
 use super::{ReplicaIdentity, Store};
 use crate::sync::{
@@ -88,6 +89,12 @@ impl Store {
                     || m.device.stream_id == approval.preview().stream_id),
             "sync_membership_identity_already_known"
         );
+        let historical: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_member_keys WHERE device_id=?1 OR stream_id=?2)",
+            params![approval.preview().device_id, approval.preview().stream_id],
+            |r| r.get(0),
+        )?;
+        ensure!(!historical, "sync_membership_identity_already_known");
         let epoch = vault.next_pairing_epoch(&approval.preview().device_id)?;
         let (pending, response) = approval.approve_for_dataset(
             vault.identity(),
@@ -178,13 +185,19 @@ impl Store {
         let vault = self.pairing_vault(installation, master, protected_revision)?;
         let mut statuses = vault.pairing_statuses(now_ms);
         if self.has_sync_authority()? {
-            if let Some(roster) = self.current_signed_roster()? {
+            if self.current_signed_roster()?.is_some() {
                 for status in &mut statuses {
-                    if roster.roster.members.iter().any(|m| {
-                        !m.active
-                            && (m.device.device_id == status.peer_device_id
-                                || m.device.device_id == vault.device().device_id)
-                    }) {
+                    let revoked:bool=self.connection.query_row("SELECT EXISTS(SELECT 1 FROM sync_member_keys WHERE active=0 AND device_id IN (?1,?2))",params![status.peer_device_id,vault.device().device_id],|r|r.get(0))?;
+                    let local_missing = vault.device().device_id
+                        != self.sync_pinned_authority()?.owner.device_id
+                        && !self.current_signed_roster()?.is_some_and(|signed| {
+                            signed
+                                .roster
+                                .members
+                                .iter()
+                                .any(|m| m.device.device_id == vault.device().device_id)
+                        });
+                    if revoked || local_missing {
                         status.state = "revoked";
                     }
                 }
@@ -206,11 +219,11 @@ impl Store {
         let vault = self.pairing_vault(installation, master, protected_revision)?;
         ensure!(self.has_sync_authority()?, "sync_pairing_has_no_authority");
         let record = vault.pairing(invitation)?;
-        if let Some(roster) = self.current_signed_roster()? {
+        if self.current_signed_roster()?.is_some() {
             ensure!(
-                !roster.roster.members.iter().any(|m| !m.active
-                    && (m.device.device_id == record.peer.device_id
-                        || m.device.device_id == vault.device().device_id)),
+                !self.connection.query_row("SELECT EXISTS(SELECT 1 FROM sync_member_keys WHERE active=0 AND device_id IN (?1,?2))",params![record.peer.device_id,vault.device().device_id],|r|r.get::<_,bool>(0))?
+                    && (vault.device().device_id == self.sync_pinned_authority()?.owner.device_id
+                        || self.current_signed_roster()?.is_some_and(|signed|signed.roster.members.iter().any(|m|m.device.device_id==vault.device().device_id))),
                 "sync_pairing_member_revoked"
             );
         }

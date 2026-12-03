@@ -114,7 +114,7 @@ fn update_knowledge_language_inner(
     if store.sync_identity()?.is_none() {
         store.set_knowledge_language(output_locale, expected_generation)?;
     } else {
-        crate::sync::runtime::handoff::change_knowledge_language(
+        crate::sync::runtime::authority::change_knowledge_language(
             &config,
             &output_locale,
             expected_generation,

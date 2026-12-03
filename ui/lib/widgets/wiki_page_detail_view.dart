@@ -1,3 +1,7 @@
+import 'wiki_translation_view.dart';
+import 'task_results_dialog.dart';
+import 'wiki_tag_browser.dart';
+import 'wiki_tag_policy.dart';
 import '../theme/design_tokens.dart';
 import 'knowledge_workflows.dart';
 import 'adaptive_panel.dart';
@@ -8,11 +12,17 @@ import '../utils/app_error.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:appflowy_editor/appflowy_editor.dart'
+    show EditorScrollController, EditorState, HeadingBlockKeys;
 import 'package:flutter/gestures.dart';
+// tabbed_view 内部仍使用 flutter/material.dart 的 MenuStyle / ButtonStyle。
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as fm show ButtonStyle, MenuStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:tabbed_view/tabbed_view.dart';
 
 import '../bridge/rust_bridge_repository.dart';
 import '../bridge/api.dart'
@@ -39,11 +49,13 @@ import 'wiki_tag_input.dart';
 import 'habit_nudge_dialog.dart';
 import 'wiki_ai_chat_panel.dart';
 import 'wiki_derivatives.dart';
+import 'wiki_library_stats_card.dart';
 import 'markdown_view.dart';
 import 'knowledge_panel.dart';
 import 'knowledge_import.dart';
 import '../providers/knowledge_provider.dart';
 import 'feedback_toast.dart';
+import 'glass.dart';
 
 part 'wiki_detail_import_section.dart';
 part 'wiki_page_parts/wiki_detail_entity_items.dart';
@@ -112,7 +124,7 @@ class _EditTagsDialogState extends State<_EditTagsDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            context.l10n.wikiTagsHelp,
+            '${context.l10n.wikiTagsHelp}\n${context.l10n.localeName.startsWith('zh') ? '建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。' : 'Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags.'}',
             style: TextStyle(fontSize: 12, color: AppTheme.textTertiary),
           ),
           const SizedBox(height: AppTheme.space3),
@@ -146,6 +158,10 @@ class _EditTagsDialogState extends State<_EditTagsDialog> {
 }
 
 class _WikiPageDetailViewState extends ConsumerState<WikiPageDetailView> {
+  // tabbed_view 使用 GlobalObjectKey(tab.id) 缓存 keepAlive 页签；对由插值生成的新 String 实例
+  // （如 'page-$slug' / 'tweet-$id'）必须保留同一引用，避免重建时触发 State 丢失。
+  final Map<String, String> _canonicalTabIds = {};
+
   @override
   Widget build(BuildContext context) {
     final tabs = ref.watch(wikiOpenTabsProvider);
@@ -154,29 +170,82 @@ class _WikiPageDetailViewState extends ConsumerState<WikiPageDetailView> {
       (t) => t.id == activeId,
       orElse: () => tabs.first,
     );
+    final openIds = tabs.map((t) => t.id).toSet();
+    _canonicalTabIds.removeWhere((id, _) => !openIds.contains(id));
 
-    return Column(
-      children: [
-        _WikiTabBar(tabs: tabs, activeId: active.id),
-        Expanded(
-          // IndexedStack：所有 tab 的子树常驻，切 tab 不销毁详情页编辑器状态
-          // （未保存的编辑切走再切回仍在；§6.3 未保存保护的前提）
-          child: IndexedStack(
-            index: tabs.indexWhere((t) => t.id == active.id),
-            children: [
-              for (final tab in tabs)
-                switch (tab) {
-                  ImportTabEntry() => const _HomeTab(),
-                  PageTabEntry(:final slug) => _PageTabBody(slug: slug),
-                  TweetTabEntry(:final fetch) => _TweetTabBody(fetch: fetch),
-                  ImportFetchTabEntry(:final fetch) => _ImportFetchTabBody(
-                    fetch: fetch,
-                  ),
-                },
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compactActions = constraints.maxWidth < 560;
+        final tabDataList = [
+          for (final tab in tabs)
+            TabData(
+              id: _canonicalTabIds.putIfAbsent(tab.id, () => tab.id),
+              value: tab,
+              text: _wikiTabTitle(context, tab),
+              closable: tab.closable,
+              draggable: tab.closable,
+              keepAlive: true,
+              labelBuilder: (labelCtx) {
+                final style = labelCtx.textStyle?.copyWith(
+                  fontWeight: labelCtx.status == TabStatus.selected
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                );
+                final text = Text(
+                  _wikiTabTitle(context, tab),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                );
+                if (!tab.closable) return text;
+                return Listener(
+                  onPointerDown: (event) {
+                    if (event.buttons == kMiddleMouseButton) {
+                      _closeWikiTabWithConfirm(context, ref, tab);
+                    }
+                  },
+                  child: text,
+                );
+              },
+            ),
+        ];
+
+        return TabbedViewTheme(
+          data: _buildWikiTabbedViewTheme(context),
+          child: TabbedView.declarative(
+            tabs: tabDataList,
+            selectedTabId: active.id,
+            closeButtonTooltip: context.l10n.wikiCloseTab,
+            unselectedTabButtonsBehavior:
+                UnselectedTabButtonsBehavior.allEnabled,
+            onTabSelect: (tab) {
+              ref.read(wikiActiveTabIdProvider.notifier).set(tab.id as String);
+            },
+            onTabClose: (tab) {
+              _closeWikiTabWithConfirm(context, ref, tab.value as WikiTabEntry);
+            },
+            onTabReorder: (tab, target) {
+              _reorderWikiTabs(
+                ref,
+                tab.value as WikiTabEntry,
+                target?.value as WikiTabEntry?,
+              );
+            },
+            trailing: _WikiTabTrailingActions(compact: compactActions),
+            viewBuilder: (context, tab) {
+              final entry = tab.value as WikiTabEntry;
+              return switch (entry) {
+                ImportTabEntry() => const _HomeTab(),
+                PageTabEntry(:final slug) => _PageTabBody(slug: slug),
+                TweetTabEntry(:final fetch) => _TweetTabBody(fetch: fetch),
+                ImportFetchTabEntry(:final fetch) => _ImportFetchTabBody(
+                  fetch: fetch,
+                ),
+              };
+            },
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -196,11 +265,13 @@ Future<void> openWikiImportDialog(
   // 网址导入只有一行输入，用紧凑高度避免大片空白。
   await showPanelSheet<void>(
     context,
+    maxWidth: urlMode ? 580 : 760,
     sheet: (sheetContext) => AdaptivePanelSheet(
       title: urlMode
           ? sheetContext.l10n.wikiImportUrl
           : sheetContext.l10n.wikiCreateTopic,
-      maxHeightFactor: urlMode ? 0.45 : 0.85,
+      maxHeightFactor: urlMode ? 0.45 : 0.72,
+      maxHeightCap: urlMode ? null : 560,
       builder: (sheetContext) => KeyedSubtree(
         key: const ValueKey('wiki-import-sheet-content'),
         child: _ImportTab(

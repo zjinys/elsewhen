@@ -35,9 +35,8 @@ class FrbSyncRosterApi implements SyncRosterApi {
 
 /// 设置页的设备列表与撤销入口。
 ///
-/// 列表对所有成员可读（含已撤销审计）；撤销按钮只对 owner 展示，且仅针对
-/// 活跃的非 owner、非加工设备、非本机成员。加工设备必须先移交（Rust 侧
-/// `sync_membership_handoff_required` 硬拦）。失败保留旧视图并显示错误。
+/// 列表对所有成员可读（当前活跃安装）；撤销按钮只对 owner 展示，且仅针对
+/// 活跃的非 owner、非本机成员。固定加工的 owner 不可撤销。失败保留旧视图并显示错误。
 class SyncRosterController extends ChangeNotifier {
   SyncRosterController({SyncRosterApi? bridge})
     : _bridge = bridge ?? const FrbSyncRosterApi();
@@ -120,7 +119,7 @@ String rosterErrorText(String raw) {
 }
 
 final Map<String, String> _rosterErrors = {
-  'sync_membership_handoff_required': appNotice(
+  'sync_membership_owner_cannot_be_revoked': appNotice(
     'l6TransferThisDeviceSAiAnalysis9e01d',
   ),
   'sync_membership_revision_changed': appNotice(

@@ -71,18 +71,24 @@ extension _TabsModel on _SettingsScreenState {
                   const SizedBox(height: AppTheme.space1),
                   _buildSettingsTabItem(
                     9,
+                    context.l10n.reminders,
+                    Icons.event_repeat_outlined,
+                  ),
+                  const SizedBox(height: AppTheme.space1),
+                  _buildSettingsTabItem(
+                    10,
                     context.l10n.data,
                     Icons.dataset_outlined,
                   ),
                   const SizedBox(height: AppTheme.space1),
                   _buildSettingsTabItem(
-                    10,
+                    11,
                     context.l10n.rules,
                     Icons.rule_outlined,
                   ),
                   const SizedBox(height: AppTheme.space1),
                   _buildSettingsTabItem(
-                    11,
+                    12,
                     context.l10n.security,
                     Icons.lock_outline,
                   ),
@@ -154,6 +160,10 @@ extension _TabsModel on _SettingsScreenState {
               Tab(
                 text: context.l10n.habits,
                 icon: Icon(Icons.notifications_active_outlined, size: 17),
+              ),
+              Tab(
+                text: context.l10n.reminders,
+                icon: Icon(Icons.event_repeat_outlined, size: 17),
               ),
               Tab(
                 text: context.l10n.data,
@@ -229,18 +239,8 @@ extension _TabsModel on _SettingsScreenState {
               onPressed: () => _openProviderEditor(null),
               icon: const Icon(Icons.add, size: 18),
               label: Text(context.l10n.add),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppTheme.accentPrimary,
-                foregroundColor: Colors.white,
-              ),
             ),
             child: _buildAiProviderSettings(settings),
-          ),
-          const SizedBox(height: AppTheme.space6),
-          _buildSection(
-            title: context.l10n.memoryStrategy,
-            icon: Icons.memory_outlined,
-            child: _buildMemorySettings(settings),
           ),
           const SizedBox(height: AppTheme.space6),
           _buildSection(
@@ -359,6 +359,7 @@ extension _TabsModel on _SettingsScreenState {
               context.errorMessage(
                 context.l10n.knowledgeProcessing,
                 stats.lastError!,
+                log: false,
               ),
             ),
           ),

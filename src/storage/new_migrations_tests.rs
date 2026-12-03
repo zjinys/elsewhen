@@ -122,7 +122,13 @@ fn migrations_are_discovered_from_the_directory() {
         .dirs()
         .map(|d| d.path().file_name().unwrap().to_string_lossy().into_owned())
         .collect();
-    names.sort();
+    // 按序号排，不按字符串：三位数起 "100-…" 的字典序会落在 "10-…" 之后。
+    names.sort_by_key(|name| {
+        name.split('-')
+            .next()
+            .and_then(|n| n.parse::<u32>().ok())
+            .unwrap_or(u32::MAX)
+    });
     assert_eq!(
         names,
         [
@@ -222,6 +228,31 @@ fn migrations_are_discovered_from_the_directory() {
             "94-personal-memory-content",
             "95-backfill-memory-content",
             "96-memory-extraction-cursor",
+            "97-knowledge-synthesis-checkpoints",
+            "98-conversation-context-snapshots",
+            "99-background-knowledge-queries",
+            "100-scout-weekly-reports",
+            "101-memory-stage-constraints",
+            "102-translation-artifacts",
+            "103-sync-recovery-exports",
+            "104-sync-owner-processing",
+            "105-sync-historical-member-proofs",
+            "106-memory-model-artifacts",
+            "107-work-item-discussions",
+            "108-conversation-recall",
+            "109-memory-translation-sync",
+            "110-scout-evidence-collection",
+            "111-context-checkpoints",
+            "112-narrative-memory",
+            "113-context-schema-repair",
+            "114-chat-rule-verification",
+            "115-chat-rule-reading-progress",
+            "116-chat-rule-page-evidence",
+            "117-chat-rule-findings",
+            "118-rule-check-scope",
+            "119-chat-rule-reviews",
+            "120-rule-page-retries",
+            "121-wiki-directory-version",
         ],
         "迁移子目录应形如 {{序号}}-{{名字}}，且序号从 1 起连续"
     );
@@ -294,7 +325,7 @@ fn migration_applies_goals_table() {
     let version: i64 = connection
         .query_row("PRAGMA main.user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 96, "全部迁移跑完，user_version 应为 96");
+    assert_eq!(version, 121, "全部迁移跑完，user_version 应为 121");
     assert_eq!(
         latest_version().unwrap(),
         version,
@@ -1381,6 +1412,29 @@ fn early_v75_missing_artifact_languages_upgrades_without_rewriting_analysis() {
 }
 
 #[test]
+fn early_v97_missing_checkpoint_columns_are_repaired_without_losing_rows() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    initialize_test_version(&mut connection, 97).unwrap();
+    connection
+        .execute_batch(
+            "ALTER TABLE knowledge_synthesis_checkpoints DROP COLUMN error;
+             ALTER TABLE knowledge_synthesis_checkpoints DROP COLUMN attempts;
+             INSERT INTO knowledge_synthesis_checkpoints(task_key,node_key,node_type,content_hash,payload,status,updated_at)
+             VALUES('t1','page','page-summary','h1','{}','building','2026-11-26T00:00:00Z');",
+        )
+        .unwrap();
+    initialize(&mut connection).unwrap();
+    let row: (String, i64, Option<String>) = connection
+        .query_row(
+            "SELECT status, attempts, error FROM knowledge_synthesis_checkpoints WHERE task_key='t1' AND node_key='page'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(row, ("building".into(), 0, None));
+}
+
+#[test]
 fn manual_topic_upgrade_preserves_identity_and_imported_sources_stay_readonly() {
     let mut connection = Connection::open_in_memory().unwrap();
     initialize_test_version(&mut connection, 76).unwrap();
@@ -1469,8 +1523,267 @@ fn memory_content_migration_preserves_independent_text_and_missing_pages() {
     INSERT INTO personal_memory_claims(id,page_slug,body_hash,kind,subject,predicate,conversation_id,basis_json,updated_at,review_after,content) VALUES('old','saved','hash','semantic','user','old','owner','[]','t','t',NULL),('direct','saved','hash','semantic','user','direct','owner','[]','t','t','independent'),('missing','gone','hash','semantic','user','missing','owner','[]','t','t',NULL);").unwrap();
     initialize(&mut c).unwrap();
     initialize(&mut c).unwrap();
-    let read = |id| c.query_row("SELECT content FROM personal_memory_claims WHERE id=?1", [id], |r|r.get::<_,Option<String>>(0)).unwrap();
+    let read = |id| {
+        c.query_row(
+            "SELECT content FROM personal_memory_claims WHERE id=?1",
+            [id],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .unwrap()
+    };
     assert_eq!(read("old").as_deref(), Some("original"));
     assert_eq!(read("direct").as_deref(), Some("independent"));
     assert_eq!(read("missing"), None);
+}
+
+#[test]
+fn v103_preserves_inflight_recovery_bytes_and_removes_parallel_request_state() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    initialize_test_version(&mut connection, 102).unwrap();
+    connection.execute("INSERT INTO sync_snapshot_exports(id,recipient_device_id,key_version,state,transport,cached_manifest) VALUES('inflight','peer',1,'building','blob',x'CAFE')",[]).unwrap();
+    connection.execute("INSERT INTO sync_snapshot_export_chunks(snapshot_id,chunk_index,encrypted_envelope) VALUES('inflight',0,x'BEEF')",[]).unwrap();
+    connection.execute("INSERT INTO sync_resnapshot_requests(device_id,snapshot_id,request_nonce,open) VALUES('peer','inflight',7,1)",[]).unwrap();
+    initialize(&mut connection).unwrap();
+    let data:(bool,Vec<u8>)=connection.query_row("SELECT recovery_pending,cached_manifest FROM sync_snapshot_exports WHERE id='inflight'",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+    assert_eq!(data, (true, vec![0xCA, 0xFE]));
+    assert_eq!(
+        connection
+            .query_row(
+                "SELECT encrypted_envelope FROM sync_snapshot_export_chunks",
+                [],
+                |r| r.get::<_, Vec<u8>>(0)
+            )
+            .unwrap(),
+        vec![0xBE, 0xEF]
+    );
+    assert!(
+        connection
+            .prepare("SELECT * FROM sync_resnapshot_requests")
+            .is_err()
+    );
+}
+
+#[test]
+fn v108_preserves_explicit_legacy_withdrawals_and_replaces_snapshot_grants() {
+    let mut db = Connection::open_in_memory().unwrap();
+    initialize_test_version(&mut db, 107).unwrap();
+    for (source, enabled, expires) in [
+        ("revoked", false, None),
+        ("limited", true, Some("2099-01-01T00:00:00Z")),
+        ("open", true, None),
+    ] {
+        db.execute("INSERT INTO personal_memory_grants(source_id,target_id,message_bound,source_hash,enabled,expires_at) VALUES(?1,'target',10,'h',?2,?3)",rusqlite::params![source,enabled,expires]).unwrap();
+    }
+    initialize(&mut db).unwrap();
+    let sources: Vec<String> = db
+        .prepare("SELECT source_id FROM conversation_history_exclusions ORDER BY source_id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(sources, vec!["limited", "revoked"]);
+    assert!(db.prepare("SELECT * FROM personal_memory_grants").is_err());
+}
+
+#[test]
+fn early_v108_missing_exclusion_enabled_preserves_restrictions_and_versions() {
+    for version in [108, 110] {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize_test_version(&mut db, version).unwrap();
+        db.execute_batch(
+            "ALTER TABLE conversation_history_exclusions DROP COLUMN enabled;
+             INSERT INTO conversation_history_exclusions(source_id,target_id,version) VALUES('source','*',7);",
+        )
+        .unwrap();
+        initialize(&mut db).unwrap();
+        let restriction: (bool, i64) = db
+            .query_row(
+                "SELECT enabled,version FROM conversation_history_exclusions WHERE source_id='source' AND target_id='*'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(restriction, (true, 7));
+        db.execute(
+            "UPDATE conversation_history_exclusions SET enabled=0,version=8",
+            [],
+        )
+        .unwrap();
+        initialize(&mut db).unwrap();
+        let row: (String, String, bool, i64) = db
+            .query_row(
+                "SELECT source_id,target_id,enabled,version FROM conversation_history_exclusions",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("source".into(), "*".into(), false, 8));
+    }
+}
+
+#[test]
+fn early_v109_missing_translation_glossary_preserves_cached_content() {
+    for version in [109, 110] {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize_test_version(&mut db, version).unwrap();
+        db.execute_batch(
+            "ALTER TABLE translation_artifacts DROP COLUMN glossary_json;
+             INSERT INTO translation_artifacts(id,source_text,target_locale,contract_version,translated_text)
+             VALUES('cached','original','en',3,'translation');",
+        ).unwrap();
+        initialize(&mut db).unwrap();
+        let cached: (String, String) = db
+            .query_row(
+                "SELECT translated_text,glossary_json FROM translation_artifacts WHERE id='cached'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cached, ("translation".into(), "[]".into()));
+        db.execute("UPDATE translation_artifacts SET glossary_json='[{\"source\":\"original\"}]' WHERE id='cached'", []).unwrap();
+        initialize(&mut db).unwrap();
+        let glossary: String = db
+            .query_row(
+                "SELECT glossary_json FROM translation_artifacts WHERE id='cached'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(glossary, "[{\"source\":\"original\"}]");
+    }
+}
+
+#[test]
+fn early_v111_missing_compaction_accounting_preserves_attempts_and_usage() {
+    for keep_owner in [false, true] {
+        let mut db = memory_db();
+        db.execute_batch(
+            "INSERT INTO conversations(id,title,created_at,updated_at)
+             VALUES('conversation','test','t','t');
+             INSERT INTO chat_compaction_attempts(basis,conversation_id,status,retry_after,owner,provider_basis,physical_requests,reserved_tokens,prompt_tokens,completion_tokens,cached_tokens,updated_at)
+             VALUES('basis','conversation','running','future','worker','provider',3,500,300,100,50,'t');
+             ALTER TABLE chat_compaction_attempts DROP COLUMN provider_basis;
+             ALTER TABLE chat_compaction_attempts DROP COLUMN physical_requests;
+             ALTER TABLE chat_compaction_attempts DROP COLUMN reserved_tokens;
+             ALTER TABLE chat_compaction_attempts DROP COLUMN prompt_tokens;
+             ALTER TABLE chat_compaction_attempts DROP COLUMN completion_tokens;
+             ALTER TABLE chat_compaction_attempts DROP COLUMN cached_tokens;",
+        ).unwrap();
+        if !keep_owner {
+            db.execute_batch("ALTER TABLE chat_compaction_attempts DROP COLUMN owner;")
+                .unwrap();
+        }
+        initialize(&mut db).unwrap();
+        let attempt: (String, String, String, Option<String>, Option<String>, i64, i64, Option<i64>, Option<i64>, Option<i64>) = db.query_row(
+            "SELECT conversation_id,status,retry_after,owner,provider_basis,physical_requests,reserved_tokens,prompt_tokens,completion_tokens,cached_tokens FROM chat_compaction_attempts WHERE basis='basis'",
+            [],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?,row.get(7)?,row.get(8)?,row.get(9)?)),
+        ).unwrap();
+        assert_eq!(
+            attempt,
+            (
+                "conversation".into(),
+                "running".into(),
+                "future".into(),
+                keep_owner.then(|| "worker".into()),
+                None,
+                0,
+                0,
+                None,
+                None,
+                None
+            )
+        );
+        db.execute_batch(
+            "UPDATE chat_compaction_attempts SET owner='worker',provider_basis='provider',physical_requests=3,reserved_tokens=500,prompt_tokens=300,completion_tokens=100,cached_tokens=50;",
+        ).unwrap();
+        initialize(&mut db).unwrap();
+        let usage: (String, String, i64, i64, i64, i64, i64) = db.query_row(
+            "SELECT owner,provider_basis,physical_requests,reserved_tokens,prompt_tokens,completion_tokens,cached_tokens FROM chat_compaction_attempts WHERE basis='basis'",
+            [],
+            |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?)),
+        ).unwrap();
+        assert_eq!(
+            usage,
+            ("worker".into(), "provider".into(), 3, 500, 300, 100, 50)
+        );
+        let requests: i64 = db.query_row(
+            "SELECT COALESCE(SUM(physical_requests),0) FROM chat_compaction_attempts WHERE conversation_id=?1 AND updated_at>?2",
+            ["conversation", ""],
+            |row| row.get(0),
+        ).unwrap();
+        assert_eq!(requests, 3);
+    }
+}
+
+#[test]
+fn early_context_schemas_upgrade_all_generation_dependencies_without_resetting_data() {
+    let fresh = memory_db();
+    let objects = |db: &Connection| -> Vec<(String, String)> {
+        db.prepare("SELECT name,type FROM sqlite_master WHERE tbl_name IN ('context_budget_settings','ai_provider_capabilities','ai_request_diagnostics','ai_request_attempts') ORDER BY name")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    for version in [110, 111, 112] {
+        let mut db = Connection::open_in_memory().unwrap();
+        initialize_test_version(&mut db, version).unwrap();
+        if version >= 111 {
+            db.execute_batch(
+                "DROP TABLE ai_provider_capabilities;
+                 DROP TABLE context_budget_settings;
+                 DROP TABLE ai_request_attempts;
+                 DROP TABLE ai_request_diagnostics;
+                 ALTER TABLE conversation_page_marks DROP COLUMN revoked;
+                 ALTER TABLE chat_summary_nodes DROP COLUMN protected_json;
+                 ALTER TABLE chat_compaction_attempts DROP COLUMN metrics_json;",
+            )
+            .unwrap();
+        }
+        initialize(&mut db).unwrap();
+        assert_eq!(objects(&db), objects(&fresh));
+        for (table, column) in [
+            ("conversation_page_marks", "revoked"),
+            ("chat_summary_nodes", "protected_json"),
+            ("chat_compaction_attempts", "metrics_json"),
+        ] {
+            let present: bool = db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name=?2)",
+                    [table, column],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(present, "v{version}: {table}.{column}");
+        }
+        db.execute_batch(
+            "UPDATE context_budget_settings SET trigger_percent=70,history_target=8000;
+             INSERT INTO ai_request_diagnostics(id,execution_id,provider_id,model,status,started_at,lease_until)
+             VALUES('request','execution','provider','model','running',1,2);
+             INSERT INTO ai_request_attempts(request_id,attempt,trigger,budget_json,status)
+             VALUES('request',1,'initial','{}','running');",
+        ).unwrap();
+        initialize(&mut db).unwrap();
+        let settings: (i64, i64) = db.query_row(
+            "SELECT trigger_percent,history_target FROM context_budget_settings WHERE singleton=1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        ).unwrap();
+        assert_eq!(settings, (70, 8000));
+        let attempts: i64 = db
+            .query_row("SELECT COUNT(*) FROM ai_request_attempts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(attempts, 1);
+        let capabilities: i64 = db
+            .query_row("SELECT COUNT(*) FROM ai_provider_capabilities", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(capabilities, 0);
+    }
 }

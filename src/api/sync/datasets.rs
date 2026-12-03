@@ -228,12 +228,12 @@ pub fn get_sync_roster() -> Result<SyncRosterDto> {
 }
 
 /// 名册 owner 撤销成员设备（需本机已解锁）。修订号必须与 UI 审阅时所见一致；
-/// 撤销 owner/加工设备会被 sync_membership_handoff_required 硬拦。
+/// 固定加工的 owner 不可撤销（sync_membership_owner_cannot_be_revoked）。
 pub fn revoke_sync_member(device_id: String, expected_revision: i64) -> Result<()> {
     ensure!(expected_revision > 0, "sync_membership_revision_invalid");
     // 期望修订号恒为正，i64 上限无需再比（clippy::absurd_extreme_comparisons）。
     let config = AppConfig::load()?;
-    runtime::handoff::revoke_member(
+    runtime::authority::revoke_member(
         &config,
         &device_id,
         u64::try_from(expected_revision)
@@ -274,55 +274,6 @@ pub fn rename_sync_device(
     let revision =
         store.rename_sync_vault_device(&vault.0, &master, vault.1, &device_id, &new_name)?;
     i64::try_from(revision).map_err(|_| anyhow::anyhow!("sync_membership_revision_invalid"))
-}
-
-/// 查询本机加工移交状态（独立 DTO，不影响 LocalSyncStateDto）。
-pub fn get_processor_handoff_state() -> Result<ProcessorHandoffStateDto> {
-    let config = AppConfig::load()?;
-    let store = Store::open(&config.database_path)?;
-    let state = store.get_processor_handoff_state()?;
-    Ok(ProcessorHandoffStateDto {
-        state: state.state,
-        from_device_id: state.from_device_id,
-        to_device_id: state.to_device_id,
-        final_sequence: state.final_sequence,
-        can_confirm: state.can_confirm,
-    })
-}
-
-/// 旧加工端让出加工权：生成移交证明（需本机已解锁会话）。
-/// 后继修订号始终取当前名册的下一修订，调用方不可指定。
-pub fn yield_sync_processor(to_device_id: String) -> Result<ProcessingYieldProofDto> {
-    let config = AppConfig::load()?;
-    let proof = runtime::handoff::yield_processor(&config, &to_device_id)?;
-    Ok(ProcessingYieldProofDto {
-        dataset_id: proof.dataset_id,
-        from_device_id: proof.from_device_id,
-        to_device_id: proof.to_device_id,
-        roster_revision: proof.roster_revision as i64,
-        final_sequence: proof.final_sequence as i64,
-        signature: proof.signature,
-    })
-}
-
-/// 名册 owner 审批旧加工端的移交证明并签发后继名册（需 owner 本机已解锁）。
-pub fn approve_processor_handoff(proof: ProcessingYieldProofDto) -> Result<()> {
-    let config = AppConfig::load()?;
-    let proof = runtime::handoff::proof_from_parts(
-        proof.dataset_id,
-        proof.from_device_id,
-        proof.to_device_id,
-        proof.roster_revision,
-        proof.final_sequence,
-        proof.signature,
-    )?;
-    runtime::handoff::approve_handoff(&config, &proof)
-}
-
-/// 新加工端确认接管（frontier 追平后调用）。
-pub fn confirm_processor_takeover() -> Result<()> {
-    let config = AppConfig::load()?;
-    runtime::handoff::confirm_takeover(&config)
 }
 
 // ---------------------------------------------------------------------------

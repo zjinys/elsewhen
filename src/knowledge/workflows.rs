@@ -42,7 +42,7 @@ pub fn browse(
     let kind_filter = if kind.is_some() {
         "p.kind=?3"
     } else {
-        "?3 IS NULL"
+        "?3 IS NULL AND p.kind<>'work_item'"
     };
     let mut rows=store.connection.prepare(&format!("SELECT p.slug,p.title,substr(p.summary,1,240),p.kind,COALESCE(p.area,'insight'),COALESCE(r.state,'unread') FROM wiki_pages p LEFT JOIN knowledge_reading_states r ON r.page_id=p.id
         WHERE COALESCE(p.area,'insight')<>'derivative' AND {area_filter} AND {kind_filter}

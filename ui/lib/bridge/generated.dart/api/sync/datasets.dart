@@ -5,7 +5,6 @@
 
 import '../../frb_generated.dart';
 import '../provider_reachability.dart';
-import 'invite.dart';
 import 'join.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -63,7 +62,7 @@ Future<SyncRosterDto> getSyncRoster() =>
     RustLib.instance.api.crateApiSyncDatasetsGetSyncRoster();
 
 /// 名册 owner 撤销成员设备（需本机已解锁）。修订号必须与 UI 审阅时所见一致；
-/// 撤销 owner/加工设备会被 sync_membership_handoff_required 硬拦。
+/// 固定加工的 owner 不可撤销（sync_membership_owner_cannot_be_revoked）。
 Future<void> revokeSyncMember({
   required String deviceId,
   required PlatformInt64 expectedRevision,
@@ -83,29 +82,6 @@ Future<PlatformInt64> renameSyncDevice({
   newName: newName,
   expectedVaultRevision: expectedVaultRevision,
 );
-
-/// 查询本机加工移交状态（独立 DTO，不影响 LocalSyncStateDto）。
-Future<ProcessorHandoffStateDto> getProcessorHandoffState() =>
-    RustLib.instance.api.crateApiSyncDatasetsGetProcessorHandoffState();
-
-/// 旧加工端让出加工权：生成移交证明（需本机已解锁会话）。
-/// 后继修订号始终取当前名册的下一修订，调用方不可指定。
-Future<ProcessingYieldProofDto> yieldSyncProcessor({
-  required String toDeviceId,
-}) => RustLib.instance.api.crateApiSyncDatasetsYieldSyncProcessor(
-  toDeviceId: toDeviceId,
-);
-
-/// 名册 owner 审批旧加工端的移交证明并签发后继名册（需 owner 本机已解锁）。
-Future<void> approveProcessorHandoff({
-  required ProcessingYieldProofDto proof,
-}) => RustLib.instance.api.crateApiSyncDatasetsApproveProcessorHandoff(
-  proof: proof,
-);
-
-/// 新加工端确认接管（frontier 追平后调用）。
-Future<void> confirmProcessorTakeover() =>
-    RustLib.instance.api.crateApiSyncDatasetsConfirmProcessorTakeover();
 
 Future<List<SyncDatasetCleanupDto>> listSyncDatasetCleanup() =>
     RustLib.instance.api.crateApiSyncDatasetsListSyncDatasetCleanup();

@@ -31,7 +31,9 @@ pub(crate) const SNAPSHOT_CARRIED_DIRS: &[&str] = &["tweet_images"];
 // v10 carries dataset knowledge-language policy. Capability evidence remains
 // local and is learned from authenticated origin operations after import.
 // Older applications reject the snapshot rather than silently using Chinese.
-pub(crate) const SNAPSHOT_VERSION: u32 = 10;
+// v13: memory claims/policies/decisions and completed content-addressed translations.
+// v12: dedicated task discussions and immutable outcome context/idempotency.
+pub(crate) const SNAPSHOT_VERSION: u32 = 13;
 
 /// 随快照携带的表。QUERIES 必须真实覆盖这里的每一张（覆盖性由门禁测试
 /// `snapshot_carries_every_table_or_explicitly_excludes_it` 兜住：新增表不登记
@@ -77,9 +79,21 @@ pub(crate) const SNAPSHOT_CARRIED_TABLES: &[&str] = &[
     // 否定过」的最小面，快照表很小；判定 wiki_pages.opinion 本就同步。
     "knowledge_sources",
     "dataset_content_language",
+    "personal_memory_claims",
+    "personal_memory_document",
+    "personal_memory_policy",
+    "personal_memory_goal_links",
+    "personal_memory_decisions",
+    "translation_artifacts",
 ];
 
 pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
+    // Directory cursors belong to this database; page writes rebuild the local generation.
+    ("wiki_directory_version", "local-wiki-directory-cursor-generation"),
+    ("scout_analysis_responses", "local-scout-model-responses"),
+    ("scout_evidence_requests", "local-scout-collection-attempts"),
+    ("memory_sync_dirty", "local-sync-capture"),
+    ("translation_sync_dirty", "local-sync-capture"),
     // 设备身份与签名私钥：快照是给新设备的，身份由接收端自己初始化。
     ("sync_local_vault", "local-identity-and-keys"),
     ("sync_replica", "local-identity-and-keys"),
@@ -105,6 +119,23 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
         "embedded-artifact-language-provenance",
     ),
     ("prompt_definitions", "local-prompt-management"),
+    // Wiki tag index is derived from wiki_pages.tags and rebuilt by migration triggers.
+    ("wiki_tags", "derived-from-wiki-pages"),
+    ("wiki_page_tags", "derived-from-wiki-pages"),
+    // Synthesis nodes and context snapshots are local runtime caches, not user-authored data.
+    (
+        "translation_attempts",
+        "local-generated-translation-responses",
+    ),
+    (
+        "translation_parts",
+        "local-generated-translation-dependencies",
+    ),
+    ("knowledge_synthesis_checkpoints", "local-ai-work-cache"),
+    (
+        "conversation_context_snapshots",
+        "local-context-assembly-state",
+    ),
     ("prompt_revisions", "local-prompt-management"),
     ("prompt_activations", "local-prompt-management"),
     ("prompt_language_preferences", "local-prompt-management"),
@@ -121,6 +152,8 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     ("scout_sync_cursor", "local-scout-mirror"),
     ("scout_analysis_jobs", "local-scout-analysis"),
     ("scout_research_drafts", "local-scout-drafts"),
+    // 周报是镜像的派生统计与模型判断（迁移 100）：各设备按自己的镜像生成。
+    ("scout_weekly_reports", "local-scout-weekly"),
     // 成员授权与密钥材料：经 enrollment/signed roster 渠道走，不夹带。
     ("sync_authority", "enrollment-channel"),
     ("sync_authority_versions", "enrollment-channel"),
@@ -147,8 +180,6 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     ("sync_operation_fragments", "per-device-sync-state"),
     ("sync_operations_new", "per-device-sync-state"),
     ("sync_outbox", "per-device-sync-state"),
-    ("sync_processor_handoffs", "per-device-sync-state"),
-    ("sync_processor_state", "per-device-sync-state"),
     ("sync_provider_dirty", "per-device-sync-state"),
     ("sync_provider_state", "per-device-sync-state"),
     ("sync_provider_versions_new", "per-device-sync-state"),
@@ -157,7 +188,6 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     // 「必表态」审计（迁移 61）：relay 邮件 id 是本机扫描事实，对端另有自己的
     // 扫描进度；带进快照只会让接收方继承一堆与自己信箱无关的计数。
     ("sync_wire_rejections", "per-device-sync-state"),
-    ("sync_resnapshot_requests", "per-device-sync-state"),
     ("sync_snapshot_chunks", "per-device-sync-state"),
     ("sync_snapshot_export_wires", "per-device-sync-state"),
     ("sync_snapshot_exports", "per-device-sync-state"),
@@ -176,6 +206,9 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     // 对话影子校验命中（迁移 54）：预筛/判定记录挂本地会话与消息，
     // messages 本身不同步，命中记录同样留在产生它的设备上（同 rule_hits）。
     ("chat_rule_hits", "local-event-reminders"),
+    ("chat_action_rule_checks", "local-chat-execution-state"),
+    ("chat_rule_reviews", "local-event-reminders"),
+    ("chat_rule_page_evidence", "local-event-reminders"),
     // 定时提醒的本机触发去重（migration 50）：「提醒在哪台设备响是设备侧行为」，
     // 多设备各自弹各自的，不同步触发记录（与 rule_hits 同纪律）。
     ("todo_reminder_fires", "local-event-reminders"),
@@ -203,6 +236,17 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     ("chat_run_requests", "local-chat-execution-state"),
     ("chat_runs", "local-chat-execution-state"),
     ("chat_summary_nodes", "local-chat-execution-state"),
+    ("chat_tool_exchanges", "local-chat-execution-state"),
+    ("chat_tool_checkpoints", "local-chat-execution-state"),
+    ("chat_evidence_dependencies", "local-chat-execution-state"),
+    ("chat_compaction_attempts", "local-chat-execution-state"),
+    ("ai_provider_capabilities", "local-provider-capabilities"),
+    ("ai_request_diagnostics", "local-provider-diagnostics"),
+    ("ai_request_attempts", "local-provider-diagnostics"),
+    (
+        "context_budget_settings",
+        "local-context-budget-preferences",
+    ),
     // 翻篇标记引用本机摘要节点（同上域）；跨端以消息为准按需重建，
     // Node 缺失时装配退回原文——配套性检查（P4）前不同步。
     ("conversation_page_marks", "local-chat-execution-state"),
@@ -224,9 +268,14 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     ("knowledge_artifact_versions", "local-knowledge-pipeline"),
     ("knowledge_background_runs", "local-knowledge-pipeline"),
     ("knowledge_dependencies", "local-knowledge-pipeline"),
+    ("chat_background_tasks", "local-chat-background-tasks"),
     ("knowledge_digest_jobs", "local-knowledge-pipeline"),
     ("knowledge_digest_runs", "local-knowledge-pipeline"),
     ("knowledge_generations", "local-knowledge-pipeline"),
+    (
+        "personal_memory_model_artifacts",
+        "local-personal-memory-model-output",
+    ),
     ("knowledge_metadata", "local-knowledge-pipeline"),
     // 页级 TL;DR 索引（迁移 82）：本机后台生成的派生摘要，按 content_hash
     // 锚定页面版本，换设备后台重建即可，不进快照。
@@ -235,6 +284,22 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     ("page_tldr_backoff", "local-knowledge-pipeline"),
     // 知识页词法索引（迁移 84）：FTS5 虚表及其影子表、文档号映射和待重建
     // 队列。本机派生物，换设备后由页面触发器标脏、在本机重建。
+    ("conversation_topics", "local-search-index"),
+    ("conversation_topic_artifacts", "local-search-index"),
+    ("conversation_topic_fts", "local-search-index"),
+    ("conversation_topic_fts_config", "local-search-index"),
+    ("conversation_topic_fts_data", "local-search-index"),
+    ("conversation_topic_fts_docsize", "local-search-index"),
+    ("conversation_topic_fts_idx", "local-search-index"),
+    ("conversation_topic_fts_content", "local-search-index"),
+    ("conversation_fts", "local-search-index"),
+    ("conversation_fts_config", "local-search-index"),
+    ("conversation_fts_data", "local-search-index"),
+    ("conversation_fts_docsize", "local-search-index"),
+    ("conversation_fts_idx", "local-search-index"),
+    ("conversation_fts_content", "local-search-index"),
+    ("conversation_search_dirty", "local-search-index"),
+    ("conversation_search_docs", "local-search-index"),
     ("wiki_fts", "local-search-index"),
     ("wiki_fts_config", "local-search-index"),
     ("wiki_fts_data", "local-search-index"),
@@ -264,19 +329,15 @@ pub(crate) const SNAPSHOT_EXCLUDED_TABLES: &[(&str, &str)] = &[
     ("knowledge_topic_plans", "local-knowledge-pipeline"),
     ("knowledge_topic_replacements", "local-knowledge-pipeline"),
     ("knowledge_usage", "local-knowledge-pipeline"),
-    ("personal_memory_claims", "local-personal-memory"),
-    ("personal_memory_extraction_state", "local-personal-memory-scheduler"),
     (
-        "personal_memory_decisions",
-        "local-personal-memory-decisions",
+        "personal_memory_extraction_state",
+        "local-personal-memory-scheduler",
     ),
     (
-        "personal_memory_grants",
+        "conversation_history_exclusions",
         "local-personal-memory-permissions",
     ),
-    ("personal_memory_policy", "local-personal-memory-policy"),
     ("personal_memory_receipts", "local-personal-memory-usage"),
-    ("personal_memory_goal_links", "local-personal-memory-goals"),
     (
         "personal_memory_inspections",
         "local-personal-memory-restrictions",
@@ -357,6 +418,13 @@ pub(crate) struct MessageOrder {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Record {
+    PersonalMemory {
+        id: String,
+        document: String,
+    },
+    Translation {
+        artifact: crate::storage::sync::reading_artifacts::TranslationRecord,
+    },
     KnowledgeLanguage {
         value: crate::language::policy::KnowledgeLanguagePolicy,
     },
@@ -420,6 +488,7 @@ pub(crate) enum Record {
         device_id: String,
         stream_id: String,
         active: bool,
+        source_proof: Option<String>,
     },
     Checkpoint {
         op_id: String,
@@ -490,6 +559,7 @@ pub(crate) enum Record {
         reminder: i64,
         related_event_id: Option<String>,
         related_wiki_slug: Option<String>,
+        discussion_page_id: Option<String>,
         note: Option<String>,
         created_at: String,
         updated_at: String,
@@ -543,6 +613,10 @@ pub(crate) enum Record {
         updated_at: String,
     },
     Rule {
+        #[serde(default)]
+        always_check: bool,
+        trigger_scene: Option<String>,
+        trigger_keywords: Option<String>,
         id: String,
         content: String,
         status: String,
@@ -634,19 +708,23 @@ pub(crate) const QUERIES: &[&str] = &[
     "SELECT rowid,json_object('kind','knowledge_reading_state','page_id',page_id,'state',state,'updated_at',updated_at) FROM knowledge_reading_states WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','wiki_asset','rel',rel,'sha256',sha256,'mime',mime,'size',size) FROM wiki_assets WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','conversation','value',json_object('id',id,'title',title,'tag',tag,'archived',json(CASE WHEN archived=1 THEN 'true' ELSE 'false' END),'wiki_page_slug',wiki_page_slug,'goal_id',goal_id,'assistant_mode',assistant_mode,'created_at',created_at,'updated_at',updated_at)) FROM conversations WHERE rowid>?1 ORDER BY rowid LIMIT 1",
-    "SELECT m.rowid,json_object('kind','message','value',json_object('id',m.id,'conversation_id',m.conversation_id,'parent_message_id',m.parent_message_id,'role',m.role,'content',m.content,'created_at',m.created_at,'kind',m.kind,'ref',m.ref,'input_message_id',(SELECT input_message_id FROM message_response_links WHERE message_id=m.id)),'order',CASE WHEN s.message_id IS NULL THEN NULL ELSE json_object('origin_stream_id',s.origin_stream_id,'origin_sequence',s.origin_sequence,'logical_clock',s.logical_clock,'input_message_id',s.input_message_id) END) FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN sync_message_order s ON s.message_id=m.id WHERE m.rowid>?1 ORDER BY m.rowid LIMIT 1",
-    "SELECT i.rowid,json_object('kind','input','value',json_object('id',i.id,'raw_text',i.raw_text,'source',i.source,'event_id',i.event_id,'message_id',i.message_id,'created_at',i.created_at)) FROM input_records i WHERE i.rowid>?1 AND i.event_id IS NOT NULL AND (i.message_id IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.id=i.message_id)) ORDER BY i.rowid LIMIT 1",
+    "SELECT m.rowid,json_object('kind','message','value',json_object('id',m.id,'conversation_id',m.conversation_id,'parent_message_id',m.parent_message_id,'role',m.role,'content',m.content,'created_at',m.created_at,'kind',m.kind,'ref',m.ref,'input_message_id',(SELECT input_message_id FROM message_response_links WHERE message_id=m.id)),'order',CASE WHEN s.message_id IS NULL THEN NULL ELSE json_object('origin_stream_id',s.origin_stream_id,'origin_sequence',s.origin_sequence,'logical_clock',s.logical_clock,'input_message_id',s.input_message_id) END) FROM messages m JOIN conversations c ON c.id=m.conversation_id LEFT JOIN sync_message_order s ON s.message_id=m.id WHERE m.rowid>?1 AND m.kind<>'scout_brief' ORDER BY m.rowid LIMIT 1",
+    "SELECT i.rowid,json_object('kind','input','value',json_object('id',i.id,'raw_text',i.raw_text,'source',i.source,'event_id',i.event_id,'message_id',i.message_id,'idempotency_key',i.idempotency_key,'todo_id',i.todo_id,'todo_context',i.todo_context,'created_at',i.created_at)) FROM input_records i WHERE i.rowid>?1 AND i.event_id IS NOT NULL AND (i.message_id IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.id=i.message_id)) ORDER BY i.rowid LIMIT 1",
     "SELECT rowid,json_object('kind','analysis','id',id,'event_id',event_id,'prompt_version',prompt_version,'result_json',result_json,'created_at',created_at,'language',json((SELECT metadata_json FROM knowledge_artifact_languages WHERE artifact_kind='analysis' AND artifact_id=event_analyses.id))) FROM event_analyses WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','classification','id',id,'event_id',event_id,'recordable',json(CASE WHEN recordable=1 THEN 'true' ELSE 'false' END),'event_kind',kind,'reason',reason,'created_at',created_at) FROM event_recordability_decisions WHERE rowid>?1 ORDER BY rowid LIMIT 1",
-    "SELECT rowid,json_object('kind','todo','id',id,'title',title,'status',status,'priority',priority,'due_at',due_at,'reminder',(reminder!=0),'related_event_id',related_event_id,'related_wiki_slug',related_wiki_slug,'note',note,'created_at',created_at,'updated_at',updated_at) FROM todos WHERE rowid>?1 ORDER BY rowid LIMIT 1",
+    "SELECT rowid,json_object('kind','todo','id',id,'title',title,'status',status,'priority',priority,'due_at',due_at,'reminder',(reminder!=0),'related_event_id',related_event_id,'related_wiki_slug',related_wiki_slug,'discussion_page_id',discussion_page_id,'note',note,'created_at',created_at,'updated_at',updated_at) FROM todos WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','habit_nudge','value',json_object('id',id,'page_slug',page_slug,'question',question,'done_label',done_label,'done_text',done_text,'missed_label',missed_label,'missed_text',missed_text,'weekdays',weekdays,'local_time',local_time,'enabled',json(CASE WHEN enabled=1 THEN 'true' ELSE 'false' END),'created_at',created_at,'updated_at',updated_at)) FROM habit_nudges WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','habit_page_link','id',id,'page_slug',page_slug,'nudge_id',nudge_id,'status',status,'source',source,'created_at',created_at,'updated_at',updated_at) FROM habit_page_links WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','goal','id',id,'content',content,'phase',phase,'status',status,'why',why,'current_focus',current_focus,'blocker',blocker,'done_criteria',done_criteria,'created_at',created_at,'updated_at',updated_at,'superseded_at',superseded_at,'plan_id',plan_id,'step_index',step_index) FROM goals WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','plan','id',id,'intent_text',intent_text,'vision',vision,'assumptions',assumptions,'status',status,'created_at',created_at,'updated_at',updated_at) FROM goal_plans WHERE rowid>?1 ORDER BY rowid LIMIT 1",
-    "SELECT rowid,json_object('kind','rule','id',id,'content',content,'status',status,'created_at',created_at,'updated_at',updated_at,'conversation_id',conversation_id,'review_version',review_version,'essence',essence) FROM rules WHERE rowid>?1 ORDER BY rowid LIMIT 1",
+    "SELECT rowid,json_object('kind','rule','always_check',json(CASE check_scope WHEN 'always' THEN 'true' ELSE 'false' END),'trigger_scene',trigger_scene,'trigger_keywords',trigger_keywords,'id',id,'content',content,'status',status,'created_at',created_at,'updated_at',updated_at,'conversation_id',conversation_id,'review_version',review_version,'essence',essence) FROM rules WHERE rowid>?1 ORDER BY rowid LIMIT 1",
+    "SELECT c.rowid,json_object('kind','personal_memory','id','claim:'||c.id,'document',(''||CAST(json_object('claim',json(json_object('id',c.id,'page_slug',c.page_slug,'body_hash',c.body_hash,'kind',c.kind,'subject',c.subject,'predicate',c.predicate,'state',c.state,'scope',c.scope,'conversation_id',c.conversation_id,'version',c.version,'confirmed_hash',c.confirmed_hash,'support',c.support,'valid_from',c.valid_from,'valid_until',c.valid_until,'superseded_by',c.superseded_by,'basis_json',c.basis_json,'updated_at',c.updated_at,'review_after',c.review_after,'pinned',c.pinned,'excluded',c.excluded,'salience',c.salience,'content',c.content,'validity_proposal_json',c.validity_proposal_json,'validity_goal_id',c.validity_goal_id)),'links',json((SELECT json_group_array(json_object('claim_id',claim_id,'goal_id',goal_id,'reason',reason,'created_at',created_at)) FROM personal_memory_goal_links WHERE claim_id=c.id)),'decisions',json((SELECT json_group_array(json_object('id',id,'claim_id',claim_id,'conversation_id',conversation_id,'operation',operation,'expected_version',expected_version,'args_json',args_json,'created_at',created_at)) FROM personal_memory_decisions WHERE claim_id=c.id))) AS TEXT))) FROM personal_memory_claims c WHERE c.rowid>?1 ORDER BY c.rowid LIMIT 1",
+    "SELECT rowid,json_object('kind','personal_memory','id','policy:'||key,'document',(''||CAST(json_object('key',key,'value',value) AS TEXT))) FROM personal_memory_policy WHERE rowid>?1 ORDER BY rowid LIMIT 1",
+    "SELECT rowid,json_object('kind','personal_memory','id','document:personal','document',document) FROM personal_memory_document WHERE rowid>?1 ORDER BY rowid LIMIT 1",
+    "SELECT rowid,json_object('kind','translation','artifact',json_object('id',id,'source_text',source_text,'target_locale',target_locale,'contract_version',contract_version,'translated_text',translated_text,'created_at',created_at,'glossary_json',glossary_json)) FROM translation_artifacts WHERE translated_text IS NOT NULL AND rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT h.rowid,json_object('kind','head','object_kind',h.object_kind,'object_id',h.object_id,'revision_id',h.revision_id,'deleted',json(CASE WHEN h.deleted=1 THEN 'true' ELSE 'false' END)) FROM sync_object_heads h WHERE h.rowid>?1 ORDER BY h.rowid LIMIT 1",
     "SELECT r.rowid,json_object('kind','known_revision','object_kind',r.object_kind,'object_id',r.object_id,'revision_id',r.revision_id) FROM sync_known_revisions r JOIN sync_object_heads h ON h.object_kind=r.object_kind AND h.object_id=r.object_id WHERE r.rowid>?1 ORDER BY r.rowid LIMIT 1",
-    "SELECT rowid,json_object('kind','member','device_id',device_id,'stream_id',stream_id,'active',json(CASE WHEN active=1 THEN 'true' ELSE 'false' END)) FROM sync_members WHERE rowid>?1 ORDER BY rowid LIMIT 1",
+    "SELECT rowid,json_object('kind','member','device_id',device_id,'stream_id',stream_id,'active',json(CASE WHEN active=1 THEN 'true' ELSE 'false' END),'source_proof',(SELECT CAST(k.source_proof AS TEXT) FROM sync_member_keys k WHERE k.device_id=sync_members.device_id)) FROM sync_members WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','checkpoint','op_id',op_id,'origin_device_id',origin_device_id,'origin_stream_id',origin_stream_id,'origin_sequence',origin_sequence,'payload_hash',payload_hash) FROM sync_operations WHERE rowid>?1 AND state='applied' ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','checkpoint','op_id',op_id,'origin_device_id',origin_device_id,'origin_stream_id',origin_stream_id,'origin_sequence',origin_sequence,'payload_hash',payload_hash) FROM sync_checkpoint_operations WHERE rowid>?1 ORDER BY rowid LIMIT 1",
     "SELECT rowid,json_object('kind','operation','value',json(payload),'state',state,'payload_hash',payload_hash) FROM sync_operations WHERE rowid>?1 AND state='conflict' ORDER BY rowid LIMIT 1",

@@ -2,59 +2,6 @@ part of '../message_area.dart';
 
 //! 待定关系横幅与「今天」分隔条。
 
-class _PendingMemoryBanner extends ConsumerWidget {
-  const _PendingMemoryBanner();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final conversationId = ref.watch(selectedConversationIdProvider);
-    final actions = ref.watch(pendingActionsProvider).value ?? const [];
-    final count = actions
-        .whereType<PendingActionDto>()
-        .where((action) => action.action == 'propose_memory_candidates')
-        .length;
-    if (conversationId == null || count == 0) return const SizedBox.shrink();
-    final dark = AppTheme.brightness == Brightness.dark;
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: dark
-            ? AppTheme.accentPrimary.withValues(alpha: .12)
-            : AppTheme.accentPrimary.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: AppTheme.accentPrimary.withValues(alpha: dark ? .30 : .20),
-          width: 0.5,
-        ),
-        boxShadow: ShadowTokens.level1(dark),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.auto_awesome_outlined,
-            size: DesignTokens.icon,
-            color: AppTheme.accentPrimary,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '发现 $count 条新的${context.l10n.memoryManager}候选',
-              style: const TextStyle(fontSize: 12, height: 1.5),
-            ),
-          ),
-          ChatProposalReviewButton(
-            conversationId: conversationId,
-            label: context.l10n.reviewProposals,
-            compact: true,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 typedef _RelationChoice = ({
   int relationIndex,
   String slugKey,

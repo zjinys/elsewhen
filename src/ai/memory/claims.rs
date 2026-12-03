@@ -1,4 +1,4 @@
-use super::{ContextMessage, OmissionPolicy, SegmentOrigin, SegmentPurpose};
+use super::{ContextMessage, SegmentOrigin, SegmentPurpose};
 use crate::storage::{Store, personal_memory::Claim};
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -10,6 +10,20 @@ fn hash(text: &str) -> String {
 
 fn payload(text: &str) -> Option<Value> {
     serde_json::from_str(text.get(text.find('{')?..)?).ok()
+}
+
+pub(crate) fn complete_rule_memory_hash(rule: &Value) -> Option<String> {
+    let content = rule["content"].as_str()?;
+    let length = content.chars().count();
+    if rule["id"].as_str()?.is_empty()
+        || rule["start"] != 0
+        || rule["end"] != length
+        || rule["total"] != length
+        || rule["body_hash"].as_str()? != hash(content)
+    {
+        return None;
+    }
+    Some(hash(content.trim()))
 }
 
 fn identity(claim: &Claim) -> String {
@@ -64,8 +78,14 @@ pub(crate) fn refresh(
             invalid = true;
         }
         if matches!(message.role.as_str(), "system" | "tool") {
+            if let Some(value) = payload(&message.content) {
+                if value["narrative_memory"] == true && !store.narrative_context_current(&value)? {
+                    invalid = true;
+                }
+            }
             for citation in crate::knowledge::candidates_in_context(std::slice::from_ref(message)) {
-                if !store.memory_page_auto_current(&citation.page_slug)?
+                if (!crate::knowledge::select::explicit_read_receipt(message)
+                    && !store.memory_page_auto_current(&citation.page_slug)?)
                     || (message.segment.identity_hash.as_deref()
                         == Some(hash("user-cognition-profile").as_str())
                         && !store
@@ -106,96 +126,77 @@ pub(crate) fn refresh(
         }
         message.segment.version = hash(&message.content);
     }
-    let Some(conversation_data) = store.get_conversation(conversation)? else {
-        return Ok(());
-    };
-    if conversation_data.assistant_mode != "personal_secretary"
-        || conversation_data.wiki_page_slug.is_some()
-        || conversation_data.goal_id.is_some()
-    {
-        return Ok(());
-    }
-    let query = messages
-        .iter()
-        .rev()
-        .find(|message| message.role == "user")
-        .map(|message| message.content.as_str())
-        .unwrap_or("");
-    if crate::knowledge::query_terms(query).is_empty() {
-        return Ok(());
-    }
-    let compact = store.memory_policy("compact_index")?.as_deref() == Some("true");
-    let instruction = store.render_context_instruction("personal_memory", &[])?;
-    let mut remaining = if compact { 800 } else { 1440 };
-    for mut value in store.search_memories(
-        conversation,
-        &json!({"query":query,"limit":if compact {8} else {3}}),
-    )? {
-        if value["scope"] == "reference" {
-            continue;
-        }
-        let excerpt = value["excerpt"].as_str().unwrap_or("");
-        let text: String = excerpt.chars().take(remaining.min(480)).collect();
-        if text.is_empty() {
-            break;
-        }
-        if text != excerpt {
-            value["complete"] = false.into();
-        }
-        value["excerpt"] = text.into();
-        value
-            .as_object_mut()
-            .map(|object| object.remove("latest_review"));
-        value
-            .as_object_mut()
-            .map(|object| object.remove("goal_links"));
-        if let Some(sources) = value["sources"].as_array_mut() {
-            for source in sources {
-                source.as_object_mut().map(|object| object.remove("quote"));
-            }
-        }
-        if compact {
-            let excerpt: String = value["excerpt"]
-                .as_str()
-                .unwrap_or("")
-                .chars()
-                .take(80)
-                .collect();
-            value = json!({"id":value["id"],"version":value["version"],"page_slug":value["page_slug"],"title":value["title"].as_str().unwrap_or("").chars().take(50).collect::<String>(),"excerpt":excerpt,"scope":value["scope"],"support":value["support"],"goal_context":value["goal_context"],"complete":false});
-        }
-        let rendered = format!("{instruction}\n{value}");
-        if compact {
-            if rendered.chars().count() > remaining {
-                break;
-            }
-            remaining -= rendered.chars().count();
-        } else {
-            remaining -= value["excerpt"].as_str().unwrap_or("").chars().count();
-        }
-        let Some(claim) = store.memory_claim(value["id"].as_str().unwrap_or(""))? else {
-            continue;
-        };
-        context.push(ContextMessage::new("system", rendered).with_segment(
-            SegmentPurpose::PersonalMemory,
-            SegmentOrigin::KnowledgeSelection,
-            Some(&identity(&claim)),
-            OmissionPolicy::OptionalBackground,
-        ));
+    if let Some(message) = store.narrative_context(conversation)? {
+        context.push(message);
     }
     Ok(())
 }
 
 pub(crate) fn current(store: &Store, context: &[ContextMessage]) -> Result<bool> {
     for message in context {
+        if message.segment.origin == SegmentOrigin::Rules
+            && message.segment.purpose == SegmentPurpose::ToolResult
+        {
+            if let Some(value) = payload(&message.content) {
+                if let Some(rules) = value["active_rules"].as_array() {
+                    let active = store.list_active_rules()?;
+                    if rules.iter().any(|rule| {
+                        !active.iter().any(|current| {
+                            let (Some(start), Some(end)) =
+                                (rule["start"].as_u64(), rule["end"].as_u64())
+                            else {
+                                return false;
+                            };
+                            let total = current.content.chars().count() as u64;
+                            start <= end
+                                && end <= total
+                                && rule["total"].as_u64() == Some(total)
+                                && rule["body_hash"].as_str()
+                                    == Some(
+                                        crate::storage::knowledge::content_hash(&current.content)
+                                            .as_str(),
+                                    )
+                                && rule["id"].as_str() == Some(current.id.as_str())
+                                && rule["content"].as_str()
+                                    == Some(
+                                        current
+                                            .content
+                                            .chars()
+                                            .skip(start as usize)
+                                            .take((end - start) as usize)
+                                            .collect::<String>()
+                                            .as_str(),
+                                    )
+                        })
+                    }) {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
         if !matches!(message.role.as_str(), "system" | "tool") {
             continue;
         }
+        if let Some(value) = payload(&message.content) {
+            if value["narrative_memory"] == true && !store.narrative_context_current(&value)? {
+                return Ok(false);
+            }
+        }
         let candidates = crate::knowledge::candidates_in_context(std::slice::from_ref(message));
-        if crate::knowledge::current_candidates(store, &candidates)?.len() != candidates.len() {
+        let explicit = if crate::knowledge::select::explicit_read_receipt(message) {
+            candidates.as_slice()
+        } else {
+            &[]
+        };
+        if crate::knowledge::select::current_candidates_scoped(store, &candidates, explicit)?.len()
+            != candidates.len()
+        {
             return Ok(false);
         }
         for citation in candidates {
-            if !store.memory_page_auto_current(&citation.page_slug)? {
+            if !crate::knowledge::select::explicit_read_receipt(message)
+                && !store.memory_page_auto_current(&citation.page_slug)?
+            {
                 return Ok(false);
             }
             if let Some(snapshot) = &store.conversation_snapshot {
@@ -298,6 +299,12 @@ pub(crate) fn current(store: &Store, context: &[ContextMessage]) -> Result<bool>
         let Some(value) = payload(&message.content) else {
             return Ok(false);
         };
+        if value["narrative_memory"] == true {
+            if !store.narrative_context_current(&value)? {
+                return Ok(false);
+            }
+            continue;
+        }
         let Some(claim) = store.memory_claim(value["id"].as_str().unwrap_or(""))? else {
             return Ok(false);
         };
@@ -331,6 +338,47 @@ pub(crate) fn budget_receipts(
                 && segment.tokens_after > 0
                 && segment.omission_reason.is_none()
         });
+        if !included
+            && report.segments.iter().any(|segment| {
+                segment.segment.identity_hash.as_deref() == Some(hash(&identity(&claim)).as_str())
+                    && segment.omission_reason == Some("duplicate_active_rule")
+            })
+        {
+            let supporting_rules: Vec<_> = context
+                .iter()
+                .enumerate()
+                .filter(|(index, message)| {
+                    message.segment.origin == SegmentOrigin::Rules
+                        && message.segment.purpose == SegmentPurpose::ToolResult
+                        && report.segments.iter().any(|s| {
+                            s.segment_id == *index
+                                && s.tokens_after > 0
+                                && s.omission_reason.is_none()
+                        })
+                })
+                .filter_map(|(_, message)| payload(&message.content))
+                .filter_map(|value| {
+                    let rules: Vec<_> = value["active_rules"]
+                        .as_array()?
+                        .iter()
+                        .filter(|rule| {
+                            complete_rule_memory_hash(rule).as_deref()
+                                == Some(claim.body_hash.as_str())
+                        })
+                        .cloned()
+                        .collect();
+                    (!rules.is_empty()).then_some(rules)
+                })
+                .collect();
+            store.connection.execute(
+                "INSERT INTO knowledge_background_runs(id,task,input_key,status,started_at,finished_at,detail,result_count)
+                 VALUES(?1,'memory-injection-dedup',?2,'succeeded',?3,?3,?4,1)
+                 ON CONFLICT(id) DO NOTHING",
+                rusqlite::params![format!("{request}:{attempt}:{}",claim.id),format!("{}:{}",claim.id,claim.version),chrono::Utc::now().to_rfc3339(),
+                    json!({"reason":"duplicate_active_rule","claim_version":claim.version,"request_id":logical_request,
+                    "rules":supporting_rules}).to_string()],
+            )?;
+        }
         if included {
             store.memory_receipt(
                 logical_request,

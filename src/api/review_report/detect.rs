@@ -87,7 +87,7 @@ pub(crate) fn recover_interrupted_runs(store: &Store) -> Result<usize> {
 /// 一次后台 tick 的结果（Dart worker 只记日志/刷新，不做业务分支）。
 #[derive(Clone, Debug)]
 pub enum PeriodReportTickResult {
-    /// 未配置 AI provider：报告仍会生成，检测等待（静默重试）
+    /// 未配置 AI provider：报告仍会生成，检测/卡片生成等待（静默重试）
     NoProvider,
     /// 无事可做（报告齐、无待检测，或检测退避未到期）
     Idle,
@@ -98,7 +98,13 @@ pub enum PeriodReportTickResult {
         report_id: String,
         deviations: usize,
     },
-    /// 检测失败（已记账，退避后重试）
+    /// 向主对话流投递了一张目标对齐的周期回顾卡
+    CardDelivered {
+        period: String,
+        period_type: String,
+        message_id: String,
+    },
+    /// 检测/回顾卡生成失败（已记账，退避后重试）
     DetectFailed { report_id: String, error: String },
 }
 
@@ -145,17 +151,58 @@ pub fn tick_periodic_reports() -> Result<PeriodReportTickResult> {
     let Some(store) = crate::storage::Store::open_background(&config.database_path)? else {
         return Ok(PeriodReportTickResult::Idle);
     };
-    let Some(_sync_guard) = crate::sync::runtime::background_guard(&config, &store)? else {
+    let Some(_sync_guard) = crate::sync::runtime::local_processing_guard(&config, &store)? else {
         return Ok(PeriodReportTickResult::Idle);
     };
     if !store.background_processing_allowed()? {
         return Ok(PeriodReportTickResult::Idle);
     }
-    recover_interrupted_runs(&store)?;
+    let provider = crate::wiki::digest_provider(&store)?.map(|(p, _)| p);
+    tick_periodic_reports_at(&store, Local::now(), Utc::now(), provider.as_deref())
+}
+
+pub(crate) fn tick_periodic_reports_at(
+    store: &Store,
+    now_local: DateTime<Local>,
+    now_utc: DateTime<Utc>,
+    provider: Option<&dyn crate::ai::provider::AiProvider>,
+) -> Result<PeriodReportTickResult> {
+    recover_interrupted_runs(store)?;
+    let now_ms = now_utc.timestamp_millis();
+    let settings = super::settings::load_review_schedule_settings(store)?;
+
+    let mut card_needs_provider = false;
+    if detect_backoff().ready(now_ms) {
+        match super::chat_card::deliver_due_review_card(store, now_local, &settings, provider)? {
+            super::chat_card::CardTickOutcome::Delivered {
+                period_type,
+                period,
+                message_id,
+            } => {
+                detect_backoff().reset();
+                return Ok(PeriodReportTickResult::CardDelivered {
+                    period,
+                    period_type,
+                    message_id,
+                });
+            }
+            super::chat_card::CardTickOutcome::NoProvider => {
+                card_needs_provider = true;
+            }
+            super::chat_card::CardTickOutcome::Failed { ref_key, error } => {
+                detect_backoff().bump(now_ms);
+                return Ok(PeriodReportTickResult::DetectFailed {
+                    report_id: ref_key,
+                    error,
+                });
+            }
+            super::chat_card::CardTickOutcome::Idle => {}
+        }
+    }
 
     // 1) 生成：每个 tick 最多补一份（最新完整周期，幂等）。
-    for (period_type, period) in due_reports(Local::now()) {
-        let Some(report) = build_period_report(&store, period_type, period)? else {
+    for (period_type, period) in due_reports(now_local) {
+        let Some(report) = build_period_report(store, period_type, period)? else {
             continue; // 已存在（幂等）或空窗跳过。
         };
         let json = serde_json::to_string(&report).context("报告序列化")?;
@@ -165,7 +212,7 @@ pub fn tick_periodic_reports() -> Result<PeriodReportTickResult> {
             NaiveDate::parse_from_str(&report.period, "%F")?,
             period_type,
             &json,
-            Utc::now(),
+            now_utc,
         )? {
             return Ok(PeriodReportTickResult::Generated {
                 period: report.period.clone(),
@@ -175,21 +222,24 @@ pub fn tick_periodic_reports() -> Result<PeriodReportTickResult> {
         // insert 返回 false：并发 tick 抢先建好；下个 tick 检测接续。
     }
 
+    if card_needs_provider {
+        return Ok(PeriodReportTickResult::NoProvider);
+    }
+
     // 2) 检测：最旧的一份「尚未检测」；退避未到期或无 provider 则等待。
-    let now_ms = Utc::now().timestamp_millis();
     if !detect_backoff().ready(now_ms) {
         return Ok(PeriodReportTickResult::Idle);
     }
     let Some((report_id, _)) = store.pending_deviation_report_ids()?.into_iter().next() else {
         return Ok(PeriodReportTickResult::Idle);
     };
-    let Some((provider, _model)) = crate::wiki::digest_provider(&store)? else {
+    let Some(provider) = provider else {
         return Ok(PeriodReportTickResult::NoProvider);
     };
-    let run_id = start_run(&store, "period-report-detect", &report_id)?;
-    match detect_deviation(&store, &report_id, provider.as_ref()) {
+    let run_id = start_run(store, "period-report-detect", &report_id)?;
+    match detect_deviation(store, &report_id, provider) {
         Ok(count) => {
-            finish_run(&store, &run_id, "succeeded", None, Some(count as i64))?;
+            finish_run(store, &run_id, "succeeded", None, Some(count as i64))?;
             detect_backoff().reset();
             Ok(PeriodReportTickResult::Detected {
                 report_id,
@@ -198,7 +248,7 @@ pub fn tick_periodic_reports() -> Result<PeriodReportTickResult> {
         }
         Err(error) => {
             let message = format!("{error:#}");
-            finish_run(&store, &run_id, "failed", Some(message.as_str()), None)?;
+            finish_run(store, &run_id, "failed", Some(message.as_str()), None)?;
             detect_backoff().bump(now_ms);
             Ok(PeriodReportTickResult::DetectFailed {
                 report_id,

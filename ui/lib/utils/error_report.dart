@@ -26,7 +26,15 @@ import 'package:flutter/foundation.dart';
 /// 半开状态，排障时比全关更容易把人带偏。
 @visibleForTesting
 bool debugLoggingEnabled([Map<String, String>? env]) =>
-    (env ?? Platform.environment).containsKey('ELSEWHEN_DEBUG');
+    (env ?? debugErrorEnv ?? Platform.environment).containsKey(
+      'ELSEWHEN_DEBUG',
+    );
+
+@visibleForTesting
+Map<String, String>? debugErrorEnv;
+
+@visibleForTesting
+void Function(String line)? debugErrorLogWriter;
 
 /// 剥掉常见异常外壳（`AnyhowException(...)`、`Exception: ` 等），提取真实原因。
 ///
@@ -103,19 +111,23 @@ String stripErrorShell(Object? error, {bool stripExceptionPrefix = true}) {
 /// 刻意写给用户看的中文，其余是内部失败。任何启发式（无换行 / 无
 /// `Caused by` / 无 `SELECT`）都会在某天放行一条长得干净的内部错误，
 /// 而且没人会发现。所以这里是**人逐站点确认**，默认方向选安全的那一侧。
+/// [log] 为 false 时只做安全文案格式化，不再写 stderr（供 `Widget.build`
+/// 渲染已持久化或已捕获的错误时使用，避免每次重绘反复刷屏）。
 String reportUiError(
   String context,
   Object error, {
   StackTrace? stack,
   String? userMessage,
   bool showDetail = false,
+  bool log = true,
 }) {
-  if (debugLoggingEnabled()) {
+  if (log && debugLoggingEnabled()) {
     final now = DateTime.now().toIso8601String();
+    final write = debugErrorLogWriter ?? stderr.writeln;
     try {
-      stderr.writeln('[$now][ui] $context 失败：$error');
+      write('[$now][ui] $context 失败：$error');
       if (stack != null) {
-        stderr.writeln('[$now][ui] $context 堆栈：$stack');
+        write('[$now][ui] $context 堆栈：$stack');
       }
     } catch (_) {
       // 诊断是旁路：日志写失败绝不能把主流程带崩。

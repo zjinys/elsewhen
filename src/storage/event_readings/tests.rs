@@ -283,7 +283,6 @@ fn membership_revocation_and_processor_round_trip_reject_late_results() {
     for sql in [
         "UPDATE sync_members SET active=0; UPDATE sync_members SET active=1;",
         "UPDATE sync_replica SET processor_device_id='b'; UPDATE sync_replica SET processor_device_id='a';",
-        "INSERT INTO sync_processor_state(singleton,state) VALUES(1,'relinquished'); UPDATE sync_processor_state SET state='active';",
     ] {
         let f = Fixture::new(true);
         f.prepare(0, 2);

@@ -158,6 +158,14 @@ impl Store {
         draft: &WikiPageDraft,
         policy: ContentPolicy,
     ) -> Result<WikiUpsertOutcome> {
+        anyhow::ensure!(draft.kind != "work_item", "task_discussion_reserved");
+        if let Some(existing) = self.get_wiki_page(&draft.slug)? {
+            anyhow::ensure!(
+                existing.kind != "work_item"
+                    && !existing.tags.iter().any(|t| t.starts_with("work-item-id:")),
+                "task_discussion_reserved"
+            );
+        }
         let mut resolved = draft.clone();
         if matches!(draft.kind.as_str(), "source" | "note") {
             if let Some(existing) =
@@ -166,6 +174,7 @@ impl Store {
                 resolved.slug = existing.slug;
             }
         }
+        resolved.tags = crate::wiki::tags::normalize(&resolved.tags);
         let draft = &resolved;
         let now = chrono::Utc::now().to_rfc3339();
         let tags_raw = serde_json::to_string(&draft.tags)?;
@@ -376,17 +385,7 @@ impl Store {
         let page = self
             .get_wiki_page(slug)?
             .with_context(|| format!("知识页不存在: {slug}"))?;
-        let mut cleaned: Vec<String> = Vec::new();
-        for raw in tags {
-            let t = raw.trim().trim_start_matches('#').trim().to_string();
-            if t.is_empty() || cleaned.contains(&t) {
-                continue;
-            }
-            cleaned.push(t);
-            if cleaned.len() >= 24 {
-                break;
-            }
-        }
+        let cleaned = crate::wiki::tags::normalize(tags);
         let now = chrono::Utc::now().to_rfc3339();
         let tags_raw = serde_json::to_string(&cleaned)?;
         let transaction = self.begin_write_transaction()?;

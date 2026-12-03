@@ -9,15 +9,36 @@ class _WorkItemPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final todos = ref.watch(todosProvider).value ?? const <Todo>[];
-    Todo? todo;
-    for (final item in todos) {
-      if (item.relatedWikiSlug == page.slug) {
-        todo = item;
-        break;
-      }
+    if (page.kind != 'work_item') return const SizedBox.shrink();
+    final owner = ref.watch(discussionTodoProvider(page.id));
+    if (owner.isLoading) return const LinearProgressIndicator();
+    if (owner.hasError) return Text(context.l10n.taskDiscussionUnavailable);
+    final todo = owner.value;
+    if (todo == null) {
+      final taskId = page.contentType?.startsWith('todo:') == true
+          ? page.contentType!.substring(5)
+          : null;
+      return Wrap(
+        children: [
+          Text(context.l10n.taskDeleted),
+          if (taskId != null)
+            TextButton(
+              onPressed: () => showTaskResults(
+                context,
+                Todo(
+                  id: taskId,
+                  title: page.title,
+                  status: TodoStatus.archived,
+                  priority: 'normal',
+                  createdAt: page.createdAt,
+                  updatedAt: page.updatedAt,
+                ),
+              ),
+              child: Text(context.l10n.taskResults),
+            ),
+        ],
+      );
     }
-    if (todo == null) return const SizedBox.shrink();
     final workItem = todo;
     final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
 
@@ -56,6 +77,31 @@ class _WorkItemPanel extends ConsumerWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        Text(context.l10n.taskLiveState),
+        if (workItem.relatedWikiSlug != null)
+          TextButton.icon(
+            icon: const Icon(Icons.menu_book_outlined),
+            label: Text(context.l10n.taskReference),
+            onPressed: () async {
+              try {
+                final reference = await repo.getWikiPage(
+                  workItem.relatedWikiSlug!,
+                );
+                if (!context.mounted) return;
+                if (reference == null)
+                  throw StateError(context.l10n.taskDiscussionUnavailable);
+                openWikiPageTab(ref, reference);
+              } catch (error) {
+                if (context.mounted)
+                  showAppError(context, context.l10n.open, error);
+              }
+            },
+          ),
+        TextButton.icon(
+          icon: const Icon(Icons.fact_check_outlined),
+          label: Text(context.l10n.taskResults),
+          onPressed: () => showTaskResults(context, workItem),
+        ),
         PopupMenuButton<String>(
           tooltip: context.l10n.workItemUpdateStatus,
           onSelected: (status) => updateStatus(status),
@@ -256,9 +302,8 @@ class _EntityMergeControls extends ConsumerWidget {
         .toList();
     if (!context.mounted) return;
     if (pages.isEmpty) {
-      FeedbackToast.of(context).show(
-        SnackBar(content: Text(context.l10n.entityNoMergeCandidates)),
-      );
+      FeedbackToast.of(context)
+          .show(SnackBar(content: Text(context.l10n.entityNoMergeCandidates)));
       return;
     }
     String target = pages.first.slug;
@@ -381,9 +426,8 @@ class _EntityMergeControls extends ConsumerWidget {
       await repo.undoEntityMerge(page.slug);
       _refresh(ref, targetSlug);
       if (context.mounted) {
-        FeedbackToast.of(
-          context,
-        ).show(SnackBar(content: Text(context.l10n.entityMergeUndone)));
+        FeedbackToast.of(context)
+            .show(SnackBar(content: Text(context.l10n.entityMergeUndone)));
       }
     } catch (error) {
       if (context.mounted) {
@@ -410,7 +454,7 @@ class _EntityRelatedTodos extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!const ['person', 'project', 'topic'].contains(page.kind)) {
+    if (page.kind == 'work_item') {
       return const SizedBox.shrink();
     }
     final todos = (ref.watch(todosProvider).value ?? const <Todo>[])

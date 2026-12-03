@@ -219,6 +219,7 @@ extension WikiPageRefX on WikiPageRef {
       'case': AppLocalizationsZh().pageKindCase,
       'principle': AppLocalizationsZh().pageKindPrinciple,
       'series': AppLocalizationsZh().pageKindSeries,
+      'query_result': '查询整理',
       'source': AppLocalizationsZh().wikiSources,
     };
     return labels[kind] ?? kind;

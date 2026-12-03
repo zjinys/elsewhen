@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show TextSelection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state_holder.dart';
@@ -443,6 +444,9 @@ final messagesProvider = FutureProvider<List<Message>>((ref) async {
 
   ref.watch(syncArrivalRevisionProvider);
   ref.watch(habitNudgeRevisionProvider);
+  ref.watch(scoutBriefRevisionProvider);
+  ref.watch(periodReviewRevisionProvider);
+  ref.watch(ruleReviewRevisionProvider);
   final repo = ref.read(conversationRepositoryProvider);
   return await repo.getMessages(conversationId);
 });
@@ -450,12 +454,115 @@ final messagesProvider = FutureProvider<List<Message>>((ref) async {
 final pendingActionsProvider = FutureProvider<List<dynamic>>((ref) async {
   final conversationId = ref.watch(selectedConversationIdProvider);
   if (conversationId == null) return const [];
+  ref.watch(ruleReviewRevisionProvider);
   return ref
       .read(conversationRepositoryProvider)
       .listPendingActions(conversationId);
 });
 
-/// Message input provider
-final messageInputProvider = NotifierProvider<StateHolder<String>, String>(
-  () => StateHolder(''),
-);
+/// 对话输入框草稿（仅内存，按 conversationId 隔离）：切到其他页面再切回
+/// 对话、或切换会话时保留尚未发送的文本、光标位置与记事模式。
+@immutable
+class ConversationInputDraft {
+  const ConversationInputDraft({
+    this.text = '',
+    this.selection = const TextSelection.collapsed(offset: 0),
+    this.recordMode = false,
+  });
+
+  final String text;
+  final TextSelection selection;
+  final bool recordMode;
+
+  bool get isEmpty => text.isEmpty && !recordMode;
+
+  ConversationInputDraft copyWith({
+    String? text,
+    TextSelection? selection,
+    bool? recordMode,
+  }) {
+    return ConversationInputDraft(
+      text: text ?? this.text,
+      selection: selection ?? this.selection,
+      recordMode: recordMode ?? this.recordMode,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ConversationInputDraft &&
+        other.text == text &&
+        other.selection == selection &&
+        other.recordMode == recordMode;
+  }
+
+  @override
+  int get hashCode => Object.hash(text, selection, recordMode);
+}
+
+class ConversationDraftNotifier
+    extends Notifier<Map<String, ConversationInputDraft>> {
+  @override
+  Map<String, ConversationInputDraft> build() => const {};
+
+  ConversationInputDraft draftOf(String conversationId) =>
+      state[conversationId] ?? const ConversationInputDraft();
+
+  void saveValue(
+    String conversationId, {
+    required String text,
+    required TextSelection selection,
+  }) {
+    if (!ref.mounted) return;
+    final current = state[conversationId] ?? const ConversationInputDraft();
+    final normalizedSelection = selection.isValid
+        ? TextSelection(
+            baseOffset: selection.baseOffset.clamp(0, text.length),
+            extentOffset: selection.extentOffset.clamp(0, text.length),
+          )
+        : (current.text == text && current.selection.isValid
+              ? current.selection
+              : TextSelection.collapsed(offset: text.length));
+    _write(
+      conversationId,
+      current.copyWith(text: text, selection: normalizedSelection),
+    );
+  }
+
+  void setRecordMode(String conversationId, bool recordMode) {
+    if (!ref.mounted) return;
+    final current = state[conversationId] ?? const ConversationInputDraft();
+    _write(conversationId, current.copyWith(recordMode: recordMode));
+  }
+
+  void clearText(String conversationId) {
+    if (!ref.mounted) return;
+    final current = state[conversationId];
+    if (current == null) return;
+    _write(
+      conversationId,
+      current.copyWith(
+        text: '',
+        selection: const TextSelection.collapsed(offset: 0),
+      ),
+    );
+  }
+
+  void _write(String conversationId, ConversationInputDraft next) {
+    final current = state[conversationId];
+    if (next.isEmpty) {
+      if (current == null) return;
+      state = Map<String, ConversationInputDraft>.from(state)
+        ..remove(conversationId);
+      return;
+    }
+    if (current == next) return;
+    state = {...state, conversationId: next};
+  }
+}
+
+final conversationDraftProvider =
+    NotifierProvider<
+      ConversationDraftNotifier,
+      Map<String, ConversationInputDraft>
+    >(ConversationDraftNotifier.new);

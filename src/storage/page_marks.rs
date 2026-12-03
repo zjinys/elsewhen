@@ -20,6 +20,7 @@ pub struct PageMark {
     pub active: bool,
     pub created_at: String,
     pub updated_at: String,
+    pub revision: i64,
 }
 
 // FFI 文本传输面（frb 不走 pub(crate) 类型）。
@@ -51,13 +52,82 @@ fn row_to_mark(row: &rusqlite::Row) -> rusqlite::Result<PageMark> {
         active: row.get::<_, i64>(6)? != 0,
         created_at: row.get(7)?,
         updated_at: row.get(8)?,
+        revision: row.get(9)?,
     })
 }
 
 impl Store {
+    pub(crate) fn install_page_checkpoint(
+        &self,
+        conversation: &str,
+        boundary: &str,
+        summary: &str,
+        expected: Option<&PageMark>,
+    ) -> Result<String> {
+        let transaction = self.begin_write_transaction()?;
+        crate::ai::generation::check(self)?;
+        let current = self.active_page_mark(conversation)?;
+        anyhow::ensure!(
+            current.as_ref().map(|mark| (&mark.id, mark.revision))
+                == expected.map(|mark| (&mark.id, mark.revision)),
+            "压缩检查点已变化，拒绝安装旧候选"
+        );
+        let node = self
+            .summary_node_by_id(conversation, summary)?
+            .context("压缩摘要不存在")?;
+        let history = self.list_messages(conversation)?;
+        let end = history
+            .iter()
+            .position(|message| message.id == boundary)
+            .context("压缩边界不存在")?;
+        ensure_page_boundary(&history, end)?;
+        let mut candidate = current.clone().unwrap_or(PageMark {
+            id: String::new(),
+            conversation_id: conversation.into(),
+            boundary_message_id: boundary.into(),
+            summary_node_id: summary.into(),
+            override_json: None,
+            kind: "auto".into(),
+            active: true,
+            created_at: String::new(),
+            updated_at: String::new(),
+            revision: 0,
+        });
+        if let Some(mark) = current.as_ref().filter(|mark| mark.override_json.is_some()) {
+            anyhow::ensure!(
+                mark.boundary_message_id != boundary
+                    && node.protected.iter().any(|item| item.mark_id == mark.id
+                        && item.basis == super::chat_summaries::protected_basis(mark)),
+                "人工摘要须保留原编辑版本"
+            );
+            candidate.override_json = None;
+        }
+        candidate.summary_node_id = node.id;
+        candidate.boundary_message_id = boundary.into();
+        anyhow::ensure!(
+            candidate.override_json.is_none(),
+            "人工摘要须保留原编辑版本"
+        );
+        crate::ai::summary::render_prefix_mark(self, &candidate, &history[..=end])?;
+        let id = if let Some(mark) = current.filter(|mark| mark.boundary_message_id == boundary) {
+            let changed = self.connection.execute(
+                "UPDATE conversation_page_marks SET summary_node_id=?2,revision=revision+1,updated_at=?3 WHERE id=?1 AND revision=?4 AND active=1",
+                params![mark.id, summary, chrono::Utc::now().to_rfc3339(), mark.revision],
+            )?;
+            anyhow::ensure!(changed == 1, "压缩检查点版本冲突");
+            mark.id
+        } else {
+            self.create_page_mark(conversation, boundary, summary, "auto")?
+        };
+        if let Some(transaction) = transaction {
+            transaction.commit()?;
+        }
+        Ok(id)
+    }
+
     pub(crate) fn list_page_marks(&self, conversation_id: &str) -> Result<Vec<PageMark>> {
         let mut statement = self.connection.prepare(
-            "SELECT id,conversation_id,boundary_message_id,summary_node_id,override_json,kind,active,created_at,updated_at
+            "SELECT id,conversation_id,boundary_message_id,summary_node_id,override_json,kind,active,created_at,updated_at,revision
              FROM conversation_page_marks WHERE conversation_id=?1 ORDER BY created_at DESC, id DESC",
         )?;
         let rows = statement.query_map([conversation_id], row_to_mark)?;
@@ -70,7 +140,7 @@ impl Store {
         Ok(self
             .connection
             .query_row(
-                "SELECT id,conversation_id,boundary_message_id,summary_node_id,override_json,kind,active,created_at,updated_at
+                "SELECT id,conversation_id,boundary_message_id,summary_node_id,override_json,kind,active,created_at,updated_at,revision
                  FROM conversation_page_marks WHERE conversation_id=?1 AND active=1
                  ORDER BY created_at DESC, id DESC LIMIT 1",
                 [conversation_id],
@@ -84,7 +154,7 @@ impl Store {
         Ok(self
             .connection
             .query_row(
-                "SELECT id,conversation_id,boundary_message_id,summary_node_id,override_json,kind,active,created_at,updated_at
+                "SELECT id,conversation_id,boundary_message_id,summary_node_id,override_json,kind,active,created_at,updated_at,revision
                  FROM conversation_page_marks WHERE id=?1",
                 [id],
                 row_to_mark,
@@ -153,7 +223,7 @@ impl Store {
             serde_json::from_str(body_json).context("编辑后的摘要不是合法的结构化 JSON")?;
         body.validate().context("编辑后的摘要未通过校验")?;
         let updated = self.connection.execute(
-            "UPDATE conversation_page_marks SET override_json=?2, updated_at=?3 WHERE id=?1",
+            "UPDATE conversation_page_marks SET override_json=?2, revision=revision+1, updated_at=?3 WHERE id=?1",
             params![id, body_json, chrono::Utc::now().to_rfc3339()],
         )?;
         if updated == 0 {
@@ -164,12 +234,19 @@ impl Store {
 
     /// 撤销：置 active=0。原文与 wiki 均不受影响。
     pub(crate) fn set_page_mark_active(&self, id: &str, active: bool) -> Result<()> {
+        let transaction = self.begin_write_transaction()?;
         let updated = self.connection.execute(
-            "UPDATE conversation_page_marks SET active=?2, updated_at=?3 WHERE id=?1",
+            "UPDATE conversation_page_marks SET active=?2, revoked=1-?2, revision=revision+1, updated_at=?3 WHERE id=?1",
             params![id, active as i64, chrono::Utc::now().to_rfc3339()],
         )?;
         if updated == 0 {
             bail!("未找到翻篇标记（id={id}）");
+        }
+        if !active {
+            self.connection.execute("UPDATE conversation_page_marks SET active=0,revision=revision+1 WHERE active=1 AND summary_node_id IN (SELECT node.id FROM chat_summary_nodes node,json_each(node.protected_json) item WHERE json_extract(item.value,'$.mark_id')=?1)", [id])?;
+        }
+        if let Some(transaction) = transaction {
+            transaction.commit()?;
         }
         Ok(())
     }
@@ -183,8 +260,16 @@ impl Store {
         marks
             .iter()
             .map(|mark| {
-                let (summary_preview, body_json) =
-                    crate::ai::summary::render_mark_text(self, mark)?;
+                let (summary_preview, body_json) = match crate::ai::summary::render_mark_text(self, mark) {
+                    Ok(rendered) => rendered,
+                    Err(_) => {
+                        let body = match &mark.override_json {
+                            Some(body) => body.clone(),
+                            None => self.connection.query_row("SELECT body_json FROM chat_summary_nodes WHERE id=?1 AND conversation_id=?2", params![mark.summary_node_id,conversation_id], |row| row.get::<_,String>(0))?,
+                        };
+                        (format!("历史摘要（当前依据不可用，不作为有效事实）：{body}"),body)
+                    }
+                };
                 Ok(PageMarkRow {
                     id: mark.id.clone(),
                     conversation_id: mark.conversation_id.clone(),

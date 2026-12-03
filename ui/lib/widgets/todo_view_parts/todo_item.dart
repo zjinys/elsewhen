@@ -7,6 +7,7 @@ class _TodoItem extends StatelessWidget {
   final VoidCallback onToggle;
   final VoidCallback onDelete;
   final VoidCallback onEdit;
+  final VoidCallback onResults;
   final VoidCallback? onOpenWiki;
   final VoidCallback? onOpenWorkItem;
 
@@ -15,6 +16,7 @@ class _TodoItem extends StatelessWidget {
     required this.onToggle,
     required this.onDelete,
     required this.onEdit,
+    required this.onResults,
     this.onOpenWiki,
     this.onOpenWorkItem,
   });
@@ -175,6 +177,8 @@ class _TodoItem extends StatelessWidget {
                 color: AppTheme.surface2,
                 onSelected: (action) {
                   switch (action) {
+                    case 'results':
+                      onResults();
                     case 'edit':
                       onEdit();
                     case 'delete':
@@ -182,6 +186,10 @@ class _TodoItem extends StatelessWidget {
                   }
                 },
                 itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'results',
+                    child: Text(context.l10n.taskResults),
+                  ),
                   PopupMenuItem(
                     value: 'edit',
                     child: Row(

@@ -24,9 +24,40 @@ const LEGACY_DB_FILE_NAME: &str = "events.db";
 /// 报错**，把「一个进程内无法隔离多个 suite」这个真实约束摆到台面上，而不是随机 BUSY。
 struct PinnedConfig {
     config: AppConfig,
+    local_credentials: Option<(String, i64, [u8; 32])>,
     _dataset_lease: Option<crate::sync::datasets::DatasetUseLease>,
 }
 static PINNED: RwLock<Option<PinnedConfig>> = RwLock::new(None);
+
+pub(crate) fn remember_local_credentials(
+    database: &Path,
+    installation: &str,
+    revision: i64,
+    master: [u8; 32],
+) -> bool {
+    let mut pinned = PINNED.write().unwrap_or_else(|error| error.into_inner());
+    let Some(context) = pinned
+        .as_mut()
+        .filter(|context| context.config.database_path == database)
+    else {
+        return false;
+    };
+    context.local_credentials = Some((installation.to_owned(), revision, master));
+    true
+}
+
+pub(crate) fn local_credentials(
+    database: &Path,
+    installation: &str,
+    revision: i64,
+) -> Option<[u8; 32]> {
+    let pinned = PINNED.read().unwrap_or_else(|error| error.into_inner());
+    let context = pinned
+        .as_ref()
+        .filter(|context| context.config.database_path == database)?;
+    let (saved_installation, saved_revision, master) = context.local_credentials.as_ref()?;
+    (saved_installation == installation && *saved_revision == revision).then_some(*master)
+}
 
 fn read_pinned() -> Option<AppConfig> {
     // 锁中毒（持有期间 panic）不阻断后续调用，取回内层值继续即可。
@@ -114,6 +145,7 @@ impl AppConfig {
         };
         *PINNED.write().unwrap_or_else(|e| e.into_inner()) = Some(PinnedConfig {
             config: cfg.clone(),
+            local_credentials: None,
             _dataset_lease: dataset_lease,
         });
         Ok(cfg)

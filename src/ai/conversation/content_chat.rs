@@ -1,6 +1,5 @@
 //! 内容对话（圈式闲聊生成，实体平移）。
 use super::*;
-use crate::ai::provider::{OpenAiCompatibleProvider, TokenUsage};
 use crate::storage::Store;
 use anyhow::{Context, Result};
 
@@ -29,21 +28,61 @@ pub fn generate_content_chat(
         .map(|m| m.content.clone())
         .collect::<Vec<_>>();
     let _scope = store.content_chat_prompt_scope(current, &earlier)?;
-    let mut context = vec![ContextMessage::new(
-        "system",
-        format!(
-            "{}\n\n{}\n\n{}\n\n{}",
-            store.prompt_for_run("chat.personal.policy")?,
-            store.prompt_for_run("chat.fixed_contract")?,
-            store.output_language_directive(true)?,
-            store.render_execution_instruction("content_mentor", &[("content", content.into())])?,
-        ),
-    )];
-    for m in messages {
-        context.push(ContextMessage::new(&m.role, m.content.clone()));
-    }
+    let make_context = |material: &str| -> Result<Vec<ContextMessage>> {
+        let mut context = vec![ContextMessage::new(
+            "system",
+            format!(
+                "{}\n\n{}\n\n{}\n\n{}",
+                store.prompt_for_run("chat.personal.policy")?,
+                store.prompt_for_run("chat.fixed_contract")?,
+                store.output_language_directive(true)?,
+                store.render_execution_instruction(
+                    "content_mentor",
+                    &[("content", material.into())]
+                )?,
+            ),
+        )];
+        for m in messages {
+            context.push(ContextMessage::new(&m.role, m.content.clone()));
+        }
 
-    generate_content_reply(context, store)
+        Ok(context)
+    };
+    let (provider, name) = content_provider(store)?;
+    let mut context = make_context(content)?;
+    if !provider.fits_request(&context)? {
+        let version = crate::storage::knowledge::content_hash(content);
+        let fixed = make_context(&format!("source_sha256={version}"))?;
+        if !provider.fits_request(&fixed)? {
+            return Ok(format!(
+                "{} [0..{}] source_sha256={version}",
+                if store.run_language()?.response.locale == "en" {
+                    "The question and conversation exceed the channel budget. Unread source range:"
+                } else {
+                    "提问与对话历史超过渠道容量。资料尚未读取，范围为"
+                },
+                content.chars().count()
+            ));
+        }
+        let material =
+            super::page_tasks::summarize_material_ranges(store, content, provider.as_ref(), &name)?;
+        if !material.complete {
+            return Ok(material.content);
+        }
+        let material = material.content;
+        context = make_context(&format!("source_sha256={version}\n{material}"))?;
+        if !provider.fits_request(&context)? {
+            return Ok(format!(
+                "{}\nsource_sha256={version}\n{material}",
+                if store.run_language()?.response.locale == "en" {
+                    "The combined material exceeds the answer budget. The generated range summaries follow; the overall conclusion remains unverified."
+                } else {
+                    "所有分段归纳合计超过回答窗口。以下为已生成的分段摘要，整体结论仍待核实。"
+                }
+            ));
+        }
+    }
+    generate_content_reply(context, store, provider.as_ref(), &name)
 }
 
 /// Formatting preserves source language regardless of the chat response policy.
@@ -60,51 +99,44 @@ pub(crate) fn format_import_content(content: &str, store: &Store) -> Result<Stri
         ),
         ContextMessage::new("user", content),
     ];
-    generate_content_reply(context, store)
+    let (provider, name) = content_provider(store)?;
+    generate_content_reply(context, store, provider.as_ref(), &name)
 }
 
-fn generate_content_reply(context: Vec<ContextMessage>, store: &Store) -> Result<String> {
-    // Provider 未返回 usage 时的本地兜底：prompt 按上下文估算
-    let prompt_tokens_estimate: u64 = context
-        .iter()
-        .map(|m| estimate_tokens(&m.content) as u64)
-        .sum();
-
-    // 内容对话跟随应用当前的默认 provider（OpenAI 兼容）
+fn content_provider(store: &Store) -> Result<(Box<dyn super::provider::AiProvider>, String)> {
     let ai_config = store
         .active_ai_provider_config()?
         .context("No active AI provider configuration")?;
-    let provider_config = super::provider::OpenAiCompatibleConfig {
-        base_url: ai_config.base_url,
-        api_key: ai_config.api_key,
-        model: ai_config.model,
-        temperature: 0.7,
-        max_tokens: None,
-        context_window: Some(ai_config.context_window.map(|w| w.min(32768) as u32).unwrap_or(32768)),
-    };
-    let provider = OpenAiCompatibleProvider::new(provider_config.clone())?
-        // 推文/内容处理也是对话型短输出，用低预留档给输入让位。
-        .with_output_reserve(crate::ai::budget::chat_output(&provider_config.model));
-
-    let reply = provider.generate_reply(context)?;
-    let completion_tokens_estimate = estimate_tokens(&reply.content) as u64;
-    let usage = match reply.usage {
-        Some(u) => u,
-        None => TokenUsage {
-            prompt_tokens: prompt_tokens_estimate,
-            completion_tokens: completion_tokens_estimate,
-            total_tokens: prompt_tokens_estimate + completion_tokens_estimate,
-
-            prompt_cached_tokens: None,
-        },
-    };
-    store.record_token_usage(
-        None,
-        usage.prompt_tokens as i64,
-        usage.completion_tokens as i64,
-        usage.total_tokens as i64,
-        reply.model.as_deref(),
+    let capacity = crate::ai::capacity::RequestCapacity::for_config(&ai_config)?;
+    let provider = super::provider::configured_provider(
+        store,
+        &ai_config,
+        Some(crate::ai::budget::chat_output_for_window(
+            &ai_config.model,
+            capacity.window,
+        )),
     )?;
+
+    Ok((provider, ai_config.name))
+}
+
+fn generate_content_reply(
+    context: Vec<ContextMessage>,
+    store: &Store,
+    provider: &dyn super::provider::AiProvider,
+    name: &str,
+) -> Result<String> {
+    let _scope = super::generation::ExecutionScope::enter(store);
+    let reply = super::generation::request(store, provider, name, context, None)?;
+    if let Some(usage) = &reply.usage {
+        store.record_token_usage(
+            None,
+            i64::try_from(usage.prompt_tokens)?,
+            i64::try_from(usage.completion_tokens)?,
+            i64::try_from(usage.total_tokens)?,
+            reply.model.as_deref(),
+        )?;
+    }
 
     // 单轮直答没有 agent 循环兜底：模型若夹带工具协议文本，至少不能原样漏给用户。
     Ok(strip_tool_protocol_residue(&reply.content))

@@ -217,6 +217,14 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
 
+    pub(crate) fn list_all_goals(&self) -> Result<Vec<Goal>> {
+        let sql = format!("SELECT {SELECT_COLUMNS} FROM goals ORDER BY id");
+        let mut statement = self.connection.prepare(&sql)?;
+        Ok(statement
+            .query_map([], row_to_goal)?
+            .collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
     /// 根据 ID 获取单个目标详情
     pub fn get_goal(&self, id: &str) -> Result<Option<Goal>> {
         let sql = format!("SELECT {SELECT_COLUMNS} FROM goals WHERE id=?1");

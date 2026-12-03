@@ -103,7 +103,7 @@ fn cached_resnapshot_claim_is_reissued_on_the_next_tick_without_waiting_for_stal
         .submit_input_as_event(&"multi-chunk original ".repeat(200_000), "capture", None)
         .unwrap();
     a.store.connection.execute("INSERT INTO sync_member_state(device_id,confirmed_sequence,needs_resnapshot) VALUES('b',0,1)",[]).unwrap();
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
+    let claim = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
     let plane = MemBlob::new();
     let key = ContentKey::generate().unwrap();
     let signer = DeviceIdentity::generate().unwrap();
@@ -120,7 +120,7 @@ fn cached_resnapshot_claim_is_reissued_on_the_next_tick_without_waiting_for_stal
     a.store
         .submit_input_as_event("keep using the source", "capture", None)
         .unwrap();
-    let next = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
+    let next = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
     assert_eq!(next.snapshot_id, claim.snapshot_id);
     assert_eq!(export_state(&a.store, &claim.snapshot_id), "building");
 }

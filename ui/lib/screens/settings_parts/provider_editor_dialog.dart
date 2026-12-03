@@ -11,6 +11,8 @@ class _ProviderDraft {
   final String model;
   final String apiKey;
   final double temperature;
+  final int? contextWindow;
+  final int? maxTokens;
 
   _ProviderDraft({
     required this.name,
@@ -19,6 +21,8 @@ class _ProviderDraft {
     required this.model,
     required this.apiKey,
     required this.temperature,
+    required this.contextWindow,
+    required this.maxTokens,
   });
 }
 
@@ -43,9 +47,13 @@ class _ProviderEditorDialog extends StatefulWidget {
     required this.initialProviderType,
     required this.initialHasApiKey,
     this.initialSecretName,
+    this.initialContextWindow,
+    this.initialMaxTokens,
   });
 
   final String? initialSecretName;
+  final int? initialContextWindow;
+  final int? initialMaxTokens;
   final bool isNew;
   final bool isDuplicate;
   final String initialName;
@@ -75,6 +83,8 @@ class _ProviderEditorDialogState extends State<_ProviderEditorDialog> {
   // 密钥不回填明文：留空即保留原 key（新建则必填）
   late final TextEditingController _apiKey;
   late final TextEditingController _temperature;
+  late final TextEditingController _contextWindow;
+  late final TextEditingController _maxTokens;
   late String _providerType;
   bool _saving = false;
   String? _error;
@@ -95,6 +105,12 @@ class _ProviderEditorDialogState extends State<_ProviderEditorDialog> {
       text: widget.initialTemperature.toString(),
     );
     _providerType = widget.initialProviderType;
+    _contextWindow = TextEditingController(
+      text: widget.initialContextWindow?.toString() ?? '',
+    );
+    _maxTokens = TextEditingController(
+      text: widget.initialMaxTokens?.toString() ?? '',
+    );
     if (_useSecret) _readSecretTitle();
   }
 
@@ -172,6 +188,8 @@ class _ProviderEditorDialogState extends State<_ProviderEditorDialog> {
     _model.dispose();
     _apiKey.dispose();
     _temperature.dispose();
+    _contextWindow.dispose();
+    _maxTokens.dispose();
     super.dispose();
   }
 
@@ -284,8 +302,20 @@ class _ProviderEditorDialogState extends State<_ProviderEditorDialog> {
                 ),
               ),
               const SizedBox(height: 12),
-              // 输出上限与上下文窗口由系统按模型自动决定（不提供输入框）：
-              // 用户无法预知各模型的合适值，误填小值只会导致截断。
+              _UsageFonts._buildTextField(
+                label: context.l10n.contextWindow,
+                hint: context.l10n.contextWindowHint,
+                keyboardType: TextInputType.number,
+                controller: _contextWindow,
+              ),
+              const SizedBox(height: 12),
+              _UsageFonts._buildTextField(
+                label: context.l10n.maximumOutput,
+                hint: context.l10n.optional,
+                keyboardType: TextInputType.number,
+                controller: _maxTokens,
+              ),
+              const SizedBox(height: 12),
               _UsageFonts._buildTextField(
                 label: 'Temperature',
                 hint: '0.7',
@@ -330,6 +360,12 @@ class _ProviderEditorDialogState extends State<_ProviderEditorDialog> {
                         ? '{{secret:$_selectedSecret}}'
                         : _apiKey.text.trim(),
                     temperature: double.tryParse(_temperature.text) ?? 0.7,
+                    contextWindow: _contextWindow.text.trim().isEmpty
+                        ? null
+                        : int.tryParse(_contextWindow.text.trim()) ?? 0,
+                    maxTokens: _maxTokens.text.trim().isEmpty
+                        ? null
+                        : int.tryParse(_maxTokens.text.trim()) ?? 0,
                   );
                   final validationError = draft.name.isEmpty
                       ? context.l10n.providerNameMissing

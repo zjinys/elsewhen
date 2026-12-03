@@ -30,6 +30,8 @@ pub struct TodoRecord {
     pub reminder: bool,
     pub related_event_id: Option<String>,
     pub related_wiki_slug: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub discussion_page_id: Option<String>,
     pub note: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -218,6 +220,12 @@ impl PlanRecord {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleRecord {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub always_check: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger_scene: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger_keywords: Option<String>,
     pub id: String,
     pub content: String,
     pub status: String,
@@ -273,6 +281,10 @@ pub struct EventRecord {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputRecord {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub todo_id: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub todo_context: Option<String>,
     pub id: String,
     pub raw_text: String,
     pub source: String,
@@ -297,9 +309,6 @@ pub struct MessageRecord {
     pub created_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_message_id: Option<String>,
-    /// `chat` / `habit_nudge` / `habit_checkin` / `habit_nudge_suggest` /
-    /// `digest_insight`；旧消息缺省为 chat，序列化时也省略，保持既有消息
-    /// 编码哈希不变。
     #[serde(
         default = "default_message_kind",
         skip_serializing_if = "is_chat_message"
@@ -332,7 +341,13 @@ impl MessageRecord {
         ensure!(
             matches!(
                 self.kind.as_str(),
-                "chat" | "habit_nudge" | "habit_checkin" | "habit_nudge_suggest" | "digest_insight"
+                "chat"
+                    | "habit_nudge"
+                    | "habit_checkin"
+                    | "habit_nudge_suggest"
+                    | "digest_insight"
+                    | "background_result"
+                    | "period_review"
             ),
             "sync_message_kind_invalid"
         );
@@ -344,6 +359,15 @@ impl MessageRecord {
         }
         if self.kind == "digest_insight" {
             ensure!(self.role == "assistant", "sync_digest_insight_role_invalid");
+        }
+        if matches!(self.kind.as_str(), "period_review" | "background_result") {
+            ensure!(self.role == "assistant", "sync_message_role_invalid");
+        }
+        if self.kind == "background_result" {
+            ensure!(
+                self.input_message_id.is_some(),
+                "sync_response_input_invalid"
+            );
         }
         if self.kind != "chat" {
             let reference = self

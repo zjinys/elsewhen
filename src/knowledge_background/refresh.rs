@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{Transaction, TransactionBehavior, params};
 
 pub(crate) fn run_knowledge_refresh(store: &Store, provider: &dyn AiProvider) -> Result<i64> {
-    if !store.background_processing_allowed()? {
+    if !store.automatic_knowledge_processing_allowed()? {
         return Ok(0);
     }
     let now = chrono::Utc::now();

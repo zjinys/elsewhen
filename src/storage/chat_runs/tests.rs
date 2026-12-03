@@ -143,6 +143,137 @@ fn durable_context_basis_rejects_edits_but_not_later_input() {
 }
 
 #[test]
+fn failed_context_snapshot_removes_only_failed_turn_and_keeps_earlier_history() {
+    let f = Fixture::new();
+    let healthy = f
+        .store
+        .send_message(&f.conversation, "user", "healthy earlier context", None)
+        .unwrap();
+    let boundary = f
+        .store
+        .send_message(&f.conversation, "user", "failed heavy turn", None)
+        .unwrap();
+    f.store
+        .send_message_with_input(
+            &f.conversation,
+            "assistant",
+            "failure notice",
+            None,
+            Some(&boundary),
+        )
+        .unwrap();
+    let current = f
+        .store
+        .send_message(&f.conversation, "user", "current", None)
+        .unwrap();
+    f.store
+        .save_context_snapshot(
+            &f.conversation,
+            1,
+            Some(&boundary),
+            r#"{"last_status":"failed","failed_run_isolation":true}"#,
+        )
+        .unwrap();
+    let run = f
+        .store
+        .create_chat_run(&f.conversation, &current, "after-failure", "owner")
+        .unwrap();
+    let snapshot = f
+        .store
+        .snapshot_for_input(&f.conversation, &current)
+        .unwrap();
+    // Run creation and execution must agree even when provider history is filtered.
+    snapshot
+        .validate_chat_run_context(&run.id, &f.conversation)
+        .unwrap();
+    let messages = snapshot.list_messages(&f.conversation).unwrap();
+    assert!(messages.iter().any(|message| message.id == healthy));
+    assert!(!messages.iter().any(|message| message.id == boundary));
+    assert!(
+        !messages
+            .iter()
+            .any(|message| message.content == "failure notice")
+    );
+    assert!(messages.iter().any(|message| message.content == "current"));
+    // Filtering is not permission to ignore edits to the captured durable basis.
+    f.store
+        .connection
+        .execute(
+            "UPDATE messages SET content='edited failed input' WHERE id=?1",
+            [&boundary],
+        )
+        .unwrap();
+    let changed = f
+        .store
+        .snapshot_for_input(&f.conversation, &current)
+        .unwrap();
+    assert!(
+        changed
+            .validate_chat_run_context(&run.id, &f.conversation)
+            .is_err()
+    );
+    snapshot
+        .validate_chat_run_context(&run.id, &f.conversation)
+        .unwrap();
+    drop(changed);
+    drop(snapshot);
+    f.clean();
+}
+
+#[test]
+fn failed_context_snapshot_preserves_input_when_retrying_same_message() {
+    let f = Fixture::new();
+    f.store
+        .save_context_snapshot(
+            &f.conversation,
+            1,
+            Some(&f.input),
+            r#"{"last_status":"failed","failed_run_isolation":true}"#,
+        )
+        .unwrap();
+    let snapshot = f
+        .store
+        .snapshot_for_input(&f.conversation, &f.input)
+        .unwrap();
+    let messages = snapshot.list_messages(&f.conversation).unwrap();
+    assert!(messages.iter().any(|message| message.id == f.input));
+    f.clean();
+}
+
+#[test]
+fn completed_context_snapshot_keeps_normal_history() {
+    let f = Fixture::new();
+    let old = f
+        .store
+        .send_message(&f.conversation, "user", "completed history", None)
+        .unwrap();
+    let current = f
+        .store
+        .send_message(&f.conversation, "user", "current", None)
+        .unwrap();
+    f.store
+        .save_context_snapshot(
+            &f.conversation,
+            1,
+            Some(&old),
+            r#"{"last_status":"completed"}"#,
+        )
+        .unwrap();
+    let snapshot = f
+        .store
+        .snapshot_for_input(&f.conversation, &current)
+        .unwrap();
+    let messages = snapshot.list_messages(&f.conversation).unwrap();
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.content == "completed history")
+    );
+    assert!(messages.iter().any(|message| message.content == "current"));
+    f.clean();
+}
+
+#[test]
 fn fixed_input_snapshot_excludes_later_messages_and_their_events() {
     let f = Fixture::new();
     let snapshot = f
@@ -324,6 +455,42 @@ fn event_sequence_and_text_snapshot_remain_consistent() {
             .append_chat_run_event(&run.id, "wrong-owner", "text_delta", &json!({"text":"bad"}))
             .is_err()
     );
+    f.clean();
+}
+
+#[test]
+fn rule_screen_failure_rolls_back_first_answer_and_retry_registers_once() {
+    let f = Fixture::new();
+    let rule = f
+        .store
+        .add_rule("保留原始依据", crate::storage::RuleStatus::Active, None)
+        .unwrap();
+    f.store
+        .connection
+        .execute(
+            "UPDATE rules SET trigger_keywords=?1 WHERE id=?2",
+            params![r#"["original"]"#, rule],
+        )
+        .unwrap();
+    let run = f.run();
+    f.store.connection.execute_batch("CREATE TEMP TRIGGER fail_screen BEFORE INSERT ON chat_rule_hits BEGIN SELECT RAISE(ABORT,'fixture'); END;").unwrap();
+    assert!(
+        f.store
+            .finish_chat_run(&run.id, "owner", "completed", Some("answer"), None)
+            .is_err()
+    );
+    assert_eq!(f.store.list_messages(&f.conversation).unwrap().len(), 1);
+    f.store
+        .connection
+        .execute_batch("DROP TRIGGER fail_screen")
+        .unwrap();
+    f.store
+        .finish_chat_run(&run.id, "owner", "completed", Some("answer"), None)
+        .unwrap();
+    let hits = f.store.pending_chat_hits(5).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].first_answer.as_deref(), Some("answer"));
+    assert_eq!(f.store.list_messages(&f.conversation).unwrap().len(), 2);
     f.clean();
 }
 

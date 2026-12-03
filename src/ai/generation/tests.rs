@@ -2,6 +2,104 @@ use super::*;
 use std::io::{Read, Write};
 
 #[test]
+fn recovery_is_shared_by_auxiliary_requests_without_a_chat_run_and_physical_retries_count() {
+    use crate::ai::{
+        memory::ContextMessage,
+        provider::{AiProvider, AiReply, ProviderEvent},
+        tool::ToolSpec,
+    };
+    struct RetryingProvider;
+    impl AiProvider for RetryingProvider {
+        fn generate_reply_with_tools(
+            &self,
+            _: Vec<ContextMessage>,
+            _: Option<&[ToolSpec]>,
+        ) -> Result<AiReply> {
+            unreachable!()
+        }
+        fn generate_observed(
+            &self,
+            messages: Vec<ContextMessage>,
+            tools: Option<&[ToolSpec]>,
+            observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
+        ) -> Result<AiReply> {
+            let meter = crate::ai::provider::OpenAiCompatibleProvider::new(
+                crate::ai::provider::OpenAiCompatibleConfig {
+                    model: "fixture".into(),
+                    context_window: Some(8192),
+                    max_tokens: Some(512),
+                    ..Default::default()
+                },
+            )?;
+            let report = meter.request_budget_report(&messages, tools)?.unwrap();
+            observer(ProviderEvent::Budget {
+                attempt: 1,
+                trigger: "initial",
+                report: &report,
+            })?;
+            observer(ProviderEvent::Budget {
+                attempt: 2,
+                trigger: "upstream_context_window_rejection",
+                report: &report,
+            })?;
+            Ok(AiReply::text("recovered"))
+        }
+    }
+    let path = std::env::temp_dir().join(format!("recovery-scope-{}.db", uuid::Uuid::new_v4()));
+    let mut store = Store::open(&path).unwrap();
+    {
+        let _scope = ExecutionScope::enter(&store);
+        auxiliary_request(
+            &store,
+            &RetryingProvider,
+            "fixture",
+            vec![ContextMessage::new("user", "first")],
+        )
+        .unwrap();
+        let error = auxiliary_request(
+            &store,
+            &RetryingProvider,
+            "fixture",
+            vec![ContextMessage::new("user", "second")],
+        )
+        .unwrap_err();
+        assert!(error.chain().any(|cause| cause.is::<ExecutionLimit>()));
+    }
+    let conversation = store
+        .create_conversation(Some("physical retries"), None)
+        .unwrap();
+    let input = store
+        .send_message(&conversation, "user", "request", None)
+        .unwrap();
+    let run = store
+        .create_chat_run(&conversation, &input, "retry", "owner")
+        .unwrap();
+    store.chat_run_identity = Some(RunIdentity {
+        id: run.id.clone(),
+        owner: "owner".into(),
+        started_at: Instant::now(),
+    });
+    auxiliary_request(
+        &store,
+        &RetryingProvider,
+        "fixture",
+        vec![ContextMessage::new("user", "first")],
+    )
+    .unwrap();
+    assert_eq!(store.chat_run(&run.id).unwrap().unwrap().request_count, 2);
+    let error = auxiliary_request(
+        &store,
+        &RetryingProvider,
+        "fixture",
+        vec![ContextMessage::new("user", "second")],
+    )
+    .unwrap_err();
+    assert!(error.chain().any(|cause| cause.is::<ExecutionLimit>()));
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn auxiliary_stream_keeps_answer_draft_and_accounts_separate_usage() {
     use crate::ai::{
         memory::ContextMessage,
@@ -105,6 +203,7 @@ fn observable_run_checkpoints_and_cancels_without_final_message() {
         .send_message(&conversation, "user", "解释一个简单概念", None)
         .unwrap();
     let (release, wait) = std::sync::mpsc::channel();
+    let (response_started, response_ready) = std::sync::mpsc::channel();
     let server = std::thread::spawn(move || {
         let (mut socket, _) = listener.accept().unwrap();
         let mut request = [0; 65536];
@@ -112,9 +211,13 @@ fn observable_run_checkpoints_and_cancels_without_final_message() {
         let body = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"普通说明。已保存全部记录。\"}}]}\n\n";
         write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 99999\r\n\r\n{body}").unwrap();
         socket.flush().unwrap();
-        let _ = wait.recv_timeout(Duration::from_secs(5));
+        response_started.send(()).unwrap();
+        let _ = wait.recv_timeout(Duration::from_secs(10));
     });
     let run = start(&path, &conversation, &input, "request-key").unwrap();
+    response_ready
+        .recv_timeout(Duration::from_secs(15))
+        .expect("request did not reach the isolated HTTP fixture");
     let until = Instant::now() + Duration::from_secs(4);
     loop {
         let snapshot = store.chat_run(&run.id).unwrap().unwrap();

@@ -42,10 +42,12 @@ Future<void> setRuleTrigger({
   required String ruleId,
   required String triggerScene,
   required List<String> triggerKeywords,
+  required bool alwaysCheck,
 }) => RustLib.instance.api.crateApiRulesSetRuleTrigger(
   ruleId: ruleId,
   triggerScene: triggerScene,
   triggerKeywords: triggerKeywords,
+  alwaysCheck: alwaysCheck,
 );
 
 /// 提醒偏好：instant（默认，高置信即时 + 其余聚合）/ review_only（全部聚合）/
@@ -129,6 +131,7 @@ class ChatRuleHitDto {
 
 /// 个人经验规则 DTO
 class RuleDto {
+  final bool alwaysCheck;
   final String id;
   final String content;
   final String status;
@@ -144,6 +147,7 @@ class RuleDto {
   final String essence;
 
   const RuleDto({
+    required this.alwaysCheck,
     required this.id,
     required this.content,
     required this.status,
@@ -155,6 +159,7 @@ class RuleDto {
 
   @override
   int get hashCode =>
+      alwaysCheck.hashCode ^
       id.hashCode ^
       content.hashCode ^
       status.hashCode ^
@@ -168,6 +173,7 @@ class RuleDto {
       identical(this, other) ||
       other is RuleDto &&
           runtimeType == other.runtimeType &&
+          alwaysCheck == other.alwaysCheck &&
           id == other.id &&
           content == other.content &&
           status == other.status &&

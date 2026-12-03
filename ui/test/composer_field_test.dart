@@ -10,7 +10,9 @@ import 'package:elsewhen_ui/widgets/composer_field.dart';
 void main() {
   Widget wrap(Widget child) => MaterialApp(
     theme: AppTheme.buildTheme(AppThemePreset.amber, Brightness.dark),
-    home: Scaffold(body: Padding(padding: const EdgeInsets.all(16), child: child)),
+    home: Scaffold(
+      body: Padding(padding: const EdgeInsets.all(16), child: child),
+    ),
   );
 
   Future<void> pumpComposer(
@@ -75,10 +77,7 @@ void main() {
   });
 
   testWidgets('多行时发送键贴底，不飘到胶囊顶部', (tester) async {
-    await pumpComposer(
-      tester,
-      text: List.filled(4, '一行内容').join('\n'),
-    );
+    await pumpComposer(tester, text: List.filled(4, '一行内容').join('\n'));
     final send = tester.getRect(find.byType(ComposerSendButton));
     final field = tester.getRect(find.byType(TextField));
     final shell = tester.getRect(capsule());
@@ -155,5 +154,49 @@ void main() {
     final input = tester.widget<TextField>(find.byType(TextField));
     expect(input.decoration!.border, InputBorder.none);
     expect(input.decoration!.filled, isNot(true));
+  });
+
+  testWidgets('浅色模式下聚焦保持白底不发灰，常驻边框用 boundary', (tester) async {
+    final lightTheme = AppTheme.buildTheme(
+      AppThemePreset.indigo,
+      Brightness.light,
+    );
+    AppTheme.apply(Brightness.light, accent: lightTheme.colorScheme.primary);
+    addTearDown(() => AppTheme.apply(Brightness.dark));
+
+    final c = TextEditingController();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTheme,
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: ComposerField(
+              controller: c,
+              focusNode: FocusNode(),
+              hintText: '输入消息',
+              onSubmit: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    BoxDecoration decoration() =>
+        tester.widget<AnimatedContainer>(capsule()).decoration!
+            as BoxDecoration;
+
+    expect(decoration().color, AppThemePalette.light.surface1);
+    expect(
+      (decoration().border! as Border).top.color,
+      AppThemePalette.light.boundary,
+    );
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(decoration().color, AppThemePalette.light.surface1);
+    expect((decoration().border! as Border).top.color, AppTheme.accentPrimary);
   });
 }

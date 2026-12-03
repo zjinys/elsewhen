@@ -24,7 +24,7 @@
     "variables": []
   },
   "search_deferred": {
-    "text": "用户本轮输入显式要求外网搜索。外网搜索已启用但 web_search 工具尚未登记：请先调用 enable_tools（skills 传入 [\"web_search\"]），下一轮即可调用 web_search 获取结果，并按来源如实引用。",
+    "text": "外网搜索已在应用中启用，工具按需加载；当前工具列表里未展开不等于没有联网能力。需要核实外部事实时，先调用 enable_tools（skills=[\"web-search\"]），再调用 web_search，必要时用 fetch_page 阅读原文。未检查工具结果不得声称无法联网搜索。配置存在不保证连接成功；区分未启用、缺少凭据、请求失败和无结果。尊重用户明确不联网的要求，本地记录任务和普通闲聊无需搜索。",
     "variables": []
   },
   "search_timely": {

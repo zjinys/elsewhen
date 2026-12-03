@@ -47,9 +47,7 @@ pub(crate) fn execute_claimed_proposal(
         || matches!(
             proposal.action.as_str(),
             "create_todo"
-                | "review_memory"
                 | "save_knowledge_draft"
-                | "propose_memory_candidates"
                 | "save_wiki_revision"
                 | "rename_wiki_page"
                 | "propose_people_relations"
@@ -60,6 +58,12 @@ pub(crate) fn execute_claimed_proposal(
                 | "advance_plan_step"
         );
     if !atomic {
+        let tx = store.begin_write_transaction()?;
+        let check = store.validate_chat_proposal_targets(proposal);
+        drop(tx);
+        if let Err(error) = check {
+            return store.fail_chat_proposal_rolled_back(proposal, error);
+        }
         return store.finish_chat_proposal(proposal, execute());
     }
     let tx = rusqlite::Transaction::new_unchecked(

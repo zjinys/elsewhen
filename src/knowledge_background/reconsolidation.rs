@@ -14,7 +14,7 @@ pub(crate) fn run_knowledge_reconsolidation(
     store: &Store,
     provider: &dyn AiProvider,
 ) -> Result<i64> {
-    if !store.background_processing_allowed()? {
+    if !store.automatic_knowledge_processing_allowed()? {
         return Ok(0);
     }
     store.reconsolidation_enqueue_candidates(&chrono::Utc::now().to_rfc3339())?;

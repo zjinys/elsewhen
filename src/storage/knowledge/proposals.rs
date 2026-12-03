@@ -217,11 +217,21 @@ impl Store {
         limit: usize,
         offset: usize,
     ) -> Result<Vec<String>> {
+        self.page_summary_candidates(min_chars, limit, offset, false)
+    }
+
+    pub(crate) fn page_summary_candidates(
+        &self,
+        min_chars: usize,
+        limit: usize,
+        offset: usize,
+        include_existing: bool,
+    ) -> Result<Vec<String>> {
         let mut stmt = self.connection.prepare(&format!(
             "SELECT p.slug FROM wiki_pages p
              WHERE p.kind<>'memo' AND COALESCE(p.opinion,'')<>'reject' AND {}
                AND length(p.content_md)>?1
-               AND NOT EXISTS(SELECT 1 FROM page_tldr t WHERE t.page_id=p.id)
+               AND (?5 OR NOT EXISTS(SELECT 1 FROM page_tldr t WHERE t.page_id=p.id))
                AND NOT EXISTS(SELECT 1 FROM page_tldr_backoff f WHERE f.page_id=p.id
                    AND julianday(f.retry_at)>julianday(?2))
              ORDER BY p.last_seen_at DESC, p.id LIMIT ?3 OFFSET ?4",
@@ -233,7 +243,8 @@ impl Store {
                     min_chars as i64,
                     chrono::Utc::now().to_rfc3339(),
                     limit as i64,
-                    offset as i64
+                    offset as i64,
+                    include_existing
                 ],
                 |r| r.get::<_, String>(0),
             )?

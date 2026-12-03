@@ -4,7 +4,7 @@ use anyhow::{Result, ensure};
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
-fn identity(instance: &str, product: &str) -> String {
+pub(super) fn identity(instance: &str, product: &str) -> String {
     format!(
         "scout-research-{}",
         token(&format!("{instance}\0{product}"))
@@ -41,6 +41,7 @@ impl Store {
         Ok(json!(items))
     }
     pub fn save_scout_research(&self, mut value: Value, expected: Option<&str>) -> Result<Value> {
+        let transaction = self.begin_write_transaction()?;
         let instance = value["instance_id"].as_str().unwrap_or("").to_owned();
         let product = value["product_id"].as_str().unwrap_or("").to_owned();
         ensure!(
@@ -69,25 +70,12 @@ impl Store {
                 "research_invalid_themes"
             );
         }
-        if let Some(evidence) = value.get("materials").and_then(Value::as_array) {
-            ensure!(evidence.len() <= 20, "research_evidence_limit");
-            let mut ids = std::collections::HashSet::new();
-            for e in evidence {
-                let id = e["id"].as_str().unwrap_or("");
-                let body = e["body"].as_str().unwrap_or("");
-                ensure!(
-                    !id.is_empty() && ids.insert(id) && (8..=8000).contains(&body.chars().count()),
-                    "research_invalid_evidence"
-                );
-                let url = reqwest::Url::parse(e["url"].as_str().unwrap_or(""))?;
-                ensure!(
-                    matches!(url.scheme(), "https" | "http")
-                        && url.username().is_empty()
-                        && url.password().is_none(),
-                    "research_invalid_source"
-                );
-            }
-        }
+        super::evidence::validate_materials(self, &mut value)?;
+        ensure!(
+            value["accept_analysis_themes"] != true
+                || value["analysis_selected_basis"].as_str().is_some(),
+            "scout_analysis_candidate_unavailable"
+        );
         if let Some(selected) = value
             .get("analysis_selected_basis")
             .and_then(Value::as_str)
@@ -109,8 +97,27 @@ impl Store {
             ensure!(candidate.is_some(), "scout_analysis_candidate_unavailable");
             value["accepted_analysis"] = serde_json::from_str(candidate.as_deref().unwrap())?;
             value["accepted_analysis_evidence"] = json!(super::analysis::evidence(&value));
+            if value["accept_analysis_themes"] == true {
+                let mut themes = value["themes"].as_array().cloned().unwrap_or_default();
+                for theme in value["accepted_analysis"]["themes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                {
+                    if !themes.iter().any(|t| t == &theme["name"]) {
+                        themes.push(theme["name"].clone());
+                    }
+                }
+                ensure!(themes.len() <= 10, "research_invalid_themes");
+                value["themes"] = json!(themes);
+            }
+
             value["analysis_basis"] = json!(selected);
         }
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("accept_analysis_themes");
         value
             .as_object_mut()
             .unwrap()
@@ -122,13 +129,17 @@ impl Store {
             .take(180)
             .collect::<String>()
             .replace(['\n', '\r'], " ");
-        self.save_scout_document(
+        let saved = self.save_scout_document(
             &identity(&instance, &product),
             &title,
             value,
             expected,
             "scout-research",
-        )
+        )?;
+        if let Some(transaction) = transaction {
+            transaction.commit()?;
+        }
+        Ok(saved)
     }
 
     pub fn scout_research_drafts(&self) -> Result<Value> {

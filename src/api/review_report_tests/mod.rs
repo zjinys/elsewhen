@@ -52,7 +52,7 @@ pub(super) fn open_pinned_store() -> (DataDirGuard, Store) {
 }
 
 /// 本地某日某时（归属唯一、避开午夜 DST 转换窗）。
-fn local_at(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Local> {
+pub(super) fn local_at(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Local> {
     let naive = NaiveDate::from_ymd_opt(y, m, d)
         .unwrap()
         .and_hms_opt(h, min, 0)

@@ -23,10 +23,6 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state = state.copyWith(aiProvider: provider);
   }
 
-  void updateMemory(MemorySettings memory) {
-    state = state.copyWith(memory: memory);
-  }
-
   void updateStorage(StorageSettings storage) {
     state = state.copyWith(storage: storage);
   }

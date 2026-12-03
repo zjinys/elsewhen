@@ -39,6 +39,12 @@ class WikiContentEditor extends StatefulWidget {
     this.fontFamily,
     this.lineHeight,
     this.enableSaveShortcut = true,
+    this.header,
+    this.footer,
+    this.contentPadding,
+    this.relaxedReading = false,
+    this.enableScrollController = false,
+    this.onEditorReady,
   });
 
   /// 页面 slug：用于在页面切换时重建对应正文。
@@ -85,6 +91,25 @@ class WikiContentEditor extends StatefulWidget {
   /// HardwareKeyboard 全局监听干扰输入焦点）。
   final bool enableSaveShortcut;
 
+  /// 可滚动头部与尾部（如沉浸式长文标题元信息与文末留白）。
+  final Widget? header;
+  final Widget? footer;
+
+  /// 编辑器内容区内边距；null 时使用桌面默认水平 24px。
+  final EdgeInsets? contentPadding;
+
+  /// 长文沉浸排版：未显式覆盖行距时启用 1.72 舒适行距，并适度拉松段落与列表间距。
+  final bool relaxedReading;
+
+  /// 是否创建并管理 [EditorScrollController]（仅 `shrinkWrap == false` 时有效）。
+  final bool enableScrollController;
+
+  /// 首帧规范化完成后回传当前 [EditorState] 与滚动控制器（如有）。
+  final void Function(
+    EditorState editorState,
+    EditorScrollController? scrollController,
+  )? onEditorReady;
+
   @override
   State<WikiContentEditor> createState() => WikiContentEditorState();
 }
@@ -93,6 +118,7 @@ class WikiContentEditorState extends State<WikiContentEditor>
     with WidgetsBindingObserver {
   late EditorState _editorState;
   late String _loadedMd;
+  EditorScrollController? _scrollController;
   StreamSubscription<EditorTransactionValue>? _txSub;
   bool _saving = false;
 
@@ -225,7 +251,14 @@ class WikiContentEditorState extends State<WikiContentEditor>
   /// 避免「无改动却判脏」。之后的事务才代表真实编辑。
   void _initEditor(String contentMd, String slug) {
     _txSub?.cancel();
+    final prevScrollController = _scrollController;
     _editorState = _buildEditorState(contentMd, slug);
+    _scrollController = widget.enableScrollController && !widget.shrinkWrap
+        ? EditorScrollController(
+            editorState: _editorState,
+            shrinkWrap: false,
+          )
+        : null;
     _lastSelection = null;
     _bindSelectionNotifier();
     _loadedMd = wikiDocumentToMarkdown(_editorState.document);
@@ -233,9 +266,11 @@ class WikiContentEditorState extends State<WikiContentEditor>
       widget.onDirtyChanged?.call(isDirty);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      prevScrollController?.dispose();
       if (!mounted) return;
       _loadedMd = wikiDocumentToMarkdown(_editorState.document);
       widget.onDirtyChanged?.call(false);
+      widget.onEditorReady?.call(_editorState, _scrollController);
     });
   }
 
@@ -261,6 +296,7 @@ class WikiContentEditorState extends State<WikiContentEditor>
       _focusRecoverySelection = null;
     }
     _txSub?.cancel();
+    _scrollController?.dispose();
     super.dispose();
   }
 
@@ -332,18 +368,123 @@ class WikiContentEditorState extends State<WikiContentEditor>
     return (fallback == null || fallback.isEmpty) ? null : fallback;
   }
 
+  Map<String, BlockComponentBuilder> _buildBlockComponentBuilders(
+    BuildContext context,
+  ) {
+    final relaxed = widget.relaxedReading;
+    BlockComponentConfiguration relaxedConfig(
+      String type,
+      EdgeInsets padding,
+    ) {
+      final base =
+          standardBlockComponentBuilderMap[type]?.configuration ??
+          standardBlockComponentConfiguration;
+      return base.copyWith(padding: (_) => padding);
+    }
+
+    const relaxedBlockPadding = EdgeInsets.symmetric(vertical: 6.5);
+    return {
+      ...standardBlockComponentBuilderMap,
+      if (relaxed) ...{
+        ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
+          configuration: relaxedConfig(
+            ParagraphBlockKeys.type,
+            relaxedBlockPadding,
+          ),
+        ),
+        BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
+          configuration: relaxedConfig(
+            BulletedListBlockKeys.type,
+            relaxedBlockPadding,
+          ),
+        ),
+        NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(
+          configuration: relaxedConfig(
+            NumberedListBlockKeys.type,
+            relaxedBlockPadding,
+          ),
+        ),
+        TodoListBlockKeys.type: TodoListBlockComponentBuilder(
+          configuration: relaxedConfig(
+            TodoListBlockKeys.type,
+            relaxedBlockPadding,
+          ),
+        ),
+      },
+      // §11 Q4：code 块降级（vendor 无组件，占位 30px；只读展示 + 复制）
+      WikiCodeBlockKeys.type: WikiCodeBlockComponentBuilder(),
+      // §表格浏览态错位修复：vendor 行高同步依赖 apply（只读被 `!editable`
+      // 拦截），列按各自内容高堆叠后外层 Row 垂直居中 → 列错位。
+      // 只读态改 Flutter Table 布局（TableRow 行内天然等高），编辑态委托 vendor。
+      TableBlockKeys.type: WikiReadonlyTableBlockComponentBuilder(),
+      // 标题层级：vendor 标题块沿用全局 4px 垂直 padding，与正文区隔弱。
+      // 加「上留白大、下留白小」的标题间距，观感对齐 AppFlowy 桌面端。
+      HeadingBlockKeys.type: HeadingBlockComponentBuilder(
+        configuration: standardBlockComponentConfiguration.copyWith(
+          placeholderText: (node) {
+            final level = node.attributes[HeadingBlockKeys.level];
+            return switch (level) {
+              1 => AppFlowyEditorL10n.current.heading1,
+              2 => AppFlowyEditorL10n.current.heading2,
+              3 => AppFlowyEditorL10n.current.heading3,
+              _ => context.l10n.l6HeadingArg01576c((level).toString()),
+            };
+          },
+          padding: (node) {
+            final level = node.attributes[HeadingBlockKeys.level] as int?;
+            final top = switch (level) {
+              1 => relaxed ? 30.0 : 24.0,
+              2 => relaxed ? 22.0 : 18.0,
+              3 => relaxed ? 16.0 : 12.0,
+              _ => relaxed ? 10.0 : 8.0,
+            };
+            return EdgeInsets.only(
+              top: top,
+              bottom: relaxed ? 10.0 : AppTheme.space2,
+            );
+          },
+        ),
+      ),
+      // 引用块：vendor 图标是硬编码 AppFlowy 品牌蓝 #00BCF0 竖条，
+      // 与暖橙主题冲突；换成主题 accentPrimary 竖条。
+      QuoteBlockKeys.type: QuoteBlockComponentBuilder(
+        configuration: relaxed
+            ? relaxedConfig(
+                QuoteBlockKeys.type,
+                const EdgeInsets.symmetric(vertical: 8.0),
+              )
+            : standardBlockComponentConfiguration.copyWith(
+                placeholderText: (_) => AppFlowyEditorL10n.current.quote,
+              ),
+        iconBuilder: (context, node) => Container(
+          alignment: Alignment.center,
+          constraints: const BoxConstraints(minWidth: 26, minHeight: 22),
+          padding: const EdgeInsets.only(right: 4.0),
+          child: Container(width: 4, color: AppTheme.accentPrimary),
+        ),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final effectiveLineHeight =
+        widget.lineHeight ?? (widget.relaxedReading ? 1.72 : null);
     final editor = AppFlowyEditor(
       editorState: _editorState,
       editable: widget.editable,
       autoFocus: false,
       shrinkWrap: widget.shrinkWrap,
+      editorScrollController: _scrollController,
+      header: widget.header,
+      footer: widget.footer,
       editorStyle: EditorStyle.desktop(
         // vendor 默认 desktop padding 左右各 100：宽屏阅读栏内仍够，但窄视口
         // （移动端）会把内容压垮（390 - 48 页边 - 200 = 142px 可用，移动走查实证）。
         // 显式收窄到 24，宽屏仍有阅读栏兜底、窄屏不溢出。
-        padding: EdgeInsets.symmetric(horizontal: AppTheme.space6),
+        padding:
+            widget.contentPadding ??
+            EdgeInsets.symmetric(horizontal: AppTheme.space6),
         // 编辑器正文不继承 Theme textTheme（vendor 默认样式无 fontFamily），
         // 需按两层覆盖模型求值字体后注入：编辑器覆盖(system→不注入) ?? 全局。
         textStyleConfiguration: fontAwareTextStyleConfiguration(
@@ -356,60 +497,14 @@ class WikiContentEditorState extends State<WikiContentEditor>
               Theme.of(context).textTheme.bodyMedium?.color,
           // 正文字号：跟随「外观 → 正文字号」（默认 16 即当前观感）
           fontSize: widget.fontSize,
-          // 行距：编辑器覆盖 ?? 全局（null 时 fontAware 回落 vendor 1.5）
-          lineHeight: widget.lineHeight,
+          // 行距：编辑器覆盖 ?? 全局（null 时 fontAware 回落 vendor 1.5；沉浸排版 1.72）
+          lineHeight: effectiveLineHeight,
         ),
         textSpanDecorator: wikiTextSpanDecorator(
           onTapWikiLink: widget.onWikiLinkTap,
         ),
       ),
-      blockComponentBuilders: {
-        ...standardBlockComponentBuilderMap,
-        // §11 Q4：code 块降级（vendor 无组件，占位 30px；只读展示 + 复制）
-        WikiCodeBlockKeys.type: WikiCodeBlockComponentBuilder(),
-        // §表格浏览态错位修复：vendor 行高同步依赖 apply（只读被 `!editable`
-        // 拦截），列按各自内容高堆叠后外层 Row 垂直居中 → 列错位。
-        // 只读态改 Flutter Table 布局（TableRow 行内天然等高），编辑态委托 vendor。
-        TableBlockKeys.type: WikiReadonlyTableBlockComponentBuilder(),
-        // 标题层级：vendor 标题块沿用全局 4px 垂直 padding，与正文区隔弱。
-        // 加「上留白大、下留白小」的标题间距，观感对齐 AppFlowy 桌面端。
-        HeadingBlockKeys.type: HeadingBlockComponentBuilder(
-          configuration: standardBlockComponentConfiguration.copyWith(
-            placeholderText: (node) {
-              final level = node.attributes[HeadingBlockKeys.level];
-              return switch (level) {
-                1 => AppFlowyEditorL10n.current.heading1,
-                2 => AppFlowyEditorL10n.current.heading2,
-                3 => AppFlowyEditorL10n.current.heading3,
-                _ => context.l10n.l6HeadingArg01576c((level).toString()),
-              };
-            },
-            padding: (node) {
-              final level = node.attributes[HeadingBlockKeys.level] as int?;
-              final top = switch (level) {
-                1 => 24.0,
-                2 => 18.0,
-                3 => 12.0,
-                _ => 8.0,
-              };
-              return EdgeInsets.only(top: top, bottom: AppTheme.space2);
-            },
-          ),
-        ),
-        // 引用块：vendor 图标是硬编码 AppFlowy 品牌蓝 #00BCF0 竖条，
-        // 与暖橙主题冲突；换成主题 accentPrimary 竖条。
-        QuoteBlockKeys.type: QuoteBlockComponentBuilder(
-          configuration: standardBlockComponentConfiguration.copyWith(
-            placeholderText: (_) => AppFlowyEditorL10n.current.quote,
-          ),
-          iconBuilder: (context, node) => Container(
-            alignment: Alignment.center,
-            constraints: const BoxConstraints(minWidth: 26, minHeight: 22),
-            padding: const EdgeInsets.only(right: 4.0),
-            child: Container(width: 4, color: AppTheme.accentPrimary),
-          ),
-        ),
-      },
+      blockComponentBuilders: _buildBlockComponentBuilders(context),
     );
 
     if (!widget.editable) return editor;

@@ -17,6 +17,49 @@ fn local_date(now: DateTime<Local>) -> String {
     now.format("%Y-%m-%d").to_string()
 }
 
+fn is_fresh_product_page(page: &serde_json::Value, now: DateTime<Local>) -> bool {
+    let Some(as_of) = page["as_of"]
+        .as_str()
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+    else {
+        return false;
+    };
+    let age = now.signed_duration_since(as_of);
+    page["stale"] != true
+        && age.num_seconds() >= -300
+        && age.num_hours() < 24
+        && !page["instance_id"].as_str().unwrap_or("").is_empty()
+}
+
+fn is_rejected_study(
+    studies: &serde_json::Value,
+    instance: &str,
+    product_id: &str,
+    product: &serde_json::Value,
+) -> bool {
+    studies.as_array().into_iter().flatten().any(|study| {
+        study["instance_id"] == instance
+            && (study["product_id"] == product_id
+                || product["aliases"]
+                    .as_array()
+                    .is_some_and(|aliases| aliases.contains(&study["product_id"])))
+            && study["state"] == "rejected"
+            && [
+                "stargazers_count",
+                "forks_count",
+                "rating_count",
+                "ratings_count",
+                "rating",
+                "ratings_average",
+                "rank",
+                "price_cents",
+                "currency_code",
+            ]
+            .iter()
+            .all(|key| study["evidence"]["payload"][key] == product["payload"][key])
+    })
+}
+
 impl Store {
     /// 主对话流会话（与 digest_insights 同一求值：无 wiki 绑定的非助理会话，
     /// 「主对话流」优先）。
@@ -41,20 +84,10 @@ impl Store {
         use serde_json::{Value, json};
         let cache: Value = serde_json::from_str(&self.cached_scout_products()?)?;
         let page = &cache["/v1/products?view=signals"];
-        let Some(as_of) = page["as_of"]
-            .as_str()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        else {
-            return Ok(None);
-        };
-        let age = now.signed_duration_since(as_of);
-        if page["stale"] == true || age.num_seconds() < -300 || age.num_hours() >= 24 {
+        if !is_fresh_product_page(page, now) {
             return Ok(None);
         }
         let instance = page["instance_id"].as_str().unwrap_or("");
-        if instance.is_empty() {
-            return Ok(None);
-        }
         let mut seen = std::collections::HashSet::new();
         let mut query = self.connection.prepare("SELECT content FROM messages WHERE kind='scout_brief' AND content LIKE 'scout-brief-v2%' ORDER BY created_at DESC LIMIT 60")?;
         for body in query.query_map([], |r| r.get::<_, String>(0))? {
@@ -81,27 +114,7 @@ impl Store {
             {
                 continue;
             }
-            if studies.as_array().into_iter().flatten().any(|study| {
-                study["instance_id"] == instance
-                    && (study["product_id"] == id
-                        || product["aliases"]
-                            .as_array()
-                            .is_some_and(|aliases| aliases.contains(&study["product_id"])))
-                    && study["state"] == "rejected"
-                    && [
-                        "stargazers_count",
-                        "forks_count",
-                        "rating_count",
-                        "ratings_count",
-                        "rating",
-                        "ratings_average",
-                        "rank",
-                        "price_cents",
-                        "currency_code",
-                    ]
-                    .iter()
-                    .all(|key| study["evidence"]["payload"][key] == product["payload"][key])
-            }) {
+            if is_rejected_study(&studies, instance, id, product) {
                 continue;
             }
             for reason in product["reasons"].as_array().into_iter().flatten() {
@@ -213,6 +226,121 @@ impl Store {
             None,
             "scout_brief",
             Some(&reference),
+        )?;
+        if let Some(transaction) = transaction {
+            transaction.commit()?;
+        }
+        Ok(vec![message_id])
+    }
+
+    /// 发现新的已确认现金 Affiliate 推广计划时，在主对话流发送一条提醒。
+    ///
+    /// 按 `(instance_id, product_id)` 跨消息去重；不重报已提醒过的产品，
+    /// 忽略 `unknown` / `unavailable` / 非现金奖励 / `stale` 记录及已放弃研究。
+    pub fn tick_scout_affiliate_alerts(&self) -> Result<Vec<String>> {
+        self.tick_scout_affiliate_alerts_at(Local::now())
+    }
+
+    pub(crate) fn tick_scout_affiliate_alerts_at(
+        &self,
+        now: DateTime<Local>,
+    ) -> Result<Vec<String>> {
+        use serde_json::{Value, json};
+        let cache: Value = serde_json::from_str(&self.cached_scout_products()?)?;
+        let mut seen = std::collections::HashSet::new();
+        let mut query = self.connection.prepare(
+            "SELECT content FROM messages
+             WHERE kind='scout_brief' AND content LIKE 'scout-affiliate-v1%'
+             ORDER BY created_at DESC LIMIT 200",
+        )?;
+        for body in query.query_map([], |r| r.get::<_, String>(0))? {
+            if let Ok(value) =
+                serde_json::from_str::<Value>(body?.trim_start_matches("scout-affiliate-v1\n"))
+            {
+                for item in value["items"].as_array().into_iter().flatten() {
+                    if let Some(key) = item["key"].as_str() {
+                        seen.insert(key.to_owned());
+                    }
+                }
+            }
+        }
+        let studies = self.scout_research_list()?;
+        let mut selected = Vec::new();
+        let mut batch_keys = std::collections::HashSet::new();
+        let mut latest_as_of: Option<String> = None;
+
+        for path in [
+            "/v1/products?view=signals",
+            "/v1/products?q=&source=&before=&as_of=&view=all",
+        ] {
+            let page = &cache[path];
+            if !is_fresh_product_page(page, now) {
+                continue;
+            }
+            if latest_as_of.is_none() {
+                latest_as_of = page["as_of"].as_str().map(str::to_owned);
+            }
+            let instance = page["instance_id"].as_str().unwrap_or("");
+            for product in page["items"].as_array().into_iter().flatten().take(40) {
+                let id = product["product_id"].as_str().unwrap_or("");
+                if id.is_empty()
+                    || product["title"]
+                        .as_str()
+                        .is_none_or(|s| s.trim().is_empty())
+                {
+                    continue;
+                }
+                let affiliate = &product["affiliate"];
+                if affiliate["status"] != "confirmed"
+                    || affiliate["reward_type"] != "cash"
+                    || affiliate["stale"] != false
+                {
+                    continue;
+                }
+                let key = json!([instance, id]).to_string();
+                if seen.contains(&key) || !batch_keys.insert(key.clone()) {
+                    continue;
+                }
+                if is_rejected_study(&studies, instance, id, product) {
+                    continue;
+                }
+                selected.push(json!({
+                    "key": key,
+                    "product_id": id,
+                    "title": product["title"],
+                    "source_id": product["sources"].as_array().and_then(|s| s.first()).and_then(|s| s["source_id"].as_str()),
+                    "platform": product["platform"],
+                    "program_url": affiliate["program_url"],
+                    "commission_text": affiliate["commission_text"],
+                    "evidence_quote": affiliate["evidence_quote"],
+                    "checked_at": affiliate["checked_at"],
+                }));
+            }
+        }
+
+        if selected.is_empty() {
+            return Ok(Vec::new());
+        }
+        let Some(conversation_id) = self.scout_main_conversation()? else {
+            return Ok(Vec::new());
+        };
+        let payload = format!(
+            "scout-affiliate-v1\n{}",
+            json!({
+                "version": 1,
+                "as_of": latest_as_of,
+                "items": selected,
+            })
+        );
+        let transaction = self.begin_write_transaction()?;
+        let message_id = self.insert_message_with_kind(
+            &conversation_id,
+            "assistant",
+            &payload,
+            None,
+            None,
+            "scout_brief",
+            Some("scout_affiliate"),
         )?;
         if let Some(transaction) = transaction {
             transaction.commit()?;

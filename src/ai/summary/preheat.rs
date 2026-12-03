@@ -10,11 +10,6 @@ use super::*;
 /// 触发判据：最近一次摘要事件所属的会话（无论成败——成功建出 mark 后
 /// `apply_summary` 因边界 drain 自然退化为近尾稳态，额外调用无害）。
 /// 前台有进行中的 run 时本轮完全跳过，绝不与用户生成并发抢渠道。
-/// 供测试断言撞顶语义用（常量保持私有，避免被随意引用）。
-pub(crate) const fn probe_max_requests() -> usize {
-    MAX_REQUESTS
-}
-
 pub(crate) fn background_preheat(store: &Store) -> Result<i64> {
     // 会话：最近活跃的（生产事故会话即全库最近活跃）；小会话会在
     // apply_summary 的早退闸（user 轮不足 / selected 过小 / 未过触发
@@ -65,23 +60,35 @@ pub(crate) fn background_preheat_with(
     model: &str,
     budget: usize,
 ) -> Result<i64> {
-    // 三个预算数当成一组调：MAX_REQUESTS（批内 64）×~2 ≈
-    // MAX_TICK_REQUESTS（tick 128）保证冷启动树 2 批建完；6 是批数防御
-    // 上限。三数一致由 pct 语义保证，单独动任何一个都会改变熔断行为。
-    // 已知饿隙：预算检查在批前（不在批中），单批超发最多一个
-    // MAX_REQUESTS——当前 64/128 最坏 192 请求/tick，可接受；若
-    // MAX_REQUESTS 将来调大需重估。
-    const MAX_TICK_REQUESTS: usize = 128;
+    let _scope = super::super::generation::ExecutionScope::enter(store);
+    const MAX_TICK_REQUESTS: usize = MAX_REQUESTS;
     const MAX_BATCHES: usize = 6;
     let input: (i64, i64) = store.connection.query_row(
         "SELECT COALESCE(MAX(rowid),0),COUNT(*) FROM messages WHERE conversation_id=?1",
-        [conversation], |r|Ok((r.get(0)?,r.get(1)?)))?;
-    let input_key = content_hash(&json!([conversation,basis,model,budget,input,
-        store.prompt_dependency(&["summary.policy","summary.fixed_contract","task.processing.fixed_contract"])?]).to_string());
+        [conversation],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let input_key = content_hash(
+        &json!([
+            conversation,
+            basis,
+            model,
+            budget,
+            input,
+            store.prompt_dependency(&[
+                "summary.policy",
+                "summary.fixed_contract",
+                "task.processing.fixed_contract"
+            ])?
+        ])
+        .to_string(),
+    );
     let cooling_down: bool = store.connection.query_row(
         "SELECT EXISTS(SELECT 1 FROM knowledge_background_runs WHERE task='summary-preheat' AND input_key=?1 AND status='failed' AND julianday(started_at)>julianday('now','-15 minutes'))",
         [&input_key], |r|r.get(0))?;
-    if cooling_down { return Ok(0); }
+    if cooling_down {
+        return Ok(0);
+    }
     let tick_started = chrono::Utc::now().to_rfc3339();
     let mut tick_requests = 0usize;
     let mut nodes_before_last: i64 =
@@ -172,7 +179,7 @@ fn background_preheat_ledger(
     let id = uuid::Uuid::new_v4().to_string();
     store.connection.execute(
         "INSERT INTO knowledge_background_runs(id,task,input_key,status,started_at,finished_at,error,result_count)
-         VALUES (?1,'summary-preheat',?2,?3,?4,?4,?5,?6)",
+         VALUES (?1,'summary-preheat',?2,?3,?4,?7,?5,?6)",
         rusqlite::params![
             id,
             conversation,
@@ -180,6 +187,7 @@ fn background_preheat_ledger(
             started_at,
             failure,
             nodes
+            ,chrono::Utc::now().to_rfc3339()
         ],
     )?;
     Ok(())

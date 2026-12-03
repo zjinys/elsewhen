@@ -75,6 +75,8 @@ class _PromptSettingsState extends State<PromptSettings> {
     'digest.policy' => context.l10n.promptDigestPolicy,
     'analysis.policy' => context.l10n.promptAnalysisPolicy,
     'compass.fixed_contract' => context.l10n.promptCompassContract,
+    'scout.fixed_contract' => context.l10n.promptScoutContract,
+    'scout.weekly_contract' => context.l10n.promptScoutWeeklyContract,
     _ => item.title,
   };
 

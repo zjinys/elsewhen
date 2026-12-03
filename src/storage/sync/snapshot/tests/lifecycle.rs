@@ -450,3 +450,40 @@ fn completed_snapshot_identity_cannot_be_reused_for_other_content() {
             .is_err()
     );
 }
+
+#[test]
+fn snapshot_export_skips_local_only_scout_brief_messages() {
+    let a = Database::new();
+    let b = Database::new();
+    a.enable("a");
+    b.enable("b");
+    pair(&a, &b);
+    let conversation = a.store.create_conversation(Some("主对话流"), None).unwrap();
+    a.store
+        .submit_conversation_input(&conversation, "hello", None)
+        .unwrap();
+    a.store
+        .insert_message_with_kind(
+            &conversation,
+            "assistant",
+            "scout-brief-v2\n{}",
+            None,
+            None,
+            "scout_brief",
+            Some("scout_brief:2026-11-27"),
+        )
+        .unwrap();
+
+    let key = ContentKey::generate().unwrap();
+    let signer = DeviceIdentity::generate().unwrap();
+    let id = Uuid::new_v4().to_string();
+    let (chunks, manifest) = export(&a.store, "b", &id, &key, &signer);
+    b.store.begin_snapshot_import(&id, "a", 1).unwrap();
+    stage(&b.store, &id, "a", &chunks, &key, &signer.public_key());
+    assert!(
+        b.store
+            .publish_snapshot(&id, "a", 1, &manifest, &key, &signer.public_key())
+            .unwrap()
+    );
+    assert_eq!(b.count("messages"), 1);
+}

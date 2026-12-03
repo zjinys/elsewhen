@@ -64,6 +64,7 @@ class _SyncObjectConflictsSettingsState
 }
 
 String _kindText(BuildContext context, String kind) => switch (kind) {
+  'personal_memory' => context.l10n.memoryReviewTitle,
   'todo' => context.l10n.syncKindTodo,
   'goal' => context.l10n.syncKindGoal,
   'plan' => context.l10n.syncKindPlan,
@@ -129,14 +130,18 @@ class _ObjectConflictCard extends StatelessWidget {
                       : context.l10n.syncLocalCurrent,
                   summary: conflict.localSummary,
                   status: conflict.localStatus,
-                  updatedAt: conflict.localUpdatedAt,
+                  updatedAt: conflict.objectKind == 'personal_memory'
+                      ? null
+                      : conflict.localUpdatedAt,
                   deleted: conflict.localHeadDeleted,
                 ),
                 _SideView(
                   title: context.l10n.syncIncomingVersion,
                   summary: conflict.incomingSummary,
                   status: conflict.incomingStatus,
-                  updatedAt: conflict.incomingUpdatedAt,
+                  updatedAt: conflict.objectKind == 'personal_memory'
+                      ? ''
+                      : conflict.incomingUpdatedAt,
                   deleted: conflict.incomingDeleted,
                 ),
               ],

@@ -9,6 +9,42 @@ fn openai_compatible_config_has_defaults() {
 }
 
 #[test]
+fn explicit_output_cap_limits_budget_and_runtime_override() {
+    let messages = vec![ContextMessage::new("user", "capacity probe")];
+    let openai = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
+        model: "unknown".into(),
+        context_window: Some(131072),
+        max_tokens: Some(1024),
+        ..Default::default()
+    })
+    .unwrap()
+    .with_output_reserve(8192);
+    let ollama = OllamaProvider::new(OllamaConfig {
+        model: "unknown".into(),
+        context_window: Some(131072),
+        max_tokens: Some(1024),
+        ..Default::default()
+    })
+    .unwrap()
+    .with_output_reserve(8192);
+    for provider in [&openai as &dyn AiProvider, &ollama as &dyn AiProvider] {
+        let report = provider
+            .request_budget_report(&messages, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(report.window, 131072);
+        assert_eq!(report.capacity_source, "configured");
+        assert_eq!(report.configured_window, Some(131072));
+        assert_eq!(report.configured_output_limit, Some(1024));
+        assert_eq!(report.output_reserve, 1024);
+        assert_eq!(
+            report.input_limit,
+            Some(crate::ai::budget::input_limit(131072, 1024).unwrap())
+        );
+    }
+}
+
+#[test]
 fn ollama_config_has_defaults() {
     let config = OllamaConfig::default();
     assert_eq!(config.base_url, "http://localhost:11434");
@@ -43,12 +79,14 @@ fn prepared_request_preflight_reserves_output_for_both_transports() {
         let openai = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
             model: "unknown-budget-model".into(),
             context_window: Some(window),
+            max_tokens: Some(16384),
             ..Default::default()
         })
         .unwrap();
         let ollama = OllamaProvider::new(OllamaConfig {
             model: "unknown-budget-model".into(),
             context_window: Some(window),
+            max_tokens: Some(16384),
             ..Default::default()
         })
         .unwrap();

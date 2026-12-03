@@ -1,7 +1,13 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:elsewhen_ui/providers/state_holder.dart';
+import 'package:elsewhen_ui/providers/wiki_provider.dart';
+import 'package:elsewhen_ui/theme/app_theme.dart';
 import 'package:elsewhen_ui/widgets/wiki_page_detail_view.dart';
 import 'package:elsewhen_ui/wiki/wiki_content_editor.dart';
 import 'package:elsewhen_ui/wiki/wiki_markdown_codec.dart';
+// tabbed_view 内部溢出菜单使用 flutter/material.dart 的 MenuAnchor。
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as fm show MenuAnchor;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,7 +109,7 @@ void main() {
 
     await tester.tap(find.text('创建主题'));
     await tester.pumpAndSettle();
-    expect(find.text('创建主题'), findsWidgets); // 入口卡片 + sheet 标题
+    expect(find.text('创建主题'), findsWidgets); // TabBar 入口 + sheet 标题
 
     expect(
       tester.widget<WikiContentEditor>(find.byType(WikiContentEditor)).editable,
@@ -126,5 +132,77 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(wikiDocumentToMarkdown(editorState.document), contains('新建主题正文'));
+  });
+
+  testWidgets('切换到页面 tab 时 TabBar 仍全局保留网址导入与创建主题入口', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wikiOpenTabsProvider.overrideWith(
+            () => StateHolder(const [
+              ImportTabEntry(),
+              PageTabEntry(slug: 'topic/demo', title: '示例页'),
+            ]),
+          ),
+          wikiActiveTabIdProvider.overrideWith(
+            () => StateHolder('page-topic/demo'),
+          ),
+          wikiPageProvider('topic/demo').overrideWith((ref) async => null),
+        ],
+        child: const MaterialApp(home: Scaffold(body: WikiPageDetailView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('示例页'), findsOneWidget);
+    expect(find.text('网址导入'), findsOneWidget);
+    expect(find.text('创建主题'), findsOneWidget);
+  });
+
+  testWidgets(
+    '打开多个标签页时 TabBar 自动把隐藏标签收到溢出菜单并保持激活标签完整可见',
+    variant: const TargetPlatformVariant({TargetPlatform.linux}),
+    (tester) async {
+    final manyTabs = <WikiTabEntry>[
+      const ImportTabEntry(),
+      for (var i = 1; i <= 10; i++)
+        PageTabEntry(slug: 'topic/p$i', title: '超长知识页面标题测试条目 $i'),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wikiOpenTabsProvider.overrideWith(() => StateHolder(manyTabs)),
+          wikiActiveTabIdProvider.overrideWith(
+            () => StateHolder('page-topic/p10'),
+          ),
+          for (var i = 1; i <= 10; i++)
+            wikiPageProvider('topic/p$i').overrideWith((ref) async => null),
+        ],
+        child: const MaterialApp(home: Scaffold(body: WikiPageDetailView())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final lastTabFinder = find.text('超长知识页面标题测试条目 10');
+    expect(lastTabFinder, findsOneWidget);
+    final tabRect = tester.getRect(lastTabFinder);
+    final importBtnRect = tester.getRect(find.byIcon(Icons.link_outlined));
+    expect(
+      tabRect.right,
+      lessThan(importBtnRect.left),
+      reason: '激活的末尾标签标题应在右侧操作按钮左侧完整可见，不被遮挡',
+    );
+    // 溢出标签通过 tabbed_view 内置更多菜单可访问，且菜单底色遵循深色主题（不能退回默认白底）
+    final overflowBtn = find.byIcon(Icons.more_horiz_rounded);
+    expect(overflowBtn, findsOneWidget);
+    final menuAnchor = tester.widget<fm.MenuAnchor>(
+      find.ancestor(of: overflowBtn, matching: find.byType(fm.MenuAnchor)),
+    );
+    expect(menuAnchor.style?.backgroundColor?.resolve({}), AppTheme.surface2);
+
+    await tester.tap(overflowBtn);
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
+    expect(find.text('超长知识页面标题测试条目 1'), findsOneWidget);
   });
 }

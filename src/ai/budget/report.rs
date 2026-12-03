@@ -1,6 +1,5 @@
 use super::{
-    ContextSegment, OmissionPolicy, RequestPolicies, SelectionOmission, input_limit, input_tokens,
-    text_tokens,
+    ContextSegment, OmissionPolicy, RequestPolicies, SelectionOmission, input_tokens, text_tokens,
 };
 use anyhow::Result;
 use serde::Serialize;
@@ -18,8 +17,13 @@ pub struct SegmentBudget {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct BudgetReport {
+    pub payload_hash: String,
+    pub capabilities: Option<Value>,
     pub model: String,
     pub window: usize,
+    pub capacity_source: &'static str,
+    pub configured_window: Option<usize>,
+    pub configured_output_limit: Option<usize>,
     pub output_reserve: usize,
     pub safety_margin: usize,
     pub input_limit: Option<usize>,
@@ -64,6 +68,7 @@ impl RequestPolicies {
         window: usize,
         output: usize,
     ) -> (Result<usize>, BudgetReport) {
+        self.restore_deduplicated(request);
         let mut segments = self.segment_counts(model, request);
         let before = input_tokens(model, request);
         let result = self.fit(model, request, window, output);
@@ -75,7 +80,13 @@ impl RequestPolicies {
                 segment.tokens_after = after.tokens_before;
             } else {
                 segment.omission_reason = Some(
-                    if segment.segment.omission == OmissionPolicy::OptionalBackground {
+                    if self
+                        .deduplicated
+                        .iter()
+                        .any(|(_, _, policy)| policy.report_id == segment.segment_id)
+                    {
+                        "duplicate_active_rule"
+                    } else if segment.segment.omission == OmissionPolicy::OptionalBackground {
                         "optional_background"
                     } else {
                         "earlier_turn"
@@ -93,11 +104,16 @@ impl RequestPolicies {
         let additional_segments = segments.len().saturating_sub(256);
         segments.truncate(256);
         let report = BudgetReport {
+            payload_hash: crate::storage::knowledge::content_hash(&request.to_string()),
+            capabilities: None,
             model: model.into(),
             window,
+            capacity_source: "unavailable",
+            configured_window: None,
+            configured_output_limit: None,
             output_reserve: output,
             safety_margin: (window / 20).clamp(256, 4096),
-            input_limit: input_limit(window, output).ok(),
+            input_limit: self.input_limit(window, output).ok(),
             input_tokens_before: before,
             input_tokens_after: input_tokens(model, request),
             tools_tokens: request

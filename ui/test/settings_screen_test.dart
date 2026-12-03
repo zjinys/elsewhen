@@ -87,12 +87,10 @@ void main() {
       reason: '不应出现硬编码默认 model',
     );
 
-    // 记忆策略默认「简单记忆」：模型 tab 仅有 1 个文本输入（最大消息数），
-    // AI provider 字段移入「编辑」对话框，不直接铺在页面上。
     expect(
       tester.widgetList<TextField>(find.byType(TextField)).length,
-      1,
-      reason: '模型 tab：provider 为卡片布局，仅记忆策略有文本输入',
+      0,
+      reason: '模型 tab 使用 provider 卡片，无失效的记忆策略字段',
     );
 
     // 「知识」tab：知识管道仪表（事件分析队列 / 知识消化 / 知识导出）
@@ -131,9 +129,7 @@ void main() {
     );
   });
 
-  testWidgets('API Key 未配置的 provider 卡片：徽标与警告边框（生产组件直测）', (
-    tester,
-  ) async {
+  testWidgets('API Key 未配置的 provider 卡片：徽标与警告边框（生产组件直测）', (tester) async {
     // hasApiKey=false 的 DTO 是 Rust 侧密文丢失时的真实输出形态（正常操作
     // 无法构造：新建必填 key、编辑空 key 保留旧值 —— 后者已在
     // settings_bridge_test 锁定）。卡片拼装在私有 extension 上无法注入，
@@ -186,8 +182,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('未配置 Key'), findsOneWidget,
-        reason: '无 key 卡片必须亮警告徽标');
+    expect(find.text('未配置 Key'), findsOneWidget, reason: '无 key 卡片必须亮警告徽标');
 
     final borders = tester
         .widgetList<Container>(
@@ -211,9 +206,7 @@ void main() {
     );
   });
 
-  testWidgets('表单字段警告标签：无 key 时 API Key 标签换警告色并提示重填', (
-    tester,
-  ) async {
+  testWidgets('表单字段警告标签：无 key 时 API Key 标签换警告色并提示重填', (tester) async {
     // 编辑对话框是私有 part 类，但其警告标签走公开组件
     // ProviderKeyWarningFieldLabel —— 生产表单在 initialHasApiKey=false 时
     // 渲染的就是它（「原密文已丢失，必须重填」）。

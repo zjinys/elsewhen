@@ -18,6 +18,7 @@ pub struct TodoDto {
     pub reminder: bool,
     pub related_event_id: Option<String>,
     pub related_wiki_slug: Option<String>,
+    pub discussion_page_id: Option<String>,
     pub note: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -34,6 +35,7 @@ impl From<crate::storage::Todo> for TodoDto {
             reminder: t.reminder,
             related_event_id: t.related_event_id,
             related_wiki_slug: t.related_wiki_slug,
+            discussion_page_id: t.discussion_page_id,
             note: t.note,
             created_at: t.created_at,
             updated_at: t.updated_at,
@@ -82,42 +84,39 @@ pub fn update_todo_status(id: String, status: String) -> Result<()> {
     store.update_todo_status(&id, crate::storage::TodoStatus::parse(&status))
 }
 
-/// 打开待办对应的可讨论工作项；无关联页时按需创建并回写关联。
+/// Open a dedicated task discussion, independently of reference knowledge.
 pub fn open_todo_work_item(id: String) -> Result<WikiPageDto> {
     let config = crate::config::AppConfig::load()?;
     let store = Store::open(&config.database_path)?;
-    let todo = store
-        .get_todo(&id)?
-        .ok_or_else(|| anyhow::anyhow!(crate::user_error::UserError::missing("todo")))?;
-    if let Some(slug) = todo.related_wiki_slug.as_deref() {
-        return store
-            .get_wiki_page(slug)?
-            .map(|p| WikiPageDto::serve(&store, p))
-            .ok_or_else(|| anyhow::anyhow!(crate::user_error::UserError::missing("wiki_page")));
-    }
-    let marker = format!("work-item-id:{}", todo.id);
-    if let Some(existing) = store.find_wiki_page_by_tag(&marker)? {
-        store.set_todo_related_wiki_slug(&todo.id, &existing.slug)?;
-        return Ok(WikiPageDto::serve(&store, existing));
-    }
-    let mut content = format!("# {}\n\n", todo.title);
-    content.push_str("## 工作项状态\n\n");
-    content.push_str(&format!("- 状态：{}\n", todo.status.as_str()));
-    content.push_str(&format!("- 优先级：{}\n", todo.priority));
-    if let Some(due_at) = todo.due_at.as_deref() {
-        content.push_str(&format!("- 截止：{}\n", due_at));
-    }
-    if let Some(note) = todo.note.as_deref() {
-        content.push_str(&format!("\n## 说明\n\n{}\n", note));
-    }
-    let page = crate::wiki::save_text_page(
-        &content,
-        Some(&todo.title),
-        &["work-item".to_string(), marker],
-        &store,
-    )?;
-    store.set_todo_related_wiki_slug(&todo.id, &page.slug)?;
-    Ok(WikiPageDto::serve(&store, page))
+    Ok(WikiPageDto::serve(&store, store.open_todo_discussion(&id)?))
+}
+
+pub fn get_discussion_todo(page_id: String) -> Result<Option<TodoDto>> {
+    let config = crate::config::AppConfig::load()?;
+    let store = Store::open(&config.database_path)?;
+    Ok(store.todo_for_discussion(&page_id)?.map(TodoDto::from))
+}
+
+pub fn record_todo_result(
+    id: String,
+    text: String,
+    idempotency_key: String,
+    corrects_event_id: Option<String>,
+) -> Result<String> {
+    let config = crate::config::AppConfig::load()?;
+    Store::open(&config.database_path)?.record_todo_result(
+        &id,
+        &text,
+        &idempotency_key,
+        corrects_event_id.as_deref(),
+    )
+}
+
+pub fn get_todo_results(id: String) -> Result<String> {
+    let config = crate::config::AppConfig::load()?;
+    Ok(Store::open(&config.database_path)?
+        .todo_results(&id)?
+        .to_string())
 }
 
 /// 更新待办的可编辑字段（标题 / 补充 / 优先级 / 截止时间）。

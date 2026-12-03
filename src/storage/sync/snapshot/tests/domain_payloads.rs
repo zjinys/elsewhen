@@ -4,6 +4,39 @@ use super::stage;
 use super::*;
 
 #[test]
+fn narrative_snapshot_keeps_manual_text_and_forgetting() {
+    let source = Database::new();
+    let target = Database::new();
+    source.enable("a");
+    target.enable("b");
+    pair(&source, &target);
+    let document = source
+        .store
+        .edit_narrative("empty", "保留的人工内容\n\n要忘记的内容")
+        .unwrap();
+    source
+        .store
+        .forget_narrative(&document.revision, &document.paragraphs[1].id)
+        .unwrap();
+    let key = ContentKey::generate().unwrap();
+    let signer = DeviceIdentity::generate().unwrap();
+    let id = Uuid::new_v4().to_string();
+    let (chunks, manifest) = export(&source.store, "b", &id, &key, &signer);
+    target.store.begin_snapshot_import(&id, "a", 1).unwrap();
+    stage(&target.store, &id, "a", &chunks, &key, &signer.public_key());
+    assert!(
+        target
+            .store
+            .publish_snapshot(&id, "a", 1, &manifest, &key, &signer.public_key())
+            .unwrap()
+    );
+    assert_eq!(
+        target.store.narrative_document().unwrap(),
+        source.store.narrative_document().unwrap()
+    );
+}
+
+#[test]
 fn snapshot_carries_wiki_todos_goals_rules_and_continues_incremental() {
     let a = Database::new();
     let b = Database::new();
@@ -47,10 +80,14 @@ fn snapshot_carries_wiki_todos_goals_rules_and_continues_incremental() {
     a.store
         .create_goal("快照目标二", crate::storage::GoalPhase::Mid)
         .unwrap();
-    a.store
+    let rule = a
+        .store
         .add_rule("快照规则", crate::storage::RuleStatus::Active, None)
         .unwrap();
 
+    a.store
+        .set_rule_trigger(&rule, Some("conversation"), Some(&["保存".into()]), true)
+        .unwrap();
     // ---- 快照导出 → 新 staging 导入 ----
     let key = ContentKey::generate().unwrap();
     let signer = DeviceIdentity::generate().unwrap();
@@ -68,6 +105,9 @@ fn snapshot_carries_wiki_todos_goals_rules_and_continues_incremental() {
     assert_eq!(b.count("todos"), 1);
     assert_eq!(b.count("goals"), 2);
     assert_eq!(b.count("rules"), 1);
+    let restored = b.store.list_active_rules().unwrap().pop().unwrap();
+    assert!(restored.always_check);
+    assert_eq!(restored.trigger_keywords.as_deref(), Some(r#"["保存"]"#));
     let title: String = b
         .store
         .connection
@@ -756,4 +796,142 @@ fn scout_research_and_frozen_evidence_survive_snapshot_import() {
         b.store.scout_research_list().unwrap()[0]["slug"],
         saved["slug"]
     );
+}
+
+#[test]
+fn work_item_snapshot_keeps_discussion_and_immutable_result_idempotency() {
+    let a = Database::new();
+    let b = Database::new();
+    a.enable("a");
+    b.enable("b");
+    pair(&a, &b);
+    let todo = a
+        .store
+        .create_todo("Backup", "normal", None, None, None, None, false)
+        .unwrap();
+    let page = a.store.open_todo_discussion(&todo.id).unwrap();
+    let result = a
+        .store
+        .record_todo_result(&todo.id, "Restore passed", "snapshot-result", None)
+        .unwrap();
+    let key = ContentKey::generate().unwrap();
+    let signer = DeviceIdentity::generate().unwrap();
+    let id = Uuid::new_v4().to_string();
+    let (chunks, manifest) = export(&a.store, "b", &id, &key, &signer);
+    b.store.begin_snapshot_import(&id, "a", 1).unwrap();
+    stage(&b.store, &id, "a", &chunks, &key, &signer.public_key());
+    assert!(
+        b.store
+            .publish_snapshot(&id, "a", 1, &manifest, &key, &signer.public_key())
+            .unwrap()
+    );
+    assert_eq!(b.store.open_todo_discussion(&todo.id).unwrap().id, page.id);
+    assert_eq!(
+        b.store
+            .record_todo_result(&todo.id, "Restore passed", "snapshot-result", None)
+            .unwrap(),
+        result
+    );
+    assert_eq!(
+        b.store.todo_results(&todo.id).unwrap()["results"][0]["context"]["title"],
+        "Backup"
+    );
+}
+
+#[test]
+fn snapshot_memory_and_translations_continue_with_incremental_edits() {
+    let a = Database::new();
+    let b = Database::new();
+    a.enable("a");
+    b.enable("b");
+    pair(&a, &b);
+    a.store
+        .connection
+        .execute(
+            "INSERT INTO personal_memory_policy VALUES('compact_index','true')",
+            [],
+        )
+        .unwrap();
+    let id = hash(&serde_json::to_vec(&(3, "en", "你好", "[]")).unwrap());
+    a.store.connection.execute("INSERT INTO translation_artifacts(id,source_text,target_locale,contract_version,translated_text) VALUES(?1,'你好','en',3,'Hello')",[&id]).unwrap();
+    let body = "Snapshot memory";
+    let body_hash = crate::storage::knowledge::content_hash(body);
+    a.store.connection.execute("INSERT INTO personal_memory_claims(id,page_slug,body_hash,kind,subject,predicate,state,scope,conversation_id,confirmed_hash,basis_json,updated_at,review_after,content) VALUES('snapshot-memory','',?1,'semantic','user','style','active','personal','conv',?1,'[]','t','t',?2)",params![body_hash,body]).unwrap();
+    let key = ContentKey::generate().unwrap();
+    let signer = DeviceIdentity::generate().unwrap();
+    let snap = Uuid::new_v4().to_string();
+    let (chunks, manifest) = export(&a.store, "b", &snap, &key, &signer);
+    b.store.begin_snapshot_import(&snap, "a", 1).unwrap();
+    stage(&b.store, &snap, "a", &chunks, &key, &signer.public_key());
+    b.store
+        .publish_snapshot(&snap, "a", 1, &manifest, &key, &signer.public_key())
+        .unwrap();
+    assert_eq!(
+        b.store.memory_policy("compact_index").unwrap().as_deref(),
+        Some("true")
+    );
+    assert_eq!(b.count("personal_memory_claims"), 1);
+    a.store.connection.execute("UPDATE personal_memory_claims SET pinned=1,version=version+1 WHERE id='snapshot-memory'",[]).unwrap();
+    assert_eq!(b.count("translation_artifacts"), 1);
+    a.store
+        .connection
+        .execute(
+            "UPDATE personal_memory_policy SET value='false' WHERE key='compact_index'",
+            [],
+        )
+        .unwrap();
+    for op in a.store.pending_sync_operations("b", 100).unwrap() {
+        b.store
+            .receive_sync_operation("a", &serde_json::to_vec(&op).unwrap())
+            .unwrap();
+    }
+    assert!(
+        b.store
+            .memory_claim("snapshot-memory")
+            .unwrap()
+            .unwrap()
+            .pinned
+    );
+    assert_eq!(
+        b.store.memory_policy("compact_index").unwrap().as_deref(),
+        Some("false")
+    );
+}
+
+#[test]
+fn recovered_translation_fills_incomplete_cache_and_preserves_complete_result() {
+    let source = Database::new();
+    let target = Database::new();
+    for db in [&source, &target] {
+        db.store.connection.execute("INSERT INTO translation_artifacts(id,source_text,target_locale,contract_version,translated_text) VALUES('completed','source','en',3,'saved')", []).unwrap();
+    }
+    source.store.connection.execute("INSERT INTO translation_artifacts(id,source_text,target_locale,contract_version,translated_text) VALUES('running','source','en',3,'remote')", []).unwrap();
+    target.store.connection.execute("INSERT INTO translation_artifacts(id,source_text,target_locale,contract_version,lease_owner,lease_until) VALUES('running','source','en',3,'local',9999999999)", []).unwrap();
+    source
+        .store
+        .connection
+        .execute(
+            "UPDATE translation_artifacts SET translated_text='other' WHERE id='completed'",
+            [],
+        )
+        .unwrap();
+    super::super::recovery::copy_rows(
+        &source.store.connection,
+        &target.store.connection,
+        "translation_artifacts",
+        true,
+    )
+    .unwrap();
+    let row:(String,Option<String>,Option<i64>) = target.store.connection.query_row("SELECT translated_text,lease_owner,lease_until FROM translation_artifacts WHERE id='running'",[],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+    assert_eq!(row, ("remote".into(), None, None));
+    let saved: String = target
+        .store
+        .connection
+        .query_row(
+            "SELECT translated_text FROM translation_artifacts WHERE id='completed'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(saved, "saved");
 }

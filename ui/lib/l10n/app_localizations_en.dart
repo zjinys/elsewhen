@@ -10,255 +10,53 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get narrativeMemoryRevision => 'Memory revision';
+
+  @override
+  String get narrativeMemoryParagraphs => 'Paragraphs';
+
+  @override
+  String get narrativeMemoryForgotten => 'Forgotten content';
+
+  @override
+  String get narrativeMemoryRestore => 'Allow this memory again';
+
+  @override
+  String get narrativeMemoryHelp =>
+      'AI maintains memory from your statements. Temporary information expires from current memory while its original history stays searchable. Stable preferences and your edits do not expire with time. You can edit or explicitly forget at any time.';
+
+  @override
+  String get narrativeMemoryEmpty =>
+      'Memory develops as you talk. You can also write what you would like AI to know.';
+
+  @override
+  String get narrativeMemoryEdit => 'Edit memory';
+
+  @override
+  String get narrativeMemoryProtected =>
+      'Your edited paragraphs are protected from automatic changes.';
+
+  @override
+  String get narrativeMemoryForget => 'Forget this paragraph';
+
+  @override
+  String get narrativeMemorySources => 'Sources and updates';
+
+  @override
+  String get narrativeMemoryCoverage =>
+      'This is a personal summary, not your full conversation history. See each response’s memory usage for what was included.';
+
+  @override
+  String get narrativeMemoryManual => 'Your edited content';
+
+  @override
   String get appTitle => 'Elsewhen';
 
   @override
   String get memoryManager => 'Memory';
 
   @override
-  String get memoryBackList => 'Back to memories';
-
-  @override
-  String get memoryMore => 'More memory actions';
-
-  @override
-  String get memoryStatus => 'Memory status';
-
-  @override
-  String get memoryKind => 'Memory type';
-
-  @override
-  String get memoryManagerHelp =>
-      'Inspect AI memories, sources, and scope. Changes take effect after you approve a review card.';
-
-  @override
-  String get memorySearchHint => 'Search titles, subjects, or relationships';
-
-  @override
-  String get memoryAll => 'All';
-
-  @override
-  String get memoryMain => 'Main conversation';
-
-  @override
-  String get memoryWiki => 'Knowledge discussions';
-
-  @override
-  String get memoryGoal => 'Goal discussions';
-
-  @override
-  String get memoryPending => 'Pending confirmation';
-
-  @override
-  String get memoryActive => 'Confirmed';
-
-  @override
-  String get memoryConflicted => 'Conflicted';
-
-  @override
-  String get memorySuperseded => 'Superseded';
-
-  @override
-  String get memoryDismissed => 'Dismissed';
-
-  @override
-  String get memoryDeleted => 'Deleted';
-
-  @override
-  String get memoryExcluded => 'Excluded';
-
-  @override
-  String get memoryIncluded => 'Not excluded';
-
-  @override
-  String get memorySemantic => 'Facts';
-
-  @override
-  String get memoryProcedural => 'Practices and preferences';
-
-  @override
-  String get memoryReference => 'Reference only';
-
-  @override
-  String get memoryConversation => 'Owning conversation';
-
-  @override
-  String get memoryPersonal => 'Personal';
-
-  @override
-  String get memoryCurrent => 'Sources current';
-
-  @override
-  String get memoryStale => 'Sources changed';
-
-  @override
-  String get memoryUnavailable => 'Currently unavailable';
-
-  @override
-  String get memoryUnassessed => 'Evidence not assessed';
-
-  @override
-  String get memorySupported => 'Supported by evidence';
-
-  @override
-  String get memoryContradicted => 'Contradicted by evidence';
-
-  @override
-  String get memoryInsufficient => 'Insufficient evidence';
-
-  @override
-  String get memoryPin => 'Pin';
-
-  @override
-  String get memoryUnpin => 'Unpin';
-
-  @override
-  String get memoryExclude => 'Exclude from automatic use';
-
-  @override
-  String get memoryInclude => 'Allow automatic use';
-
-  @override
-  String get memorySalience => 'Salience';
-
-  @override
-  String get memoryLow => 'Low';
-
-  @override
-  String get memoryNormal => 'Normal';
-
-  @override
-  String get memoryHigh => 'High';
-
-  @override
-  String get memoryConfirm => 'Confirm memory';
-
-  @override
-  String get memoryDismiss => 'Dismiss memory';
-
-  @override
-  String get memoryRestore => 'Restore as candidate';
-
-  @override
-  String get memoryConflict => 'Mark conflict';
-
-  @override
-  String get memorySupersede => 'Replace with a newer memory';
-
-  @override
-  String get memoryLinkGoal => 'Link a goal';
-
-  @override
-  String get memoryUnlinkGoal => 'Unlink';
-
-  @override
-  String get memoryGoalReason => 'Explain how this memory applies to the goal';
-
-  @override
-  String get memoryNoGoals => 'No active goals available to link';
-
-  @override
-  String get memoryNoReplacement => 'No eligible replacement memories';
-
-  @override
-  String get memoryChooseReplacement =>
-      'Choose a newer memory with the same owner, subject, and relationship';
-
-  @override
-  String get memoryEmpty => 'No matching memories';
-
-  @override
-  String get memoryEmptyHelp =>
-      'Try different search terms or filters to find memories.';
-
-  @override
-  String get memoryNoSaved => 'No memories created yet';
-
-  @override
-  String get memoryNoSavedHelp =>
-      'This page shows created memory entries. Existing chats and knowledge pages are not added automatically. You can ask the AI in a conversation to propose a memory from a saved knowledge page with sources. Creating a candidate does not confirm it or allow automatic use.';
-
-  @override
-  String get memorySelect => 'Select a memory to inspect its content';
-
-  @override
-  String get memorySources => 'Source evidence';
-
-  @override
-  String get memoryNoContent =>
-      'This version cannot be displayed: it was deleted, dismissed, or its page content changed.';
-
-  @override
-  String get memoryTruncated => 'Only part of the content is shown.';
-
-  @override
-  String get memoryNoSources => 'No source excerpts to display';
-
-  @override
-  String get memorySourceHidden =>
-      'The source changed or the entry is inactive; its excerpt is hidden.';
-
-  @override
-  String get memoryDecisions => 'Latest 20 manual decisions';
-
-  @override
-  String get memoryNoDecisions => 'No manual decisions yet';
-
-  @override
-  String get memoryNoLinks => 'No linked goals';
-
-  @override
-  String get memoryScope => 'Scope';
-
-  @override
-  String get memoryVersion => 'Version';
-
-  @override
-  String get memoryOwnerUnavailable =>
-      'The owning conversation is unavailable. Records can be inspected; restore the conversation before reviewing changes.';
-
-  @override
   String get memoryReviewTitle => 'Review memory change';
-
-  @override
-  String get memoryReviewHelp =>
-      'Approval applies only to the operation and version shown here. Confirmation, salience, and goal links do not grant execution permission.';
-
-  @override
-  String get memoryApprove => 'Approve change';
-
-  @override
-  String get memoryReviewFailed =>
-      'The change did not complete. Close and refresh the detail before reviewing again.';
-
-  @override
-  String get memoryDeleteHelp =>
-      'Deletion disables this memory and preserves manual decisions. Original events and knowledge pages are retained.';
-
-  @override
-  String get memoryMaintenance => 'Inspect maintenance hints';
-
-  @override
-  String get memoryMaintenanceHelp =>
-      'Checks up to 200 recent, non-deleted memories visible to this conversation. Duplicate and source hints require human judgment; nothing is merged or deleted automatically.';
-
-  @override
-  String get memoryScanned => 'Entries checked';
-
-  @override
-  String get memoryExactDuplicates => 'Identical content groups';
-
-  @override
-  String get memorySharedSources => 'Shared source groups';
-
-  @override
-  String get memoryNearDuplicates => 'Lexical similarity hints';
-
-  @override
-  String get memoryBrokenSources => 'Changed or unavailable sources';
-
-  @override
-  String get memoryItems => 'memories';
 
   @override
   String get initializationFailed => 'Initialization failed';
@@ -383,32 +181,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiProviders => 'AI providers';
 
   @override
-  String get memoryStrategy => 'Conversation memory';
-
-  @override
   String get prompts => 'Prompts';
-
-  @override
-  String get memorySaved => 'Memory settings saved';
-
-  @override
-  String get strategyType => 'Strategy';
-
-  @override
-  String get simpleMemory => 'Recent messages (last N)';
-
-  @override
-  String get slidingWindowMemory => 'Sliding window (token limit)';
-
-  @override
-  String get maximumMessages => 'Maximum messages';
-
-  @override
-  String get memoryBudget => 'Conversation memory budget (optional)';
-
-  @override
-  String get memoryBudgetHint =>
-      'Leave blank to derive from the provider context window';
 
   @override
   String get themeMode => 'Theme mode';
@@ -418,6 +191,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lightTheme => 'Light';
+
+  @override
+  String get softDarkTheme => 'Soft dark';
 
   @override
   String get darkTheme => 'Dark';
@@ -585,8 +361,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contextWindow => 'Context window (tokens)';
 
   @override
+  String get contextBudgetSettings => 'Context organization';
+
+  @override
+  String get contextBudgetTrigger => 'Automatic organization threshold (%)';
+
+  @override
+  String get contextHistoryTarget =>
+      'History target after organization (tokens)';
+
+  @override
+  String get contextToolLimit => 'Tool result limit (tokens)';
+
+  @override
+  String get contextBudgetHelp =>
+      'Leave blank for automatic settings. The history target applies after organization; it is not a permanent history or spending limit. Lower tool limits may prevent a query from completing.';
+
+  @override
   String get contextWindowHint =>
-      'Leave blank for a conservative default, or enter the measured limit';
+      'Leave blank to use the model default (32,768 for unknown models). You can enter the measured limit for this provider.';
 
   @override
   String get maximumOutput => 'Maximum output (tokens)';
@@ -1297,6 +1090,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get directory => 'Directory';
+
+  @override
+  String get ruleAlwaysCheck => 'Check this rule for every recommendation';
+
+  @override
+  String get ruleEvidenceGap => 'Rule verification incomplete';
+
+  @override
+  String get ruleEvidenceStale => 'Rule evidence is out of date';
 
   @override
   String get unverifiedDraft =>
@@ -3791,15 +3593,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wikiEditContent => 'Edit content';
 
   @override
-  String get wikiDeletePage => 'Delete page';
+  String get wikiDeletePage => 'Delete permanently';
 
   @override
-  String get wikiDeleteQuestion => 'Delete this page?';
+  String get wikiDeleteQuestion => 'Permanently delete this page?';
 
   @override
   String wikiDeleteHelp(String title) {
-    return '“$title” and its revision history will be permanently deleted. Paired devices will also delete this page after syncing. Conflicting offline edits will be kept for review.';
+    return '“$title”, its revision history, and its attached derivatives will be permanently deleted. Paired devices will also delete this page after syncing. Conflicting offline edits will be kept for review.';
   }
+
+  @override
+  String get wikiArchivePage => 'Archive';
+
+  @override
+  String get wikiUnarchivePage => 'Unarchive';
+
+  @override
+  String get wikiArchiveQuestion => 'Archive this knowledge page?';
+
+  @override
+  String wikiArchiveHelp(String title) {
+    return '“$title” will be hidden from the active list, AI recall, and background updates. Its content, history, and sources are preserved and can be viewed or restored anytime from “Archived pages” in the sidebar.';
+  }
+
+  @override
+  String get wikiArchivedBanner =>
+      'This page is archived and excluded from AI recall and background updates. You can restore it anytime.';
+
+  @override
+  String get wikiRejectedArchivedBanner =>
+      'This page was discarded as negative knowledge and is kept read-only in archive.';
+
+  @override
+  String wikiArchivedSuccess(String title) {
+    return 'Archived “$title”';
+  }
+
+  @override
+  String wikiUnarchivedSuccess(String title) {
+    return 'Restored “$title” from archive';
+  }
+
+  @override
+  String get archivedWikiPages => 'Archived pages';
+
+  @override
+  String get noArchivedWikiPages => 'No archived pages';
 
   @override
   String get errorWikiPageChanged =>
@@ -6754,7 +6594,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get l6TransferThisDeviceSAiAnalysis9e01d =>
-      'Transfer this device’s AI analysis responsibility before revoking access.';
+      'The owner is responsible for AI processing and cannot be revoked.';
 
   @override
   String get l6AnotherDeviceUpdatedTheRosterRefreshb7381 =>
@@ -8018,6 +7858,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scoutActivityLog => 'Activity log';
 
   @override
+  String get scoutWeekly => 'Weekly';
+
+  @override
+  String get scoutWeeklyEmpty =>
+      'No weekly report yet. One is built after Monday 08:00, once this device has synced the whole previous week.';
+
+  @override
+  String scoutWeeklyTotals(int findings, int bucketed) {
+    return '$findings changes this week, $bucketed of them fall into a track';
+  }
+
+  @override
+  String scoutWeeklyCounts(int current, int previous) {
+    return '$current entries changed this week · $previous last week';
+  }
+
+  @override
+  String get scoutWeeklyHeating => 'Heating up';
+
+  @override
+  String get scoutWeeklyCooling => 'Cooling down';
+
+  @override
+  String get scoutWeeklyFlat => 'No clear change';
+
+  @override
+  String get scoutWeeklyGenerated =>
+      'The heating and cooling verdicts are AI summaries of the changes listed below. They cover only the monitored scopes, not the whole market.';
+
+  @override
+  String get scoutWeeklyPending =>
+      'The verdicts are still being generated; statistics are shown meanwhile.';
+
+  @override
+  String get scoutWeeklyUnavailable =>
+      'No verdicts could be generated for this week; only statistics are shown.';
+
+  @override
+  String get scoutWeeklyNotComparable =>
+      'This device has incomplete data for the previous week, so this week is not judged as heating or cooling.';
+
+  @override
+  String get scoutWeeklyNoTracks =>
+      'No track had two or more changes this week, so there is nothing to compare.';
+
+  @override
+  String scoutWeeklyCoverage(String text) {
+    return 'Not covered: $text';
+  }
+
+  @override
+  String get promptScoutWeeklyContract => 'Scout weekly contract';
+
+  @override
   String get scoutSearchProducts => 'Search products or keywords';
 
   @override
@@ -8049,6 +7943,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scoutAffiliateConfirmed => 'Affiliate · Cash referral program';
+
+  @override
+  String get scoutAffiliateAlertTitle => 'New affiliate program found';
 
   @override
   String get scoutAffiliateUnknown => 'Affiliate program unverified';
@@ -8510,4 +8407,481 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncLastRound => 'The latest local sync round ran';
+
+  @override
+  String get textTranslate => 'Translate';
+
+  @override
+  String get textTranslating => 'Translating…';
+
+  @override
+  String get textShowOriginal => 'Show original';
+
+  @override
+  String get textShowTranslation => 'Show translation';
+
+  @override
+  String get textMachineTranslation => 'AI translation';
+
+  @override
+  String get wikiStatsTitle => 'Library scale';
+
+  @override
+  String wikiStatsPages(String count) {
+    return '$count pages';
+  }
+
+  @override
+  String wikiStatsDerivatives(String count) {
+    return 'Derivatives $count';
+  }
+
+  @override
+  String wikiStatsArchived(String count) {
+    return 'Archived $count';
+  }
+
+  @override
+  String wikiStatsIncubating(String count) {
+    return 'Incubating $count';
+  }
+
+  @override
+  String wikiStatsCompactChars(String count) {
+    return '~${count}k chars';
+  }
+
+  @override
+  String wikiStatsExactChars(String count) {
+    return '$count chars';
+  }
+
+  @override
+  String get wikiStatsPartitionTitle => 'By area';
+
+  @override
+  String get wikiStatsKindTitle => 'By kind';
+
+  @override
+  String get wikiStatsOtherKinds => 'Other';
+
+  @override
+  String get wikiStatsExpand => 'Expand scale charts';
+
+  @override
+  String get wikiStatsCollapse => 'Collapse scale charts';
+
+  @override
+  String get wikiTranslateChinese => 'Translate to Chinese';
+
+  @override
+  String get wikiTranslateEnglish => 'Translate to English';
+
+  @override
+  String get wikiTranslateCompare => 'Bilingual view';
+
+  @override
+  String get wikiTranslateOriginal => 'Original';
+
+  @override
+  String get reviewScheduleSettingsTitle => 'Periodic review delivery';
+
+  @override
+  String get reminders => 'Reminders';
+
+  @override
+  String get reviewScheduleSettingsSubtitle =>
+      'When enabled, reviews are generated after your chosen local time for the latest active window and sent to the main chat, comparing logged events and todos against active goals (empty windows stay silent).';
+
+  @override
+  String get reviewScheduleDaily => 'Daily review';
+
+  @override
+  String get reviewScheduleWeekly => 'Weekly review';
+
+  @override
+  String get reviewScheduleMonthly => 'Monthly review';
+
+  @override
+  String get reviewScheduleTriggerTime => 'Trigger time';
+
+  @override
+  String reviewScheduleDayUnit(int day) {
+    return 'Day $day';
+  }
+
+  @override
+  String reviewScheduleHourUnit(int hour) {
+    return '${hour}h';
+  }
+
+  @override
+  String reviewScheduleMinuteUnit(int minute) {
+    return '${minute}m';
+  }
+
+  @override
+  String get reviewScheduleWeekdayMon => 'Mon';
+
+  @override
+  String get reviewScheduleWeekdayTue => 'Tue';
+
+  @override
+  String get reviewScheduleWeekdayWed => 'Wed';
+
+  @override
+  String get reviewScheduleWeekdayThu => 'Thu';
+
+  @override
+  String get reviewScheduleWeekdayFri => 'Fri';
+
+  @override
+  String get reviewScheduleWeekdaySat => 'Sat';
+
+  @override
+  String get reviewScheduleWeekdaySun => 'Sun';
+
+  @override
+  String get reviewScheduleSaved => 'Saved periodic review schedule';
+
+  @override
+  String get reviewScheduleSaveFailed => 'Failed to save review schedule';
+
+  @override
+  String get reviewScheduleUnavailable =>
+      'Periodic review settings are unavailable here.';
+
+  @override
+  String get reviewCardDayBadge => 'Daily review';
+
+  @override
+  String get reviewCardWeekBadge => 'Weekly review';
+
+  @override
+  String get reviewCardMonthBadge => 'Monthly review';
+
+  @override
+  String reviewCardStatsSummary(int events, int todos) {
+    return '$events events · $todos completed todos';
+  }
+
+  @override
+  String get reviewCardGoalSection => 'Against your goals';
+
+  @override
+  String get reviewCardNoActiveGoals =>
+      'No active goals set; summarizing actual logged events and completed todos.';
+
+  @override
+  String get reviewCardOffGoalLabel => 'Outside your goals';
+
+  @override
+  String get reviewCardStatusOnTrack => 'On track';
+
+  @override
+  String get reviewCardStatusSlow => 'Slow pace';
+
+  @override
+  String get reviewCardStatusOffTrack => 'Off track';
+
+  @override
+  String get reviewCardStatusStalled => 'Stalled';
+
+  @override
+  String get reviewCardStatusNoEvidence => 'No activity yet';
+
+  @override
+  String get reviewCardNextStepLabel => 'Next: ';
+
+  @override
+  String get reviewCardAddTodo => 'Add todo';
+
+  @override
+  String get reviewCardTodoAdded => 'Added to todo list';
+
+  @override
+  String get reviewCardOpenGoal => 'Open goals';
+
+  @override
+  String get memoryUsageTitle => 'Context used for this turn';
+
+  @override
+  String get memoryUsageHelp =>
+      'Recorded from each model request’s budget selection. Inclusion does not prove understanding or citation; unknown does not mean sent. Identities and versions are hashes, without source text.';
+
+  @override
+  String get memoryUsageUnavailable =>
+      'No usage record is available for this message. This does not imply that no history or memory was used.';
+
+  @override
+  String get memoryUsageTruncated =>
+      'This record is truncated and is not a complete inventory.';
+
+  @override
+  String get memoryUsageIncluded => 'Included';
+
+  @override
+  String get memoryUsageOmitted => 'Omitted';
+
+  @override
+  String get memoryUsageResponse => 'Response received';
+
+  @override
+  String get memoryUsageNotSent => 'Locally rejected, not sent';
+
+  @override
+  String get memoryUsageUnknown => 'Transport unknown';
+
+  @override
+  String get taskResults => 'Record and view outcomes';
+
+  @override
+  String get taskResultHint =>
+      'Describe what you actually did, observed, or learned. You can record progress before completing the task.';
+
+  @override
+  String get taskResultReported =>
+      'User-reported outcomes, without external verification. Useful experience is organized in the background.';
+
+  @override
+  String get taskResultSaved => 'Outcome saved';
+
+  @override
+  String get taskReference => 'Reference knowledge';
+
+  @override
+  String get taskDeleted => 'Original task deleted; discussion retained';
+
+  @override
+  String get taskDiscussionUnavailable =>
+      'Task or page unavailable. Wait for sync or reopen.';
+
+  @override
+  String get taskResultPending => 'Being organized in the background';
+
+  @override
+  String get taskResultNoOutput => 'No reusable knowledge output yet';
+
+  @override
+  String get taskResultFailed =>
+      'Background processing is incomplete and will retry under the queue policy';
+
+  @override
+  String get taskResultCorrect => 'Correct this outcome';
+
+  @override
+  String get taskResultCorrection =>
+      'Adding a correction. The original stays in history and stops serving as valid evidence.';
+
+  @override
+  String get taskResultCorrected => 'Corrected; see the later record';
+
+  @override
+  String get taskResultReview => 'Knowledge suggestion awaiting review';
+
+  @override
+  String get taskResultOrganized =>
+      'Linked knowledge or review suggestions available';
+
+  @override
+  String get taskResultDiscard =>
+      'This outcome has not been saved. Close and discard the draft?';
+
+  @override
+  String get pageKindWorkItem => 'Task discussion';
+
+  @override
+  String get taskHistory => 'Discussion history';
+
+  @override
+  String get taskCurrent => 'Back to tasks';
+
+  @override
+  String get taskLiveState =>
+      'Current task state (older state in the notes is historical)';
+
+  @override
+  String get historyOriginalTitle => 'Historical originals';
+
+  @override
+  String get historyOriginalHelp =>
+      'Partial original excerpts. Roles and reply relationships are preserved; past discussion does not establish current agreement.';
+
+  @override
+  String get historyOriginalMore => 'Continue reading this message';
+
+  @override
+  String get historyOriginalUnavailable =>
+      'The source changed or is unavailable. Ask the assistant to search again.';
+
+  @override
+  String get historyOriginalUser => 'User';
+
+  @override
+  String get historyOriginalAssistant => 'Assistant';
+
+  @override
+  String get scoutAcceptThemes => 'Use suggested themes';
+
+  @override
+  String get scoutCollectionLimits =>
+      'Up to 4 requests per product per day, 30 seconds apart; 256 KiB and 8,000 characters per page. Only the selected page is covered; failures count toward the budget.';
+
+  @override
+  String get scoutCollectionHistory => 'Local collection history and coverage';
+
+  @override
+  String get scoutCollectionHistoryUnavailable =>
+      'Collection history is unavailable. You can still paste source text.';
+
+  @override
+  String get scoutCommercialFacts =>
+      'Confirm pricing or review facts (optional)';
+
+  @override
+  String get scoutCommercialFactsHelp =>
+      'Record explicit source fields with an exact quote. Listed prices are not transactions; reviews are not sales. Leave unknown billing periods unknown.';
+
+  @override
+  String get scoutFactQuote => 'Evidence quote (exact source excerpt)';
+
+  @override
+  String get scoutPriceAmount => 'Amount (decimal, without currency symbol)';
+
+  @override
+  String get scoutPriceCurrency => 'Currency (e.g. USD, CNY)';
+
+  @override
+  String get scoutBillingUnknown => 'Unknown billing period';
+
+  @override
+  String get scoutBillingFree => 'Free';
+
+  @override
+  String get scoutBillingOnce => 'One-time';
+
+  @override
+  String get scoutBillingMonth => 'Monthly';
+
+  @override
+  String get scoutBillingYear => 'Yearly';
+
+  @override
+  String get scoutBillingUsage => 'Usage-based';
+
+  @override
+  String get scoutReviewRating => 'Rating (0–5, optional)';
+
+  @override
+  String get scoutEvidenceOriginalId =>
+      'Original platform review/item ID (optional)';
+
+  @override
+  String get scoutFactsInvalid =>
+      'Check amount, currency or rating and provide an exact source quote of at least 8 characters.';
+
+  @override
+  String get scoutCaptureComplete => 'Selected page captured';
+
+  @override
+  String get scoutCapturePartial => 'Truncated; partial text only';
+
+  @override
+  String get scoutCaptureFailed =>
+      'Collection failed; paste source text instead';
+
+  @override
+  String get scoutCaptureLimited => 'Collection limit reached; try later';
+
+  @override
+  String get scoutCaptureRunning => 'Collecting';
+
+  @override
+  String get scoutCapturedExcerpt => 'User-selected source excerpt';
+
+  @override
+  String get scoutReuseCapture => 'Use saved excerpt';
+
+  @override
+  String get scoutReviseEvidence => 'Revise evidence';
+
+  @override
+  String get scoutEvidenceRevised =>
+      'Revised excerpt; earlier versions remain in research history.';
+
+  @override
+  String scoutReviewRatingScale(String maximum) {
+    return 'Rating (optional, 0–$maximum)';
+  }
+
+  @override
+  String get scoutCollectReviews => 'Collect App Store reviews';
+
+  @override
+  String get scoutReviewsHelp =>
+      'Read recent reviews by storefront, up to 50 per page and 10 pages. Shares the four-request daily budget and 30-second interval. This is a recent storefront sample, not all reviews or independent buyers. Select excerpts to add to research, up to 500 characters each and 20 research items.';
+
+  @override
+  String get scoutReviewCountry => 'Storefront code (e.g. us, cn)';
+
+  @override
+  String get scoutReviewCountryInvalid =>
+      'Enter a two-letter lowercase storefront code.';
+
+  @override
+  String get scoutReviewsFirstPage => 'Read latest page';
+
+  @override
+  String get scoutReviewsNextPage =>
+      'Read next page (add or clear selection first)';
+
+  @override
+  String get scoutReviewsSelectAvailable =>
+      'Select available reviews (up to 20 items)';
+
+  @override
+  String get scoutReviewsAddSelected => 'Add selected reviews';
+
+  @override
+  String scoutReviewPage(String page) {
+    return 'Page $page';
+  }
+
+  @override
+  String scoutReviewSkipped(String count) {
+    return 'Invalid or duplicate entries skipped: $count';
+  }
+
+  @override
+  String scoutReviewWait(String time) {
+    return 'Next request available: $time';
+  }
+
+  @override
+  String wikiReadingMinutes(int minutes) {
+    return '~$minutes min read';
+  }
+
+  @override
+  String get wikiLessThanOneMinute => '< 1 min read';
+
+  @override
+  String get wikiOutline => 'Outline';
+
+  @override
+  String get wikiNoHeadings => 'No headings';
+
+  @override
+  String get wikiBackToTop => 'Back to top';
+
+  @override
+  String get wikiEndOfArticle => 'End of article';
+
+  @override
+  String get baiduSearchDescription =>
+      'Baidu web search through Qianfan; requires an API key';
+
+  @override
+  String get baiduSearchKeyHint =>
+      'Get a Qianfan API key at qianfan.cloud.baidu.com';
 }

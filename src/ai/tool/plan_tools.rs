@@ -46,7 +46,7 @@ impl Tool for ListPlansTool {
         "查询用户的长程计划清单（含每计划进度：推进中 / 排队步骤数）。用户问起计划、需要 plan_id 追加步骤或回看拆解时使用。"
     }
     fn parameters_schema(&self) -> Value {
-        json!({ "type": "object", "properties": {}, "additionalProperties": false })
+        json!({ "type": "object", "properties": {"cursor":{"type":"string"}}, "additionalProperties": false })
     }
     fn deferred(&self) -> bool {
         true
@@ -54,13 +54,14 @@ impl Tool for ListPlansTool {
     fn policy(&self) -> ToolPolicy {
         ToolPolicy::Read
     }
-    fn run(&self, _args: &Value, ctx: &ToolContext) -> Result<String> {
+    fn minimum_result_tokens(&self) -> usize {
+        512
+    }
+    fn run(&self, args: &Value, ctx: &ToolContext) -> Result<String> {
         let plans = ctx.store.list_plans()?;
-        if plans.is_empty() {
-            return Ok("当前暂无长程计划。".to_string());
-        }
-        let mut out = String::from("长程计划清单：\n");
+        let mut entries = Vec::with_capacity(plans.len());
         for plan in plans {
+            let mut out = String::new();
             let steps = ctx.store.list_plan_steps(&plan.id)?;
             let active = steps
                 .iter()
@@ -88,8 +89,9 @@ impl Tool for ListPlansTool {
             {
                 out.push_str(&format!("    · 等待 [ID:{}] {}\n", g.id, g.content));
             }
+            entries.push((plan.id, out));
         }
-        Ok(out)
+        super::read_tools::list_fragment("plans", "all", entries, args, ctx)
     }
 }
 

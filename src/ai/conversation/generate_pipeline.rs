@@ -1,7 +1,6 @@
 //! 会话生成主干：多 provider 重试管线（原 conversation.rs 实体平移，行为零变化）。
 use super::continuity::{FollowUp, progress_fallback};
 use super::*;
-use crate::ai::provider::{OllamaProvider, OpenAiCompatibleProvider};
 use crate::storage::{RuleStatus, Store};
 use anyhow::{Context, Result};
 
@@ -27,13 +26,10 @@ pub(crate) fn generate_with_provider_configs(
     config: Option<ConversationConfig>,
     providers: Vec<crate::storage::AiProviderConfig>,
 ) -> Result<String> {
+    let _scope = super::generation::ExecutionScope::enter(store);
     super::generation::check(store)?;
     super::generation::event(store, "phase", serde_json::json!({"phase":"preparing"}))?;
-    let mut config = config.unwrap_or_default();
-    let selection_model = providers
-        .first()
-        .map(|p| p.model.clone())
-        .unwrap_or_else(|| "unknown".into());
+    let config = config.unwrap_or_default();
     // 生产与测试统一走延迟加载：同一套链路，测试直接守护生产行为，
     // 包括 enable_tools 与请求预算的相互作用（零余量窗口不能被工具化挤爆）。
     let mut registry = ToolRegistry::deferred_runtime();
@@ -45,32 +41,6 @@ pub(crate) fn generate_with_provider_configs(
         super::generation::event(store, "mcp_errors", serde_json::json!(mcp_errors))?;
     }
     registry.set_mcp_tools(mcp_tools);
-    let tool_definitions = registry.eager_specs(true).into_iter().map(|spec| serde_json::json!({
-        "type":"function", "function":{"name":spec.name,"description":spec.description,"parameters":spec.parameters}
-    })).collect::<Vec<_>>();
-    let tool_reserve =
-        super::budget::text_tokens(&selection_model, &serde_json::to_string(&tool_definitions)?);
-    if matches!(
-        config.memory_type,
-        MemoryType::SlidingWindow { max_tokens: 0 }
-    ) {
-        let provider = providers.first();
-        let window = provider
-            .as_ref()
-            .map(|p| super::budget::default_window(&p.model))
-            .unwrap_or(32768);
-        let output = provider
-            .as_ref()
-            .map(|p| super::budget::default_output(&p.model))
-            .unwrap_or(4096);
-        // 注意：不要在此处加“总预算上限”——历史预算 = 上限 - tool_reserve，
-        // 在 21 个工具定义 ≈16k tokens 的现状下，20k 上限会把历史预算挤到
-        // 负值，记忆整体失效（实测：全部历史被“较早对话已省略”替代）。
-        // 提速走：时间戳尾部化吃 provider 前缀缓存 + 工具瘦身腾预算。
-        config.memory_type = MemoryType::SlidingWindow {
-            max_tokens: window.saturating_sub(output + window / 20),
-        };
-    }
 
     // 本轮时间窗起点：写声明核验以库内时间为准（标题→查库→卡时间窗），
     // failover 换 provider 重试也不重置、不丢失，比内存 flag 稳定。
@@ -79,19 +49,13 @@ pub(crate) fn generate_with_provider_configs(
     // 本轮只读取提议/回执；自然语言不构成业务写入授权。
 
     // 2) 构建上下文
-    let selection_budget = match config.memory_type {
-        MemoryType::SlidingWindow { max_tokens } => {
-            Some(max_tokens.saturating_sub(tool_reserve).max(1))
-        }
-        MemoryType::Simple { .. } => None,
-    };
     // Keep full originals until the provider is available for cancellable derived
     // summaries. Final request budgeting remains in the provider in all paths.
     let mut context = match config.memory_type {
         MemoryType::Simple { max_messages } => {
             SimpleMemory::new(max_messages).prepare_context(conversation_id, store)?
         }
-        MemoryType::SlidingWindow { .. } => {
+        MemoryType::SlidingWindow => {
             super::memory::prepare_uncompressed_context(conversation_id, store)?
         }
     };
@@ -172,6 +136,28 @@ pub(crate) fn generate_with_provider_configs(
         .filter(|f| f.unresolved)
         .map(|f| f.request.as_str())
         .or_else(|| last_user.as_ref().map(|m| m.content.as_str()));
+    if let Some(message) = &last_user
+        && let Some(list) = super::tool_protocol::local_rule_list(store, &message.content)?
+    {
+        super::generation::check(store)?;
+        return Ok(list);
+    }
+    if let Some(message) = &last_user
+        && let Some(list) = super::tool_protocol::local_goal_list(store, &message.content)?
+    {
+        super::generation::check(store)?;
+        return Ok(list);
+    }
+    if let Some(message) = &last_user
+        && crate::storage::rule_triggers::chat_shadow::requests_rule_verification(&message.content)
+    {
+        return Ok(if store.run_language()?.response.locale == "en" {
+            "I’ll check the active rules against your question and post the findings here."
+        } else {
+            "我会按生效规则逐条核对这个问题，核验结果将追加到这里。"
+        }
+        .to_owned());
+    }
     let direct_query_result: Option<(String, String)> = match query {
         Some(query) => direct_query(store, query)?,
         None => None,
@@ -237,24 +223,10 @@ pub(crate) fn generate_with_provider_configs(
     super::time_context::refresh_current_time(&mut context, &super::time_context::SystemClock);
 
     super::generation::event(store, "provider_basis", serde_json::json!(providers.iter().map(|p| serde_json::json!({
-        "id":p.id,"model":p.model,"context_window":p.context_window,
-        "version":crate::storage::knowledge::content_hash(&format!("{}|{}|{}|{}",p.id,p.base_url,p.model,p.temperature))
+        "id":p.id,"model":p.model,"context_window":p.context_window,"max_tokens":p.max_tokens,
+        "capacity":crate::ai::capacity::RequestCapacity::for_config(p).ok(),
+        "version":crate::storage::knowledge::content_hash(&serde_json::json!([p.id,p.base_url,p.model,p.temperature,p.context_window,p.max_tokens]).to_string())
     })).collect::<Vec<_>>()))?;
-    let summary_configs: std::collections::HashMap<_, _> = providers
-        .iter()
-        .map(|p| {
-            (
-                p.id.clone(),
-                (
-                    p.model.clone(),
-                    crate::storage::knowledge::content_hash(&format!(
-                        "{}|{}|{}|{}",
-                        p.id, p.base_url, p.model, p.temperature
-                    )),
-                ),
-            )
-        })
-        .collect();
     // 3) 创建 AI provider
     let ai_providers: Vec<(Option<String>, String, Box<dyn AiProvider>)> = match config
         .provider_type
@@ -268,50 +240,28 @@ pub(crate) fn generate_with_provider_configs(
                 .into_iter()
                 .map(|ai_config| {
                     let id = ai_config.id.clone();
-                    let chat_output = crate::ai::budget::chat_output(&ai_config.model);
-                    let provider_config = super::provider::OpenAiCompatibleConfig {
-                        base_url: ai_config.base_url,
-                        api_key: ai_config.api_key,
-                        model: ai_config.model,
-                        temperature: ai_config.temperature as f32,
-                        max_tokens: None,
-                        // 聊天使用独立 32K 工作窗口，即使 provider 声称支持
-                        // 128K，也不把整段窗口预算全部消耗在历史上。
-                        context_window: Some(ai_config.context_window.map(|w| w.min(32768) as u32).unwrap_or(32768)),
-                    };
-                    Ok((
-                        Some(id),
-                        ai_config.name,
-                        // 聊天会话用低预留档：32K 生成预留会把 64K 窗口的
-                        // 输入预算砍半，多轮工具结果直接撞本地拒绝
-                        //（run 8fd94ade）。max_tokens 仍不低于实测聊天输出量级。
-                        Box::new(
-                            OpenAiCompatibleProvider::new(provider_config)?
-                                .with_output_reserve(chat_output),
-                        ) as Box<dyn AiProvider>,
-                    ))
+                    let window = chat_window(&ai_config)?;
+                    let chat_output = crate::ai::budget::chat_output_for_window(
+                        &ai_config.model,
+                        window as usize,
+                    );
+                    let provider =
+                        super::provider::configured_provider(store, &ai_config, Some(chat_output))?;
+                    Ok((Some(id), ai_config.name, provider))
                 })
                 .collect::<Result<Vec<_>>>()?
         }
         ProviderType::Ollama => {
-            // For Ollama, use environment variables or defaults
-            let base_url = std::env::var("OLLAMA_BASE_URL")
-                .unwrap_or_else(|_| "http://localhost:11434".to_string());
-            let model = std::env::var("OLLAMA_MODEL").unwrap_or_else(|_| "llama2".to_string());
-            let chat_output = crate::ai::budget::chat_output(&model);
+            let saved = providers
+                .into_iter()
+                .find(|provider| provider.provider_type == "ollama" && provider.is_active)
+                .context("没有激活的 Ollama 渠道配置")?;
+            let capacity = super::super::capacity::RequestCapacity::for_config(&saved)?;
+            let chat_output =
+                crate::ai::budget::chat_output_for_window(&saved.model, capacity.window);
 
-            let provider_config = super::provider::OllamaConfig {
-                context_window: Some(32768),
-                max_tokens: None,
-                base_url,
-                model,
-                temperature: 0.7,
-            };
-            vec![(
-                None,
-                "Ollama".to_string(),
-                Box::new(OllamaProvider::new(provider_config)?.with_output_reserve(chat_output)),
-            )]
+            let provider = super::provider::configured_provider(store, &saved, Some(chat_output))?;
+            vec![(Some(saved.id), saved.name, provider)]
         }
     };
 
@@ -336,38 +286,18 @@ pub(crate) fn generate_with_provider_configs(
             "[agent] 尝试渠道「{provider_name}」（id={:?}）",
             provider_id
         ));
-        if let Some(budget) = selection_budget {
-            let fallback_model = std::env::var("OLLAMA_MODEL").unwrap_or_else(|_| "llama2".into());
-            let fallback_basis = crate::storage::knowledge::content_hash(&format!(
-                "ollama|{}|{}",
-                fallback_model,
-                std::env::var("OLLAMA_BASE_URL")
-                    .unwrap_or_else(|_| "http://localhost:11434".into())
-            ));
-            let (model, basis) = provider_id
-                .as_ref()
-                .and_then(|id| summary_configs.get(id))
-                .map(|(model, basis)| (model.as_str(), basis.as_str()))
-                .unwrap_or((&fallback_model, &fallback_basis));
-            // usage 锚定（R1 调序项）：本会话最近一次「真实 prompt_tokens /
-            // 当时启发式估」>1 说明启发式对该 provider 低估，按比率收紧
-            // 有效预算，宁高不低；无锚定记录时比率为 1.0，行为不变。
-            let budget = {
-                let underestimate =
-                    super::generation::usage_underestimate_ratio(conversation_id, model);
-                ((budget as f64 / underestimate) as usize).max(1)
-            };
-            super::summary::apply_summary(
+        if matches!(config.memory_type, MemoryType::SlidingWindow) {
+            let specs =
+                registry.provider_specs_partitioned(false, &std::collections::HashSet::new());
+            super::summary::coordinator::prepare(
                 store,
                 conversation_id,
-                &*provider,
+                provider.as_ref(),
                 &provider_name,
-                basis,
-                model,
-                budget,
                 &mut attempt_context,
+                Some(&specs),
+                0,
             )?;
-            super::memory::compress_context_for_model(&mut attempt_context, budget, model);
         }
         if let Some(task) = &page_task {
             if task.kind == "full_revision" {
@@ -440,6 +370,12 @@ pub(crate) fn generate_with_provider_configs(
             }
             Err(error) => {
                 super::generation::check(store)?;
+                if error
+                    .chain()
+                    .any(|cause| cause.is::<super::generation::ExecutionLimit>())
+                {
+                    return Err(error);
+                }
                 if let Some(id) = &provider_id {
                     super::provider::failover::record_channel_failure(id);
                 }
@@ -459,11 +395,33 @@ pub(crate) fn generate_with_provider_configs(
                         context.push(supplement.clone());
                     }
                 }
-                if error
-                    .downcast_ref::<super::budget::RequestBudgetError>()
-                    .is_some()
-                {
-                    return Err(error);
+                if store.chat_run_identity.is_none() {
+                    // Carry complete invocation/result pairs, never an orphaned call.
+                    for (index, message) in attempt_context.iter().enumerate() {
+                        let Some(id) = &message.exchange_id else {
+                            continue;
+                        };
+                        if context.iter().any(|m| m.exchange_id.as_ref() == Some(id)) {
+                            continue;
+                        }
+                        if let Some(call_id) = &message.tool_call_id {
+                            let Some(call) = attempt_context[..index]
+                                .iter()
+                                .rev()
+                                .filter_map(|m| m.tool_calls.as_ref())
+                                .flatten()
+                                .find(|call| &call.id == call_id)
+                            else {
+                                continue;
+                            };
+                            context.push(ContextMessage::assistant_with_tool_calls(
+                                String::new(),
+                                vec![call.clone()],
+                                None,
+                            ));
+                        }
+                        context.push(message.clone());
+                    }
                 }
                 errors.push(format!("[{provider_name}] {error}"));
                 debug_eprintln!("[agent] provider「{provider_name}」失败：{error:#}");
@@ -533,7 +491,29 @@ pub(crate) fn generate_with_provider_configs(
     }
 
     let knowledge_candidates = crate::knowledge::candidates_in_context(&context);
-    let current = crate::knowledge::current_candidates(store, &knowledge_candidates)?;
+    let explicit_context = context
+        .iter()
+        .filter(|message| {
+            message.role == "tool"
+                || [
+                    "工具「search_knowledge_base」执行结果：",
+                    "工具「get_wiki_page」执行结果：",
+                    "工具「synthesize_knowledge」执行结果：",
+                    "Result of tool \"search_knowledge_base\": ",
+                    "Result of tool \"get_wiki_page\": ",
+                    "Result of tool \"synthesize_knowledge\": ",
+                ]
+                .iter()
+                .any(|prefix| message.role == "system" && message.content.starts_with(prefix))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let explicit = crate::knowledge::candidates_in_context(&explicit_context);
+    let current = crate::knowledge::select::current_candidates_scoped(
+        store,
+        &knowledge_candidates,
+        &explicit,
+    )?;
     let (validated_content, cited) =
         crate::knowledge::validate_answer_citations(&content, &current);
     content = validated_content;

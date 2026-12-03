@@ -5,6 +5,14 @@ use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+pub(super) fn context_basis_hash(messages: &[super::MessageSummary]) -> Result<String> {
+    let basis = messages
+        .iter()
+        .map(|m| json!([m.id, m.parent_message_id, m.role, m.content, m.created_at]))
+        .collect::<Vec<_>>();
+    Ok(content_hash(&serde_json::to_string(&basis)?))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatRun {
     pub id: String,
@@ -122,11 +130,7 @@ impl Store {
             params![id, now, conversation, input],
         )?;
         let context = self.context_for_input(conversation, input)?;
-        let context_basis = context
-            .iter()
-            .map(|m| json!([m.id, m.parent_message_id, m.role, m.content, m.created_at]))
-            .collect::<Vec<_>>();
-        let context_hash = content_hash(&serde_json::to_string(&context_basis)?);
+        let context_hash = context_basis_hash(&context)?;
         self.record_run_event_in_tx(&id, "created", &json!({"input_message_id":input,"context_hash":context_hash,"message_count":context.len()}))?;
         let bundle = self.capture_prompt_bundle("chat_run", &id)?;
         self.connection.execute(
@@ -150,15 +154,17 @@ impl Store {
         let expected = value["context_hash"]
             .as_str()
             .context("生成运行缺少历史基底，请重新生成")?;
-        let messages = self.list_messages(conversation)?;
-        let basis = messages
-            .iter()
-            .map(|m| json!([m.id, m.parent_message_id, m.role, m.content, m.created_at]))
-            .collect::<Vec<_>>();
-        ensure!(
-            content_hash(&serde_json::to_string(&basis)?) == expected,
-            "生成历史基底已经变化，请重新生成"
-        );
+        let actual = if let Some(snapshot) = &self.conversation_snapshot
+            && snapshot.conversation_id == conversation
+        {
+            snapshot
+                .context_basis_hash
+                .clone()
+                .context("生成快照缺少历史基底，请重新生成")?
+        } else {
+            context_basis_hash(&self.list_messages(conversation)?)?
+        };
+        ensure!(actual == expected, "生成历史基底已经变化，请重新生成");
         Ok(())
     }
 
@@ -390,6 +396,17 @@ impl Store {
     ) -> Result<(String, ChatRunEvent)> {
         let tx = Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
         self.check_chat_run_owner(run, owner)?;
+        let requests: i64 = self.connection.query_row(
+            "SELECT request_count FROM chat_runs WHERE id=?1",
+            [run],
+            |row| row.get(0),
+        )?;
+        ensure!(
+            requests < 64,
+            crate::ai::generation::ExecutionLimit(
+                "本次任务模型调用次数已达上限（包含整理、子调用与恢复）"
+            )
+        );
         let id = uuid::Uuid::new_v4().to_string();
         self.connection.execute("INSERT INTO chat_run_requests(id,run_id,provider_name,model,status,started_at) VALUES(?1,?2,?3,?4,'running',?5)",params![id,run,provider,model,chrono::Utc::now().to_rfc3339()])?;
         if let Some(bundle) = self.prompt_bundle.borrow().as_ref() {
@@ -494,7 +511,7 @@ impl Store {
             matches!(status, "completed" | "failed" | "cancelled"),
             "生成终态无效"
         );
-        let tx = Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
+        let tx = self.begin_write_transaction()?;
         let row:Option<(String,String,String)>=self.connection.query_row("SELECT conversation_id,status,input_message_id FROM chat_runs WHERE id=?1 AND executor_id=?2 AND lease_until>?3",params![run,owner,chrono::Utc::now().to_rfc3339()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         let (conversation, current, input) = row.ok_or(ChatRunStopped)?;
         if !matches!(current.as_str(), "preparing" | "running" | "cancelling")
@@ -522,14 +539,57 @@ impl Store {
         } else {
             None
         };
+        if let Some(message) = &message {
+            let input_text = self
+                .message_content(&input)?
+                .context("本轮校验缺少原输入")?;
+            super::rule_triggers::chat_shadow::screen_chat_message_on(
+                &self.connection,
+                &conversation,
+                &input,
+                &input_text,
+                Some(message),
+                Some(run),
+            )?;
+            let requests = self
+                .connection
+                .prepare("SELECT id FROM chat_run_requests WHERE run_id=?1 AND status='completed'")?
+                .query_map([run], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            for request in requests {
+                self.bind_context_evidence(
+                    "message",
+                    message,
+                    &self.context_evidence("request", &request)?,
+                )?;
+            }
+        }
         self.connection.execute("UPDATE chat_runs SET status=?1,phase=?1,response_text=?2,error_kind=?3,error_text=?4,final_message_id=?5 WHERE id=?6",
             params![status,text,error.map(|e|e.0),error.map(|e|e.1),message,run])?;
         self.connection.execute("UPDATE chat_run_requests SET status=?1,finished_at=?2 WHERE run_id=?3 AND status='running'",params![if status=="cancelled"{"cancelled"}else{"interrupted"},chrono::Utc::now().to_rfc3339(),run])?;
         self.mark_unfinished_chat_tools(run)?;
         self.close_chat_supplements(run)?;
         let event=self.record_run_event_in_tx(run,status,&json!({"message_id":message,"content":text,"error_kind":error.map(|e|e.0),"error":error.map(|e|e.1)}))?;
-        tx.commit()?;
+        if let Some(tx) = tx {
+            tx.commit()?;
+        }
+        self.deliver_background_after_chat_commit();
         Ok(event)
+    }
+
+    fn deliver_background_after_chat_commit(&self) {
+        // A caller-owned transaction must finish first (e.g. background handoff).
+        // Notification faults cannot roll back a completed foreground reply.
+        if self.connection.is_autocommit()
+            && crate::knowledge::background_query::deliver_pending(self).is_err()
+        {
+            crate::logging::log_always(
+                "background result delivery deferred after foreground completion",
+            );
+            if crate::knowledge::background_query::wake(&self.path).is_err() {
+                crate::logging::log_always("background result delivery worker could not start");
+            }
+        }
     }
 
     pub fn recover_expired_chat_runs(&self) -> Result<usize> {
@@ -557,6 +617,7 @@ impl Store {
         if let Some(tx) = tx {
             tx.commit()?;
         }
+        self.deliver_background_after_chat_commit();
         Ok(ids.len())
     }
 }

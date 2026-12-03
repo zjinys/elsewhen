@@ -1,7 +1,9 @@
 //! 分析队列与投喂（chat rule check / shadow judgement / analysis queue / 决策支持材料 / 情绪洗涤）。
 
 use super::*;
-use serde_json::json;
+#[path = "rule_review.rs"]
+mod rule_review;
+use rule_review::reconcile_rule_review;
 
 /// 与 process_analysis_queue 同形态：封顶 20 条/轮、单条失败记更新不阻塞。
 /// 注：confidence 解析失败按 None（字段可选）。
@@ -17,36 +19,116 @@ pub(crate) fn process_chat_rule_check_queue_bounded(
     provider: &dyn AiProvider,
     limit: i64,
 ) -> Result<i64> {
-    let Ok(hits) = store.pending_chat_hits(limit) else {
-        return Ok(0);
-    };
-    let mut judged = 0i64;
-    for hit in hits {
-        let (applicable, confidence) = match build_judge_context(store, &hit)
-            .and_then(|context| {
-                provider
-                    .generate_reply(context)
-                    .map_err(|e| anyhow::anyhow!("影子判定调用失败：{e}"))
-            })
-            .and_then(|reply| parse_shadow_judgement(&reply.content))
-        {
-            Ok(pair) => pair,
-            Err(_error) => continue, // 下轮重试：pending 不动，不毒化其它轮次。
-        };
-        if store
-            .resolve_chat_hit(&hit.id, applicable, confidence)
-            .is_ok()
-        {
-            judged += 1;
-        }
-    }
-    Ok(judged)
+    Ok(process_rule_pages(store, provider, limit)?.0)
 }
 
-/// 组装判定上下文（极简：系统纪律 + 规则 + 消息原文，封顶 4K tokens）。
+// The worker wakes the open conversation only after the terminal transaction.
+pub(crate) fn process_rule_pages(
+    store: &Store,
+    provider: &dyn AiProvider,
+    limit: i64,
+) -> Result<(i64, bool)> {
+    let _execution = crate::ai::generation::ExecutionScope::enter(store);
+    if limit <= 0 {
+        return Ok((0, false));
+    }
+    let mut judged = 0i64;
+    if let Some((review, token)) = store.next_rule_review()? {
+        judged = i64::from(reconcile_rule_review(store, provider, &review, &token)?);
+    }
+    let review_changed = judged > 0;
+    let hits = store.pending_chat_hits(limit - judged)?;
+    for mut hit in hits {
+        if !store.claim_rule_page(&mut hit)? {
+            continue;
+        }
+        let total = hit.rule_content.chars().count();
+        let prior = store.prior_rule_findings(&hit.id)?;
+        // Seed the first probe from the channel headroom. Failover still refits
+        // the complete envelope independently for every actual candidate.
+        let page_limit = provider
+            .input_headroom(&[], None)?
+            .map_or(4096, |(room, _)| room.clamp(1, 65536));
+        let sent_range = std::cell::Cell::new((hit.read_chars, 0, 0));
+        let (applicable, confidence, finding) = match provider
+            .generate_prepared(&|fits| {
+                let mut prior_count = prior.len();
+                let mut count = total.saturating_sub(hit.read_chars).min(page_limit);
+                let mut answer_chars = hit
+                    .review_target()
+                    .map_or(0, |s| s.chars().take(1200).count());
+                loop {
+                    let end = hit.read_chars + count;
+                    let context = build_judge_context(
+                        store,
+                        &hit,
+                        total,
+                        end,
+                        answer_chars,
+                        &prior[..prior_count],
+                    )?;
+                    if fits(&context)? {
+                        sent_range.set((end, answer_chars, prior_count));
+                        return Ok(context);
+                    }
+                    if prior_count > 0 {
+                        prior_count -= 1;
+                    } else if answer_chars > 0 {
+                        answer_chars /= 2;
+                    } else if count > 1 {
+                        count /= 2;
+                    } else {
+                        return Err(crate::ai::budget::RequestBudgetError(
+                            "规则最小片段和原问题超出渠道容量".into(),
+                        )
+                        .into());
+                    }
+                }
+            })
+            .and_then(|reply| {
+                anyhow::ensure!(
+                    reply.tool_calls.is_empty() && reply.finish_reason.as_deref() != Some("length"),
+                    "规则核验回复不完整"
+                );
+                let (end, answer_end, _) = sent_range.get();
+                parse_shadow_judgement(&reply.content, &hit, (end, answer_end))
+            }) {
+            Ok(pair) => pair,
+            Err(error) => {
+                store.release_rule_page(
+                    &hit,
+                    &error.to_string(),
+                    error.is::<crate::ai::budget::RequestBudgetError>(),
+                )?;
+                continue;
+            }
+        };
+        let (end, answer_end, prior_count) = sent_range.get();
+        if store.record_chat_rule_page(
+            &hit,
+            end,
+            answer_end,
+            applicable,
+            confidence,
+            finding.as_ref(),
+            &prior[..prior_count],
+        )? {
+            judged += 1;
+        } else {
+            store.release_rule_page(&hit, "source changed during review", false)?;
+        }
+    }
+    Ok((judged, review_changed))
+}
+
+/// 组装判定上下文（规则、原输入和绑定的首答片段，发送前按实际渠道检查）。
 pub(crate) fn build_judge_context(
     store: &Store,
     hit: &PendingChatHit,
+    total: usize,
+    end: usize,
+    answer_chars: usize,
+    prior: &[serde_json::Value],
 ) -> Result<Vec<ContextMessage>> {
     let _scope = store.prompt_scope("background_task", &format!("rule_judgement:{}", hit.id))?;
     let mut context = vec![
@@ -59,25 +141,88 @@ pub(crate) fn build_judge_context(
             store.render_processing_instruction(
                 "judge_input",
                 &[
-                    ("rule", hit.rule_content.clone()),
+                    ("rule", serde_json::json!({"id":hit.rule_id,"start":hit.read_chars,"end":end,"total":total,
+                        "content":hit.rule_content.chars().skip(hit.read_chars).take(end-hit.read_chars).collect::<String>()}).to_string()),
                     ("message", hit.message_text.clone()),
                 ],
             )?,
         ),
     ];
-    crate::knowledge::bound_model_context(&mut context, 4000)?;
+    if !prior.is_empty() {
+        context.push(ContextMessage::new(
+            "user",
+            serde_json::json!({"prior_findings_for_same_answer":prior}).to_string(),
+        ));
+    }
+    if let Some(answer) = hit.review_target() {
+        let excerpt: String = answer.chars().take(answer_chars).collect();
+        context.push(ContextMessage::new("user",serde_json::json!({
+            (if hit.exhaustive {"proposed_statement_excerpt"} else {"first_answer_excerpt"}):excerpt,"start":0,"end":excerpt.chars().count(),
+            "total":answer.chars().count(),"body_hash":crate::storage::knowledge::content_hash(answer)
+        }).to_string()));
+    }
     Ok(context)
 }
 
 /// 解析影子判定回包（宽松：confidence 缺失按 None；applicable 缺失报错重试）。
-pub(crate) fn parse_shadow_judgement(content: &str) -> Result<(bool, Option<f64>)> {
-    let value: serde_json::Value = serde_json::from_str(content.trim())?;
+fn parse_shadow_judgement(
+    content: &str,
+    hit: &PendingChatHit,
+    (end, answer_end): (usize, usize),
+) -> Result<(bool, Option<f64>, Option<serde_json::Value>)> {
+    let value: serde_json::Value = serde_json::from_str(crate::knowledge::json_document(content))?;
     let applicable = value
         .get("applicable")
         .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| anyhow::anyhow!("影子判定缺少 applicable 字段"))?;
     let confidence = value.get("confidence").and_then(serde_json::Value::as_f64);
-    Ok((applicable, confidence))
+    anyhow::ensure!(
+        confidence.is_none_or(|n| (0.0..=1.0).contains(&n)),
+        "规则判定置信度超出范围"
+    );
+    let finding = match value.get("finding").filter(|v| !v.is_null()) {
+        None => None,
+        Some(f) => {
+            anyhow::ensure!(applicable, "finding requires applicable rule");
+            let kind = f["stance"].as_str().unwrap_or("");
+            anyhow::ensure!(
+                matches!(kind, "supports" | "conflicts"),
+                "invalid finding stance"
+            );
+            let condition = f["condition"].as_str().unwrap_or("").trim();
+            anyhow::ensure!(
+                !condition.is_empty() && condition.chars().count() <= 300,
+                "invalid finding condition"
+            );
+            let locate = |source: &str,
+                          start: usize,
+                          end: usize,
+                          key: &str|
+             -> Result<serde_json::Value> {
+                let quote = f[key].as_str().unwrap_or("");
+                anyhow::ensure!(
+                    !quote.trim().is_empty() && quote.chars().count() <= 300,
+                    "invalid evidence quote"
+                );
+                let segment: String = source.chars().skip(start).take(end - start).collect();
+                let index = segment
+                    .find(quote)
+                    .context("quote outside supplied evidence")?;
+                anyhow::ensure!(
+                    segment.rfind(quote) == Some(index),
+                    "ambiguous evidence quote"
+                );
+                let offset = start + segment[..index].chars().count();
+                Ok(
+                    serde_json::json!({"start":offset,"end":offset+quote.chars().count(),"quote":quote}),
+                )
+            };
+            Some(serde_json::json!({"stance":kind,"condition":condition,
+                "rule":locate(&hit.rule_content,hit.read_chars,end,"rule_quote")?,
+                "answer":locate(hit.review_target().unwrap_or(""),0,answer_end,"answer_quote")?}))
+        }
+    };
+    Ok((applicable, confidence, finding))
 }
 
 pub(crate) fn process_analysis_queue(store: &Store, provider: &dyn AiProvider) -> Result<i64> {
@@ -89,6 +234,7 @@ pub(crate) fn process_analysis_queue_bounded(
     provider: &dyn AiProvider,
     limit: i64,
 ) -> Result<i64> {
+    let _execution = crate::ai::generation::ExecutionScope::enter(store);
     let mut processed = 0;
     // Bound each invocation even when producers keep adding work or retries
     // become available while a slow provider is processing other records.
@@ -132,31 +278,52 @@ pub(crate) fn process_analysis_queue_bounded(
                 .join("\n");
             store.render_processing_instruction("analysis_rules", &[("rules", listed)])?
         };
-        let prompt = store.render_processing_instruction(
-            "analysis_input",
-            &[
-                ("context", context),
-                ("record", job.raw_text.clone()),
-                ("rules", rules_section),
-            ],
-        )?;
-        let mut analysis_context = vec![
-            ContextMessage::new(
-                "system",
-                format!(
-                    "{}\n{}\n{}",
-                    store.prompt_for_run("analysis.policy")?,
-                    store.render_context_instruction("citation", &[])?,
-                    store.output_language_directive(false)?
-                ),
-            ),
-            ContextMessage::new("user", prompt),
-        ];
-        if let Err(error) = crate::knowledge::bound_model_context(&mut analysis_context, 24000) {
-            store.fail_analysis(&job, &error.to_string())?;
-            continue;
-        }
-        match provider.generate_reply(analysis_context) {
+        let analysis = (|| -> Result<crate::ai::provider::AiReply> {
+            let policy = format!(
+                "{}\n{}\n{}",
+                store.prompt_for_run("analysis.policy")?,
+                store.render_context_instruction("citation", &[])?,
+                store.output_language_directive(false)?
+            );
+            let assemble = |record: String| -> Result<_> {
+                let prompt = store.render_processing_instruction(
+                    "analysis_input",
+                    &[
+                        ("context", context.clone()),
+                        ("record", record),
+                        ("rules", rules_section.clone()),
+                    ],
+                )?;
+                Ok(vec![
+                    ContextMessage::new("system", policy.clone()),
+                    ContextMessage::new("user", prompt),
+                ])
+            };
+            let mut messages = assemble(job.raw_text.clone())?;
+            if !provider.fits_request(&messages)? {
+                let summaries = crate::ai::page_tasks::summarize_material_ranges(
+                    store,
+                    &job.raw_text,
+                    provider,
+                    "event-analysis",
+                )?;
+                anyhow::ensure!(
+                    summaries.complete,
+                    "event_analysis_source_coverage_incomplete: {}", summaries.content
+                );
+                messages = assemble(format!(
+                    "event_id={} source_sha256={}\n{}",
+                    job.event_id,
+                    crate::storage::knowledge::content_hash(&job.raw_text),
+                    summaries.content
+                ))?;
+            }
+            provider.generate_prepared(&|fits| {
+                anyhow::ensure!(fits(&messages)?, "event_analysis_fixed_context_over_budget");
+                Ok(messages.clone())
+            })
+        })();
+        match analysis {
             Ok(reply) => match EventAnalysisV1::parse(&reply.content) {
                 Ok(mut value) => {
                     // guidance 护栏（D4）：杜撰 slug 丢弃、条数与文本封顶；
@@ -185,9 +352,6 @@ pub(crate) fn process_analysis_queue_bounded(
                         &value.schema_version,
                         &serde_json::to_string(&value)?,
                     )?;
-                    // 主对话中的稳定用户自述先变成当前对话里的确认卡，
-                    // 由用户确认后才写入个人长期记忆。候选提案失败不影响本次分析结果。
-                    let _ = propose_memory_candidates_from_analysis(store, &job.event_id, &value);
                     // 规则判定回填（D1）：失败不影响已入库分析；pending 命中留待
                     // 下次 reanalyze 补判（幂等——只处理 pending 行）。
                     if !value.rule_confirmations.is_empty() {
@@ -288,72 +452,6 @@ pub(crate) fn process_analysis_queue_bounded(
         }
     }
     Ok(processed as i64)
-}
-
-/// 将分析结果中的长期记忆候选投递到主对话确认流。
-///
-/// 分析队列本身由后台 worker 周期性唤醒，因此这里不需要另建一套定时器。
-/// 只接受主对话的用户消息，并用事件幂等检查避免同一事件重复打扰用户。
-fn propose_memory_candidates_from_analysis(
-    store: &Store,
-    event_id: &str,
-    analysis: &EventAnalysisV1,
-) -> Result<()> {
-    let candidates: Vec<_> = analysis
-        .memory_candidates
-        .iter()
-        .filter(|candidate| candidate.confidence >= 0.65 && candidate.subject == "user")
-        .take(3)
-        .map(|candidate| {
-            json!({
-                "title": candidate.title,
-                "content": candidate.content,
-                "kind": candidate.kind,
-                "subject": candidate.subject,
-                "predicate": candidate.predicate,
-                "confidence": candidate.confidence,
-            })
-        })
-        .collect();
-    if candidates.is_empty() {
-        return Ok(());
-    }
-    let Some(conversation_id) = store.conversation_id_for_event(event_id)? else {
-        return Ok(());
-    };
-    let Some(message_id) = store.message_id_for_event(event_id)? else {
-        return Ok(());
-    };
-    let Some(conversation) = store.get_conversation(&conversation_id)? else {
-        return Ok(());
-    };
-    if conversation.wiki_page_slug.is_some()
-        || conversation.goal_id.is_some()
-        || conversation.assistant_mode != "personal_secretary"
-    {
-        return Ok(());
-    }
-    if store.action_exists_for_event(&conversation_id, "propose_memory_candidates", event_id)? {
-        return Ok(());
-    }
-    let summary = candidates
-        .iter()
-        .filter_map(|candidate| candidate.get("content").and_then(serde_json::Value::as_str))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let args = json!({
-        "title": "发现新的记忆候选",
-        "content": summary,
-        "candidates": candidates,
-        "source_event_id": event_id,
-        "source_message_id": message_id,
-    });
-    store.create_pending_action(
-        &conversation_id,
-        "propose_memory_candidates",
-        &args.to_string(),
-    )?;
-    Ok(())
 }
 
 /// D2 增量合并的自动入库窄集：person/target 双双来自 @/# 标注（用户写死的

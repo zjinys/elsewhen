@@ -6,6 +6,8 @@ use super::*;
 pub(crate) struct ConversationSnapshot {
     pub conversation_id: String,
     pub input_message_id: String,
+    /// Hash of the frozen durable history, before provider-only filtering.
+    pub context_basis_hash: Option<String>,
     pub messages: std::sync::Arc<[MessageSummary]>,
 }
 
@@ -53,6 +55,10 @@ impl Store {
         crate::storage::knowledge_language::register_connection_capability(&connection)?;
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.pragma_update(None, "foreign_keys", true)?;
+        // Repair known historical schema drift on every connection. This is idempotent
+        // and prevents a process that cached initialization before an upgrade from
+        // handing a stale checkpoint schema to background workers.
+        new_migrations::repair_known_schema_drift(&mut connection)?;
         let initialized = INITIALIZED_DATABASES
             .get_or_init(|| Mutex::new(HashSet::new()))
             .lock()

@@ -1,10 +1,13 @@
 import 'support/localizations.dart';
+
 import 'package:elsewhen_ui/l10n/app_localizations.dart';
 import 'package:elsewhen_ui/models/conversation.dart';
+import 'package:elsewhen_ui/models/settings.dart' show AppThemePreset;
 import 'package:elsewhen_ui/providers/conversation_provider.dart';
 import 'package:elsewhen_ui/providers/goal_provider.dart';
 import 'package:elsewhen_ui/providers/state_holder.dart';
 import 'package:elsewhen_ui/providers/todo_provider.dart';
+import 'package:elsewhen_ui/theme/app_theme.dart';
 import 'package:elsewhen_ui/widgets/chat_companion_workspace.dart';
 import 'package:elsewhen_ui/widgets/chat_proposal_review.dart';
 import 'package:elsewhen_ui/widgets/message_area.dart';
@@ -313,6 +316,82 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(activeCompanionIdProvider), isNull);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'light mode floating companion panel uses crisp boundary border',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 900);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final lightTheme = AppTheme.buildTheme(
+        AppThemePreset.indigo,
+        Brightness.light,
+      );
+      AppTheme.apply(Brightness.light, accent: lightTheme.colorScheme.primary);
+      addTearDown(() => AppTheme.apply(Brightness.dark));
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: lightTheme,
+            localizationsDelegates: appTestLocalizationDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: ChatCompanionWorkspace(
+                child: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showChatCompanion(
+                      context,
+                      id: 'border-check',
+                      title: (_) => 'Preview',
+                      builder: (_, _) => const SizedBox(height: 120),
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final panelBox = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.text('Preview'),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is DecoratedBox &&
+                    w.position == DecorationPosition.foreground &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).border is Border,
+              ),
+            )
+            .first,
+      );
+      final decoration = panelBox.decoration as BoxDecoration;
+      final border = decoration.border! as Border;
+      expect(border.top.width, 1.0);
+      expect(
+        border.top.color,
+        Color.lerp(
+          AppThemePalette.light.boundary,
+          AppThemePalette.light.textSecondary,
+          0.20,
+        ),
+      );
+      expect(find.byIcon(Icons.layers_outlined), findsOneWidget);
     },
   );
 }

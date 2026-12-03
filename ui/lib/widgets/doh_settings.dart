@@ -309,18 +309,17 @@ class _DohSettingsState extends State<DohSettings> {
       child: FilledButton.icon(
         onPressed: _saving ? null : _save,
         icon: _saving
-            ? const SizedBox(
+            ? SizedBox(
                 width: 14,
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onPrimary,
                 ),
               )
             : const Icon(Icons.save_outlined, size: 16),
         label: Text(_saving ? context.l10n.l6Savinga032e : context.l10n.save),
         style: FilledButton.styleFrom(
-          backgroundColor: AppTheme.accentPrimary,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),

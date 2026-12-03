@@ -19,6 +19,76 @@ import 'support/localizations.dart';
 
 class FakeResearch extends ScoutResearchRepository {
   final saved = <Map<String, dynamic>>[];
+  bool appstore = false;
+  int reviewFetches = 0;
+  bool nextReviewPageLimited = false;
+  bool historyFails = false;
+  List<dynamic> captureHistory = [];
+  int fetchCount = 0;
+  @override
+  Future<Map<String, dynamic>> evidenceCoverage(
+    String instance,
+    String product,
+  ) async {
+    if (historyFails) throw StateError('history unavailable');
+    return {'requests': captureHistory};
+  }
+
+  @override
+  Future<Map<String, dynamic>> fetchEvidence(
+    String instance,
+    String product,
+    String url,
+  ) async {
+    fetchCount++;
+    return {
+      'status': 'partial',
+      'url': url,
+      'body': 'Team plan costs USD 12 per month.',
+      'truncated': true,
+      'request_id': 'fixture-capture',
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> collectReviews(
+    String instance,
+    String product,
+    String country,
+    int page,
+  ) async {
+    reviewFetches++;
+    if (page == 2 && nextReviewPageLimited) {
+      return {'status': 'limited', 'retry_after': 27};
+    }
+    return {
+      'request_id': 'batch-1',
+      'status': 'complete',
+      'kind': 'platform-reviews',
+      'country': country,
+      'page': page,
+      'skipped': 0,
+      'next_page': nextReviewPageLimited ? 2 : null,
+      'reviews': [
+        for (final id in ['r1', 'r2'])
+          {
+            'id': id,
+            'url': 'https://apps.apple.com/us/app/id123?see-all=reviews',
+            'type': 'review',
+            'body': 'A useful app with limited team collaboration.',
+            'author': 'Reviewer $id',
+            'source_key': id,
+            'content_hash': 'hash-$id',
+            'facts': {
+              'rating': 3,
+              'best_rating': 5,
+              'quote': 'limited team collaboration',
+            },
+          },
+      ],
+    };
+  }
+
   Map<String, dynamic> criteria = {};
   @override
   Future<Map<String, dynamic>> preferences() async => criteria;
@@ -49,6 +119,19 @@ class FakeResearch extends ScoutResearchRepository {
   bool quiet = false;
   int pages = 0;
   bool paging = false;
+  @override
+  Future<ScoutProductPage?> cachedProducts(
+    String query,
+    String? source, {
+    String? cursor,
+    String? asOf,
+    String view = 'signals',
+  }) async => null;
+
+  @override
+  Future<Map<String, dynamic>?> cachedDetail(String id, {int? before}) async =>
+      null;
+
   @override
   Future<ScoutProductPage> products(
     String query,
@@ -159,13 +242,16 @@ class FakeResearch extends ScoutResearchRepository {
     if (quiet) {
       page.items.single.data['reasons'] = [];
     }
+    if (appstore) {
+      page.items.single.data['product_id'] = '["appstore","123"]';
+      page.items.single.data['platform'] = 'appstore';
+    }
     return page;
   }
 
+  Map<String, dynamic> candidate = {'status': 'waiting'};
   @override
-  Future<Map<String, dynamic>> analysis(String slug) async => {
-    'status': 'waiting',
-  };
+  Future<Map<String, dynamic>> analysis(String slug) async => candidate;
   @override
   Future<Map<String, dynamic>> detail(String id, {int? before}) async => {
     'history': [],
@@ -281,6 +367,69 @@ void main() {
     expect(repo.saved.single['instance_id'], 'test');
     expect(tester.takeException(), isNull);
   });
+  testWidgets('主题候选经采用随研究保存并可复制查看原始证据', (tester) async {
+    final repo = FakeResearch()
+      ..candidate = {
+        'status': 'succeeded',
+        'basis': 'candidate-v1',
+        'stale': false,
+        'result': {
+          'claims': [],
+          'hypotheses': [],
+          'coverage': 'One excerpt only',
+          'themes': [
+            {
+              'name': '团队协作',
+              'reason': '用户提出协作需求',
+              'support': ['e1'],
+            },
+          ],
+        },
+        'evidence': [
+          {
+            'id': 'e1',
+            'url': 'https://example.test/review',
+            'body': 'I would pay for team collaboration.',
+          },
+        ],
+      };
+    repo.saved.add({
+      'instance_id': 'test',
+      'product_id': '["gumroad","one"]',
+      'title': 'Client organizer',
+      'state': 'research',
+      'slug': 'scout-research-one',
+      'token': 'v1',
+      'analysis_enabled': true,
+    });
+    await pump(tester, repo);
+    await tester.tap(find.text('Client organizer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入研究').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('AI 候选分析（待审阅）'));
+    await tester.tap(find.text('AI 候选分析（待审阅）'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SelectableText, '团队协作'), findsOneWidget);
+    expect(
+      find.widgetWithText(
+        SelectableText,
+        'I would pay for team collaboration.',
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('采用主题建议'));
+    await tester.tap(find.text('采用主题建议'));
+    await tester.tap(find.text('保留草稿并关闭'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入研究').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存研究'));
+    await tester.pumpAndSettle();
+    expect(repo.saved.last['accept_analysis_themes'], true);
+    expect(repo.saved.last['analysis_selected_basis'], 'candidate-v1');
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('关闭研究草稿后重开仍保留输入，Esc 不丢失', (tester) async {
     final repo = FakeResearch();
     await pump(tester, repo);
@@ -350,6 +499,206 @@ void main() {
     expect(
       repo.saved.single['materials'].single['origin'],
       'user-confirmed-excerpt',
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('抓取覆盖提示与价格事实随原文确认保存', (tester) async {
+    final repo = FakeResearch();
+    await pump(tester, repo);
+    await tester.tap(find.text('Client organizer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入研究').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('添加证据'));
+    await tester.tap(find.text('添加证据'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '来源链接'),
+      'https://example.test/pricing',
+    );
+    await tester.tap(find.text('读取网页正文'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已截断，仅覆盖部分正文'), findsWidgets);
+    await tester.tap(find.text('用户评价').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('定价 / 卖家陈述').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('从原文确认价格或评价（可选）'));
+    await tester.tap(find.text('从原文确认价格或评价（可选）'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '依据引文（原文逐字片段）'),
+      'USD 12 per month',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, '金额（十进制，不含货币符号）'),
+      '12',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, '币种（如 USD、CNY）'),
+      'USD',
+    );
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存研究'));
+    await tester.pumpAndSettle();
+    final material = repo.saved.single['materials'].single as Map;
+    expect(material['facts']['amount'], '12');
+    expect(material['facts']['billing'], 'unknown');
+    expect(material['capture']['request_id'], 'fixture-capture');
+    expect(material['truncated_import'], true);
+    expect(tester.takeException(), isNull);
+  });
+  for (final fromHistory in [false, true]) {
+    testWidgets(fromHistory ? '恢复已保存正文不再发送请求' : '历史刷新失败仍保留采集正文', (
+      tester,
+    ) async {
+      final repo = FakeResearch()..historyFails = !fromHistory;
+      if (fromHistory) {
+        repo.captureHistory = [
+          {
+            'url': 'https://example.test/pricing',
+            'status': 'complete',
+            'started_at': 1795900000,
+            'result': {
+              'url': 'https://example.test/pricing',
+              'body': 'Saved source says USD 12 per month.',
+              'status': 'complete',
+              'request_id': 'saved-capture',
+            },
+          },
+        ];
+      }
+      await pump(tester, repo);
+      await tester.tap(find.text('Client organizer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('加入研究').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('添加证据'));
+      await tester.tap(find.text('添加证据'));
+      await tester.pumpAndSettle();
+      if (fromHistory) {
+        await tester.tap(find.text('本机采集记录与覆盖范围'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('使用已保存正文'));
+        await tester.tap(find.text('使用已保存正文'));
+      } else {
+        await tester.enterText(
+          find.widgetWithText(TextField, '来源链接'),
+          'https://example.test/pricing',
+        );
+        await tester.tap(find.text('读取网页正文'));
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存研究'));
+      await tester.pumpAndSettle();
+      expect(
+        repo.saved.single['materials'].single['capture']['request_id'],
+        fromHistory ? 'saved-capture' : 'fixture-capture',
+      );
+      expect(repo.fetchCount, fromHistory ? 0 : 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('平台评价整页预览选择后随研究保存来源引用', (tester) async {
+    final repo = FakeResearch()
+      ..appstore = true
+      ..nextReviewPageLimited = true;
+    await pump(tester, repo);
+    await tester.tap(find.text('Client organizer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入研究').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('批量采集 App Store 评价'));
+    await tester.tap(find.text('批量采集 App Store 评价'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('读取最新一页'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Reviewer r1'), findsOneWidget);
+    await tester.ensureVisible(find.text('读取下一页（先加入或取消所选）'));
+    await tester.tap(find.text('读取下一页（先加入或取消所选）'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Reviewer r1'), findsOneWidget);
+    expect(find.textContaining('下次可请求时间'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('选择可加入的评价（最多 20 项）'));
+    await tester.tap(find.text('选择可加入的评价（最多 20 项）'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入所选评价'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存研究'));
+    await tester.pumpAndSettle();
+    final materials = repo.saved.single['materials'] as List;
+    expect(materials, hasLength(2));
+    expect(materials.first['platform_capture'], {'request_id': 'batch-1'});
+    expect(repo.reviewFetches, 2);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('已保存证据修订替换当前项并保留原版本引用', (tester) async {
+    final repo = FakeResearch();
+    repo.saved.add({
+      'instance_id': 'test',
+      'product_id': '["gumroad","one"]',
+      'title': 'Client organizer',
+      'state': 'research',
+      'slug': 'scout-research-one',
+      'token': 'v1',
+      'materials': [
+        {
+          'id': 'original',
+          'content_hash': 'original-hash',
+          'type': 'review',
+          'url': 'https://example.test/review',
+          'body': 'The tool needs better collaboration.',
+          'facts': {'best_rating': 100, 'rating': 84, 'quote': 'collaboration'},
+        },
+      ],
+    });
+    await pump(tester, repo);
+    await tester.tap(find.text('Client organizer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加入研究').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('修订证据'));
+    await tester.tap(find.byTooltip('修订证据'));
+    await tester.pumpAndSettle();
+    // Confirming without changes must not create a new evidence version.
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('已修订摘录；原版本保留在研究历史中。'), findsNothing);
+    await tester.tap(find.byTooltip('修订证据'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '原文摘录（保留准确措辞）'),
+      'The tool now supports team collaboration.',
+    );
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    // Revising again before save keeps the persisted predecessor.
+    await tester.tap(find.byTooltip('修订证据'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, '原文摘录（保留准确措辞）'),
+      'The tool supports shared team collaboration.',
+    );
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存研究'));
+    await tester.pumpAndSettle();
+    final materials = repo.saved.last['materials'] as List;
+    expect(materials, hasLength(1));
+    expect(materials.single['facts']['best_rating'], 100);
+    expect(materials.single['facts']['rating'], 84);
+    expect(materials.single['id'], isNot('original'));
+    expect(materials.single['replaces'], {
+      'id': 'original',
+      'content_hash': 'original-hash',
+    });
+    expect(
+      materials.single['body'],
+      'The tool supports shared team collaboration.',
     );
     expect(tester.takeException(), isNull);
   });

@@ -126,6 +126,7 @@ class Message {
   bool get isHabitCheckin => kind == 'habit_checkin';
   bool get isDigestInsight => kind == 'digest_insight';
   bool get isScoutBrief => kind == 'scout_brief';
+  bool get isPeriodReview => kind == 'period_review';
 
   /// 展示序比较器：assistant 回复锚定到其输入消息（inputMessageId），
   /// 队列连发场景保证一问一答交错；锚条缺失时退回自身时间。
@@ -133,6 +134,7 @@ class Message {
   static int displayOrder(List<Message> messages, Message a, Message b) {
     final byId = {for (final m in messages) m.id: m};
     DateTime anchor(Message m) {
+      if (m.kind == 'background_result') return m.createdAt;
       final input = m.inputMessageId == null ? null : byId[m.inputMessageId!];
       return input?.createdAt ?? m.createdAt;
     }

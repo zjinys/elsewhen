@@ -79,7 +79,7 @@ impl Store {
             }
             Record::Input { value } => {
                 validate_id(&value.id)?;
-                self.connection.execute("INSERT INTO input_records(id,raw_text,source,route_status,event_id,message_id,created_at,updated_at) VALUES(?1,?2,?3,'routed',?4,?5,?6,?6)",params![value.id,value.raw_text,value.source,value.event_id,value.message_id,value.created_at])?;
+                self.connection.execute("INSERT INTO input_records(id,raw_text,source,route_status,event_id,message_id,created_at,updated_at,idempotency_key,todo_id,todo_context) VALUES(?1,?2,?3,'routed',?4,?5,?6,?6,?7,?8,?9)",params![value.id,value.raw_text,value.source,value.event_id,value.message_id,value.created_at,value.idempotency_key,value.todo_id,value.todo_context])?;
             }
             Record::Analysis {
                 id,
@@ -115,7 +115,9 @@ impl Store {
                 // revision_id 即 op_id（形如 stream:N，含冒号），不能过
                 // validate_id；真正的闸门是领域表存在性复核。
                 let table = domain_table(object_kind)?;
-                let exists: bool = if object_kind == "knowledge_language" {
+                let exists: bool = if object_kind == "personal_memory" {
+                    self.sync_memory_document(object_id)?.is_some()
+                } else if object_kind == "knowledge_language" {
                     ensure!(
                         object_id == "dataset" && !deleted,
                         "sync_snapshot_language_head_invalid"
@@ -303,6 +305,7 @@ impl Store {
                 reminder,
                 related_event_id,
                 related_wiki_slug,
+                discussion_page_id,
                 note,
                 created_at,
                 updated_at,
@@ -313,7 +316,10 @@ impl Store {
                         && matches!(priority.as_str(), "high" | "normal" | "low"),
                     "sync_snapshot_todo_status_invalid"
                 );
-                self.connection.execute("INSERT INTO todos(id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",params![id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at])?;
+                if let Some(page_id) = discussion_page_id {
+                    ensure!(!page_id.is_empty(), "sync_snapshot_todo_discussion_invalid");
+                }
+                self.connection.execute("INSERT INTO todos(id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at,discussion_page_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",params![id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at,discussion_page_id])?;
             }
             Record::HabitNudge { value } => {
                 value.validate()?;
@@ -419,6 +425,7 @@ impl Store {
                 )?;
             }
             Record::Rule {
+                always_check, trigger_scene, trigger_keywords,
                 id,
                 content,
                 status,
@@ -433,7 +440,7 @@ impl Store {
                     matches!(status.as_str(), "active" | "pending"),
                     "sync_snapshot_rule_status_invalid"
                 );
-                self.connection.execute("INSERT INTO rules(id,content,status,conversation_id,essence,created_at,updated_at,review_version) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",params![id,content,status,conversation_id,essence,created_at,updated_at,review_version])?;
+                self.connection.execute("INSERT INTO rules(id,content,status,conversation_id,essence,created_at,updated_at,review_version,check_scope,trigger_scene,trigger_keywords) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",params![id,content,status,conversation_id,essence,created_at,updated_at,review_version,if *always_check { "always" } else { "contextual" },trigger_scene,trigger_keywords])?;
             }
             Record::WikiAsset {
                 rel,

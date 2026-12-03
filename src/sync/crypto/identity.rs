@@ -126,14 +126,6 @@ impl DeviceIdentity {
             .to_vec())
     }
 
-    pub(crate) fn sign_handoff(&self, payload: &[u8]) -> Result<Vec<u8>> {
-        Ok(self
-            .key_pair
-            .sign(&handoff_signature_bytes(payload)?)
-            .as_ref()
-            .to_vec())
-    }
-
     pub(crate) fn sign_pairing(&self, role: &str, payload: &[u8]) -> Result<Vec<u8>> {
         Ok(self
             .key_pair
@@ -161,23 +153,6 @@ pub(crate) fn verify_membership_signature(
     signature::UnparsedPublicKey::new(&signature::ED25519, public_key)
         .verify(&membership_signature_bytes(payload)?, proof)
         .map_err(|_| anyhow::anyhow!("sync_membership_signature_invalid"))
-}
-
-fn handoff_signature_bytes(payload: &[u8]) -> Result<Vec<u8>> {
-    ensure!(payload.len() <= 64 * 1024, "sync_handoff_payload_too_large");
-    let mut bytes = b"elsewhen.sync.handoff.v1\0".to_vec();
-    append_frame(&mut bytes, payload);
-    Ok(bytes)
-}
-
-pub(crate) fn verify_handoff_signature(
-    public_key: &[u8; 32],
-    payload: &[u8],
-    proof: &[u8],
-) -> Result<()> {
-    signature::UnparsedPublicKey::new(&signature::ED25519, public_key)
-        .verify(&handoff_signature_bytes(payload)?, proof)
-        .map_err(|_| anyhow::anyhow!("sync_handoff_signature_invalid"))
 }
 
 fn pairing_signature_bytes(role: &str, payload: &[u8]) -> Result<Vec<u8>> {

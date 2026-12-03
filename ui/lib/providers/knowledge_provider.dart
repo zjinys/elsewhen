@@ -119,6 +119,7 @@ class KnowledgeRepository {
       api.listRejectedSources();
   Future<api.KnowledgeHealthReport> health({required int daysLookback}) =>
       api.knowledgeHealth(daysLookback: daysLookback);
+  Future<api.WikiLibraryStatsDto> libraryStats() => api.getWikiLibraryStats();
   Future<api.WikiPageDto?> resolve(String id, bool accept) =>
       api.resolveKnowledgeProposal(id: id, accept: accept);
   Future<List<api.KnowledgeDiffPart>> diff(String id) =>
@@ -212,6 +213,13 @@ final knowledgeHealthProvider =
     FutureProvider.autoDispose<api.KnowledgeHealthReport>((ref) {
       ref.watch(knowledgeRevisionProvider);
       return ref.read(knowledgeRepositoryProvider).health(daysLookback: 30);
+    });
+
+/// 知识库规模统计（按分区/状态/类型聚合，供首页图表展示）。
+final wikiLibraryStatsProvider =
+    FutureProvider.autoDispose<api.WikiLibraryStatsDto>((ref) {
+      ref.watch(knowledgeRevisionProvider);
+      return ref.read(knowledgeRepositoryProvider).libraryStats();
     });
 
 void notifyKnowledgeChanged(WidgetRef ref) {

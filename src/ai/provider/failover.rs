@@ -131,30 +131,68 @@ impl FailoverEntry {
 
 /// 顺序 failover：任一渠道返回完整结果即返回；全部失败时汇总每个渠道的错误。
 pub(crate) struct FailoverProvider {
+    execution_path: Option<std::path::PathBuf>,
     entries: Vec<FailoverEntry>,
     /// 本链上次成功的下标。后台一个 tick 内多个任务复用同一条链，
     /// 从这里开始试可避免每个任务都先撞已知失败的渠道。
     preferred: AtomicUsize,
+    validate_replies: bool,
+    auxiliary_observed: bool,
+}
+
+#[derive(Debug)]
+struct ObserverStopped(anyhow::Error);
+
+impl std::fmt::Display for ObserverStopped {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl std::error::Error for ObserverStopped {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.0.as_ref())
+    }
 }
 
 impl FailoverProvider {
     pub(crate) fn new(entries: Vec<FailoverEntry>) -> Self {
         Self {
+            execution_path: None,
             entries,
             preferred: AtomicUsize::new(0),
+            validate_replies: true,
+            auxiliary_observed: false,
         }
     }
 
-    fn try_each(&self, call: &dyn Fn(&dyn AiProvider) -> Result<AiReply>) -> Result<AiReply> {
+    fn try_each(
+        &self,
+        call: &mut dyn FnMut(&dyn AiProvider) -> Result<AiReply>,
+    ) -> Result<AiReply> {
+        let store = self
+            .execution_path
+            .as_ref()
+            .map(|path| Store::open(path))
+            .transpose()?;
+        let _scope = store
+            .as_ref()
+            .map(crate::ai::generation::ExecutionScope::enter);
         let len = self.entries.len();
         anyhow::ensure!(len > 0, "没有可用的 AI provider");
         let (order, skipped) = self.attempt_order();
         let mut errors = Vec::with_capacity(len);
+        let mut all_budget_errors = true;
         for index in order {
             let entry = &self.entries[index];
             match call(entry.provider.as_ref()) {
                 Ok(reply) => {
-                    if let Some(reason) = unusable_background_reply(&reply) {
+                    if let Some(reason) = self
+                        .validate_replies
+                        .then(|| unusable_background_reply(&reply))
+                        .flatten()
+                    {
+                        all_budget_errors = false;
                         crate::logging::log_always(&format!(
                             "[provider-failover] 后台渠道「{}」返回不可用响应，换下一个：{reason}",
                             entry.name
@@ -169,6 +207,15 @@ impl FailoverProvider {
                     return Ok(reply);
                 }
                 Err(error) => {
+                    if error.is::<crate::ai::generation::ExecutionLimit>()
+                        || error.is::<crate::storage::chat_runs::ChatRunStopped>()
+                        || error.is::<crate::knowledge::background_query::BackgroundQueryStopped>()
+                    {
+                        return Err(error);
+                    }
+                    if error.chain().any(|cause| cause.is::<ObserverStopped>()) {
+                        return Err(error);
+                    }
                     // 渠道级错误（5xx/429/超时/鉴权/余额）都继续试下一个：
                     // 后台链路没有前台那样的用户可重试入口，能换就换。
                     crate::logging::log_always(&format!(
@@ -181,12 +228,22 @@ impl FailoverProvider {
                     {
                         record_provider_failure(&entry.id);
                     }
+                    all_budget_errors &= error
+                        .chain()
+                        .any(|cause| cause.is::<crate::ai::budget::RequestBudgetError>());
                     errors.push(format!("[{}] {error:#}", entry.name));
                 }
             }
         }
         errors.extend(skipped);
+        if all_budget_errors && !errors.is_empty() {
+            return Err(crate::ai::budget::RequestBudgetError(errors.join(" | ")).into());
+        }
         anyhow::bail!("所有 AI provider 均失败：{}", errors.join(" | "))
+    }
+    pub(crate) fn with_store(mut self, store: &Store) -> Self {
+        self.execution_path = Some(store.path.clone());
+        self
     }
     fn preferred_entry(&self) -> Result<&FailoverEntry> {
         let len = self.entries.len();
@@ -259,6 +316,46 @@ fn unusable_background_reply(reply: &AiReply) -> Option<String> {
 }
 
 impl AiProvider for FailoverProvider {
+    fn tracks_attempts(&self) -> bool {
+        self.entries
+            .iter()
+            .all(|entry| entry.provider.tracks_attempts())
+    }
+    fn request_budget_report(
+        &self,
+        messages: &[ContextMessage],
+        tools: Option<&[ToolSpec]>,
+    ) -> Result<Option<crate::ai::budget::BudgetReport>> {
+        self.preferred_entry()?
+            .provider
+            .request_budget_report(messages, tools)
+    }
+    fn input_headroom(
+        &self,
+        messages: &[ContextMessage],
+        tools: Option<&[ToolSpec]>,
+    ) -> Result<Option<(usize, String)>> {
+        if !self.auxiliary_observed {
+            return Ok(None);
+        }
+        let (order, _) = self.attempt_order();
+        let mut remaining = None;
+        for index in order {
+            if let Some(candidate) = self.entries[index]
+                .provider
+                .input_headroom(messages, tools)?
+            {
+                if remaining
+                    .as_ref()
+                    .is_none_or(|(tokens, _)| candidate.0 > *tokens)
+                {
+                    remaining = Some(candidate);
+                }
+            }
+        }
+        Ok(remaining)
+    }
+
     fn visit_request_budgets(
         &self,
         visitor: &mut dyn FnMut(&RequestFit<'_>) -> Result<()>,
@@ -278,7 +375,7 @@ impl AiProvider for FailoverProvider {
     }
 
     fn generate_budgeted_prepared(&self, prepare: &PrepareRequest<'_>) -> Result<AiReply> {
-        self.try_each(&|provider| provider.generate_budgeted_prepared(prepare))
+        self.try_each(&mut |provider| provider.generate_budgeted_prepared(prepare))
     }
 
     fn generate_reply_with_tools(
@@ -286,7 +383,7 @@ impl AiProvider for FailoverProvider {
         messages: Vec<ContextMessage>,
         tools: Option<&[ToolSpec]>,
     ) -> Result<AiReply> {
-        self.try_each(&|provider| provider.generate_reply_with_tools(messages.clone(), tools))
+        self.try_each(&mut |provider| provider.generate_reply_with_tools(messages.clone(), tools))
     }
 
     fn fits_request(&self, messages: &[ContextMessage]) -> Result<bool> {
@@ -304,7 +401,7 @@ impl AiProvider for FailoverProvider {
     }
 
     fn generate_prepared(&self, prepare: &PrepareRequest<'_>) -> Result<AiReply> {
-        self.try_each(&|provider| provider.generate_prepared(prepare))
+        self.try_each(&mut |provider| provider.generate_prepared(prepare))
     }
 
     fn generate_observed(
@@ -313,6 +410,28 @@ impl AiProvider for FailoverProvider {
         tools: Option<&[ToolSpec]>,
         observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
     ) -> Result<AiReply> {
+        if self.auxiliary_observed {
+            let mut next_attempt = 0u32;
+            return self.try_each(&mut |provider| {
+                provider.generate_observed(messages.clone(), tools, &mut |event| {
+                    let event = match event {
+                        ProviderEvent::TextDelta(_) => return Ok(()),
+                        ProviderEvent::Budget {
+                            trigger, report, ..
+                        } => {
+                            next_attempt = next_attempt.saturating_add(1);
+                            ProviderEvent::Budget {
+                                attempt: next_attempt,
+                                trigger,
+                                report,
+                            }
+                        }
+                        event => event,
+                    };
+                    observer(event).map_err(|error| ObserverStopped(error).into())
+                })
+            });
+        }
         // 后台链路只用非流式 `generate_reply`；这里保留首选渠道的流式
         // 语义，避免已经吐出半截文本后再换渠道造成重复/拼接。
         let entry = self.preferred_entry()?;
@@ -334,11 +453,33 @@ impl AiProvider for FailoverProvider {
 /// 构建「显式激活渠道优先、其余渠道兜底」的后台链。每个渠道保留自己的
 /// 温度/输出上限；用于分析队列这类需要与主对话同渠道口径的调用方。
 pub(crate) fn active_first_provider_chain(store: &Store) -> Result<Option<Box<dyn AiProvider>>> {
+    configured_chain(store, Purpose::Standard)
+}
+
+pub(crate) fn knowledge_query_provider_chain(store: &Store) -> Result<Option<Box<dyn AiProvider>>> {
+    configured_chain(store, Purpose::KnowledgeQuery)
+}
+
+// Translation must persist even rejected output before deciding to split it.
+pub(crate) fn translation_provider_chain(store: &Store) -> Result<Option<Box<dyn AiProvider>>> {
+    configured_chain(store, Purpose::Translation)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    Standard,
+    Translation,
+    KnowledgeQuery,
+}
+
+fn configured_chain(store: &Store, purpose: Purpose) -> Result<Option<Box<dyn AiProvider>>> {
     let mut configs: Vec<_> = store
         .list_ai_provider_configs_for_runtime()?
         .into_iter()
-        .filter(|c| c.provider_type == "openai-compatible")
-        .filter(|c| !c.api_key.trim().is_empty())
+        .filter(|c| {
+            c.provider_type == "ollama"
+                || c.provider_type == "openai-compatible" && !c.api_key.trim().is_empty()
+        })
         .collect();
     if configs.is_empty() {
         return Ok(None);
@@ -349,22 +490,28 @@ pub(crate) fn active_first_provider_chain(store: &Store) -> Result<Option<Box<dy
     let entries = configs
         .into_iter()
         .map(|config| {
-            let provider = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
-                base_url: config.base_url,
-                api_key: config.api_key,
-                model: config.model,
-                temperature: config.temperature as f32,
-                max_tokens: None,
-                context_window: None,
-            })?;
-            Ok(FailoverEntry::new(
-                config.id,
-                config.name,
-                Box::new(provider),
-            ))
+            let capacity = crate::ai::capacity::RequestCapacity::for_config(&config)?;
+            let query_output =
+                crate::ai::budget::chat_output_for_window(&config.model, capacity.window);
+            let output = config
+                .max_tokens
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|n| *n > 0);
+            let target = if purpose == Purpose::KnowledgeQuery {
+                Some(query_output)
+            } else if purpose == Purpose::Translation {
+                output
+            } else {
+                None
+            };
+            let provider = configured_provider(store, &config, target)?;
+            Ok(FailoverEntry::new(config.id, config.name, provider))
         })
         .collect::<Result<Vec<_>>>()?;
-    Ok(Some(Box::new(FailoverProvider::new(entries))))
+    let mut chain = FailoverProvider::new(entries).with_store(store);
+    chain.validate_replies = purpose != Purpose::Translation;
+    chain.auxiliary_observed = purpose == Purpose::KnowledgeQuery;
+    Ok(Some(Box::new(chain)))
 }
 
 fn last_good_slot() -> &'static Mutex<Option<String>> {
@@ -437,6 +584,196 @@ mod tests {
         }
     }
 
+    struct ObservedFixture {
+        reply: ScriptedProvider,
+        headroom: usize,
+        attempts: u32,
+    }
+
+    impl AiProvider for ObservedFixture {
+        fn input_headroom(
+            &self,
+            _: &[ContextMessage],
+            _: Option<&[ToolSpec]>,
+        ) -> Result<Option<(usize, String)>> {
+            Ok(Some((self.headroom, "fixture".into())))
+        }
+
+        fn generate_reply_with_tools(
+            &self,
+            messages: Vec<ContextMessage>,
+            tools: Option<&[ToolSpec]>,
+        ) -> Result<AiReply> {
+            self.reply.generate_reply_with_tools(messages, tools)
+        }
+
+        fn generate_observed(
+            &self,
+            messages: Vec<ContextMessage>,
+            tools: Option<&[ToolSpec]>,
+            observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
+        ) -> Result<AiReply> {
+            let mut request = serde_json::json!({"messages":[]});
+            let (_, report) = crate::ai::budget::RequestPolicies::from_context(&[]).fit_reported(
+                "fixture",
+                &mut request,
+                32768,
+                1024,
+            );
+            for attempt in 1..=self.attempts {
+                observer(ProviderEvent::Poll)?;
+                observer(ProviderEvent::Budget {
+                    attempt,
+                    trigger: "initial",
+                    report: &report,
+                })?;
+                observer(ProviderEvent::TextDelta("uncommitted partial"))?;
+            }
+            self.reply.generate_reply_with_tools(messages, tools)
+        }
+    }
+
+    #[test]
+    fn auxiliary_stream_failover_keeps_each_attempt_budget_and_discards_partial_text() {
+        let _guard = COOLDOWN_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        reset_provider_cooldowns();
+        let mut chain = FailoverProvider::new(vec![
+            FailoverEntry::new(
+                "aux-bad",
+                "aux-bad",
+                Box::new(ObservedFixture {
+                    reply: ScriptedProvider::err("stream disconnected"),
+                    headroom: 9000,
+                    attempts: 2,
+                }),
+            ),
+            FailoverEntry::new(
+                "aux-good",
+                "aux-good",
+                Box::new(ObservedFixture {
+                    reply: ScriptedProvider::ok("complete"),
+                    headroom: 3000,
+                    attempts: 1,
+                }),
+            ),
+        ]);
+        chain.auxiliary_observed = true;
+        assert_eq!(
+            chain.input_headroom(&[], None).unwrap(),
+            Some((9000, "fixture".into()))
+        );
+        let mut attempts = vec![];
+        let reply = chain
+            .generate_observed(vec![], None, &mut |event| {
+                match event {
+                    ProviderEvent::Budget { attempt, .. } => attempts.push(attempt),
+                    ProviderEvent::TextDelta(_) => panic!("auxiliary partial text escaped"),
+                    _ => {}
+                }
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(reply.content, "complete");
+        assert_eq!(attempts, vec![1, 2, 3]);
+        assert_eq!(chain.preferred.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn auxiliary_observer_stop_does_not_send_to_another_channel_or_cool_the_provider() {
+        let _guard = COOLDOWN_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        reset_provider_cooldowns();
+        let mut chain = FailoverProvider::new(vec![
+            FailoverEntry::new(
+                "aux-stop",
+                "aux-stop",
+                Box::new(ObservedFixture {
+                    reply: ScriptedProvider::ok("unused"),
+                    headroom: 3000,
+                    attempts: 1,
+                }),
+            ),
+            FailoverEntry::new(
+                "aux-unused",
+                "aux-unused",
+                Box::new(ScriptedProvider::ok("untouched")),
+            ),
+        ]);
+        chain.auxiliary_observed = true;
+        let error = chain
+            .generate_observed(vec![], None, &mut |event| {
+                if matches!(event, ProviderEvent::Budget { .. }) {
+                    return Err(crate::ai::budget::RequestBudgetError(
+                        "task budget exhausted".into(),
+                    )
+                    .into());
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(
+            error
+                .chain()
+                .any(|cause| cause.is::<crate::ai::budget::RequestBudgetError>())
+        );
+        assert!(!provider_in_cooldown("aux-stop", std::time::Instant::now()));
+        assert_eq!(
+            chain.entries[1]
+                .provider
+                .generate_reply(vec![])
+                .unwrap()
+                .content,
+            "untouched"
+        );
+    }
+
+    #[test]
+    fn foreground_observed_stream_keeps_its_partial_text_and_never_switches_channels() {
+        let _guard = COOLDOWN_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let chain = FailoverProvider::new(vec![
+            FailoverEntry::new(
+                "foreground-bad",
+                "foreground-bad",
+                Box::new(ObservedFixture {
+                    reply: ScriptedProvider::err("stream disconnected"),
+                    headroom: 3000,
+                    attempts: 1,
+                }),
+            ),
+            FailoverEntry::new(
+                "foreground-unused",
+                "foreground-unused",
+                Box::new(ScriptedProvider::ok("untouched")),
+            ),
+        ]);
+        let mut partial = String::new();
+        assert!(
+            chain
+                .generate_observed(vec![], None, &mut |event| {
+                    if let ProviderEvent::TextDelta(text) = event {
+                        partial.push_str(text);
+                    }
+                    Ok(())
+                })
+                .is_err()
+        );
+        assert_eq!(partial, "uncommitted partial");
+        assert!(chain.input_headroom(&[], None).unwrap().is_none());
+        assert_eq!(
+            chain.entries[1]
+                .provider
+                .generate_reply(vec![])
+                .unwrap()
+                .content,
+            "untouched"
+        );
+    }
+
     #[test]
     fn local_preparation_budget_failure_does_not_cool_a_healthy_channel() {
         let _guard = COOLDOWN_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -447,16 +784,30 @@ mod tests {
             id,
             Box::new(ScriptedProvider::ok("ok")),
         )]);
-        assert!(
-            chain
-                .generate_prepared(&|_| Err(crate::ai::budget::RequestBudgetError(
-                    "required input too large".into()
-                )
-                .into()))
-                .is_err()
-        );
+        let error = chain
+            .generate_prepared(&|_| {
+                Err(crate::ai::budget::RequestBudgetError("required input too large".into()).into())
+            })
+            .unwrap_err();
+        assert!(error.is::<crate::ai::budget::RequestBudgetError>());
         assert!(!provider_in_cooldown(id, std::time::Instant::now()));
         assert_eq!(chain.generate_reply(Vec::new()).unwrap().content, "ok");
+    }
+
+    #[test]
+    fn translation_chain_exposes_paid_truncated_reply_for_persistence() {
+        let mut chain = FailoverProvider::new(vec![FailoverEntry::new(
+            "translation-partial",
+            "translation-partial",
+            Box::new(ScriptedProvider::reply(AiReply {
+                finish_reason: Some("length".into()),
+                ..AiReply::text("paid partial")
+            })),
+        )]);
+        chain.validate_replies = false;
+        let reply = chain.generate_reply(Vec::new()).unwrap();
+        assert_eq!(reply.content, "paid partial");
+        assert_eq!(reply.finish_reason.as_deref(), Some("length"));
     }
 
     #[test]

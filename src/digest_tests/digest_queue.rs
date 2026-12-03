@@ -359,3 +359,61 @@ fn successful_run_is_logged_without_raw_text() {
             .all(|job| job.batch_id.as_deref() == Some(run.id.as_str()))
     );
 }
+
+#[test]
+fn work_item_result_uses_existing_digest_and_no_increment_is_allowed() {
+    let t = TempStore::new();
+    let todo = t
+        .store
+        .create_todo("Backup", "normal", None, None, None, None, false)
+        .unwrap();
+    let event = t
+        .store
+        .record_todo_result(&todo.id, "Restore test passed", "digest-outcome", None)
+        .unwrap();
+    mark_analyzed(&t.store, &event, true);
+    make_ready(&t.store);
+    let provider = ScriptedProvider(|prompt: &str| {
+        assert!(prompt.contains("user_report_only"));
+        assert!(prompt.contains("Backup"));
+        assert!(prompt.contains("Restore test passed"));
+        Ok(r#"[{"op":"update","kind":"case","slug":"case/restore-test","title":"Restore test","summary":"User reported restore passed","content":"The user reported a successful restore test.","tags":[],"source_event_ids":["1"]}]"#.into())
+    });
+    assert!(matches!(
+        process_digest_queue(&t.store, &provider, None).unwrap(),
+        DigestTick::Processed { .. }
+    ));
+    assert_eq!(
+        t.store
+            .get_wiki_page("case/restore-test")
+            .unwrap()
+            .unwrap()
+            .source_event_ids,
+        vec![event.clone()]
+    );
+    assert_eq!(
+        t.store.todo_results(&todo.id).unwrap()["results"][0]["pages"][0]["slug"],
+        "case/restore-test"
+    );
+    let corrected = t
+        .store
+        .record_todo_result(
+            &todo.id,
+            "Correction: recovery failed",
+            "digest-correction",
+            Some(&event),
+        )
+        .unwrap();
+    assert!(!t.store.recordable_event(&event).unwrap());
+    mark_analyzed(&t.store, &corrected, true);
+    make_ready(&t.store);
+    let no_output = ScriptedProvider(|prompt: &str| {
+        assert!(prompt.contains("Correction: recovery failed"));
+        Ok("[]".into())
+    });
+    assert!(matches!(
+        process_digest_queue(&t.store, &no_output, None).unwrap(),
+        DigestTick::Processed { .. }
+    ));
+    assert_eq!(job_status(&t.store, &corrected).0, "succeeded");
+}

@@ -105,13 +105,6 @@ extension RepoConversations on RustBridgeRepository {
 
   // Wiki methods
 
-  /// 页面列表元数据（sidebar 专用）：无正文、无图片解析、SQL 级有界
-  /// （默认 500 条，Rust 侧按 updated_at 倒序）。明细按 slug 单页读。
-  Future<List<WikiPageMeta>> listWikiPageMetas({int? limit}) async {
-    final dtos = await api.listWikiPageMetas(limit: limit);
-    return dtos.map(WikiPageMeta.fromDto).toList();
-  }
-
   /// Canonical tag vocabulary, independent of the bounded page metadata list.
   Future<List<String>> listWikiTags() async {
     final dtos = await api.listWikiTags();
@@ -215,10 +208,6 @@ extension RepoConversations on RustBridgeRepository {
 
   /// VACUUM 整理（独占写，被并发阻塞时抛错由前端提示重试）。
   Future<api.VacuumResultDto> vacuumDatabase() => api.vacuumDatabase();
-
-  /// 删除知识页（同步库先捕获 deleted 变更再物理删除；不存在返回 false）。
-  Future<bool> deleteWikiPage({required String slug}) =>
-      api.deleteWikiPage(slug: slug);
 
   /// 导出知识页为 Markdown（用户选定目录；与主列表同口径，同名覆盖可重复）。
   Future<api.WikiExportResultDto> exportWikiMarkdown({

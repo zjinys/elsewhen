@@ -66,14 +66,18 @@ impl Drop for Fixture {
 
 struct Metered {
     meter: OpenAiCompatibleProvider,
+    invalid_budget: bool,
     mode: &'static str,
     seen: Arc<Mutex<Vec<Vec<ContextMessage>>>>,
 }
 fn meter(window: u32, mode: &'static str, seen: Arc<Mutex<Vec<Vec<ContextMessage>>>>) -> Metered {
+    let invalid_budget = crate::ai::budget::input_limit(window as usize, 16384).is_err();
     Metered {
+        invalid_budget,
         meter: OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
             model: "unknown-byte-budget-model".into(),
             context_window: Some(window),
+            max_tokens: (!invalid_budget).then_some(16384),
             base_url: "http://127.0.0.1:1/v1".into(),
             api_key: "synthetic".into(),
             ..Default::default()
@@ -85,6 +89,7 @@ fn meter(window: u32, mode: &'static str, seen: Arc<Mutex<Vec<Vec<ContextMessage
 }
 impl AiProvider for Metered {
     fn fits_request(&self, messages: &[ContextMessage]) -> Result<bool> {
+        anyhow::ensure!(!self.invalid_budget, "candidate_budget_invalid");
         self.meter.fits_request(messages)
     }
     fn visit_request_budgets(

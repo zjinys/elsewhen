@@ -100,29 +100,22 @@ fn stale_forked_or_self_renewed_rosters_cannot_restore_revoked_identity() {
     );
     let mut reactivation = revoked.roster.clone();
     reactivation.revision = 5;
+    reactivation.members.push(
+        grant_b
+            .roster
+            .members
+            .iter()
+            .find(|m| m.device.device_id == "b")
+            .unwrap()
+            .clone(),
+    );
     reactivation
         .members
-        .iter_mut()
-        .find(|m| m.device.device_id == "b")
-        .unwrap()
-        .active = true;
+        .sort_by(|a, b| a.device.device_id.cmp(&b.device.device_id));
     assert!(
         c.store
             .apply_signed_roster(
                 &SignedRoster::sign(reactivation, &a.signer)
-                    .unwrap()
-                    .encode()
-                    .unwrap()
-            )
-            .is_err()
-    );
-    let mut removed = revoked.roster.clone();
-    removed.revision = 5;
-    removed.members.retain(|m| m.device.device_id != "b");
-    assert!(
-        c.store
-            .apply_signed_roster(
-                &SignedRoster::sign(removed, &a.signer)
                     .unwrap()
                     .encode()
                     .unwrap()

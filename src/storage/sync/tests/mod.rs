@@ -173,4 +173,5 @@ mod wire_rejections;
 
 mod local_identity;
 
+mod reading_artifacts;
 mod singleton_seam;

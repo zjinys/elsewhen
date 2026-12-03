@@ -16,8 +16,8 @@ import 'adaptive_panel.dart';
 /// or null when no companion panel is currently presented.
 final activeCompanionIdProvider =
     NotifierProvider<StateHolder<String?>, String?>(
-  () => StateHolder<String?>(null),
-);
+      () => StateHolder<String?>(null),
+    );
 
 /// Only a mounted conversation workspace registers a host. Other screens keep
 /// their existing modal presentation, including the mobile title-bar entries.
@@ -159,54 +159,91 @@ class _ChatCompanionWorkspaceState
     super.dispose();
   }
 
-  Widget _panel(_PanelRequest request) => Material(
-    key: _panelKey,
-    color: Colors.transparent,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-          child: Row(
-            children: [
-              if (_history.isNotEmpty) ...[
-                IconButton(
-                  tooltip: context.l10n.backToList,
-                  onPressed: _popHistory,
-                  icon: const Icon(Icons.arrow_back_ios_new, size: 14),
-                  visualDensity: VisualDensity.compact,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: Text(
-                  request.title(context),
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontSize: TypographyTokens.title,
+  IconData _panelIcon(String id) {
+    if (id == 'todos') return Icons.check_circle_outline_rounded;
+    if (id == 'goals') return Icons.flag_outlined;
+    if (id == 'scout') return Icons.explore_outlined;
+    if (id.startsWith('wiki:')) return Icons.article_outlined;
+    if (id.startsWith('review:')) return Icons.rule_rounded;
+    return Icons.layers_outlined;
+  }
+
+  Widget _panel(_PanelRequest request) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final headerBg = Color.lerp(
+      AppTheme.surface1,
+      AppTheme.accentPrimary,
+      dark ? 0.10 : 0.045,
+    );
+    return Material(
+      key: _panelKey,
+      color: Colors.transparent,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(color: headerBg),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              child: Row(
+                children: [
+                  if (_history.isNotEmpty) ...[
+                    IconButton(
+                      tooltip: context.l10n.backToList,
+                      onPressed: _popHistory,
+                      icon: const Icon(Icons.arrow_back_ios_new, size: 14),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const SizedBox(width: 4),
+                  ] else ...[
+                    Icon(
+                      _panelIcon(request.id),
+                      size: 16,
+                      color: AppTheme.accentInk,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Text(
+                      request.title(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: TypographyTokens.title,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
                   ),
-                ),
+                  IconButton(
+                    tooltip: context.l10n.close,
+                    onPressed: _close,
+                    icon: Icon(
+                      Icons.close,
+                      size: 18,
+                      color: AppTheme.textSecondary,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: context.l10n.close,
-                onPressed: _close,
-                icon: const Icon(Icons.close, size: 18),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
+            ),
           ),
-        ),
-        const Divider(height: 1),
-        Flexible(
-          child: KeyedSubtree(
-            key: ValueKey(request.id),
-            child: request.builder(context, true),
+          Divider(
+            height: 1,
+            color: AppTheme.boundaryColor.withValues(alpha: dark ? 0.6 : 0.85),
           ),
-        ),
-      ],
-    ),
-  );
+          Flexible(
+            child: KeyedSubtree(
+              key: ValueKey(request.id),
+              child: request.builder(context, true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -257,12 +294,29 @@ class _ChatCompanionWorkspaceState
                         decoration: BoxDecoration(
                           color: AppTheme.surface1,
                           borderRadius: BorderRadius.circular(14),
-                          border: DesignTokens.hairlineBorder(dark),
                           boxShadow: ShadowTokens.overlay(dark),
                         ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: _panel(request),
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: dark
+                                  ? AppTheme.boundaryColor.withValues(
+                                      alpha: 0.8,
+                                    )
+                                  : Color.lerp(
+                                      AppTheme.boundaryColor,
+                                      AppTheme.textSecondary,
+                                      0.20,
+                                    )!,
+                              width: 1,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: _panel(request),
+                          ),
                         ),
                       ),
                     ),
@@ -270,7 +324,7 @@ class _ChatCompanionWorkspaceState
                 if (!wide && request != null) ...[
                   ModalBarrier(
                     key: const ValueKey("companion-modal-barrier"),
-                    color: Colors.black38,
+                    color: ShadowTokens.barrierColor(dark),
                     dismissible: true,
                     onDismiss: _close,
                   ),
@@ -285,14 +339,33 @@ class _ChatCompanionWorkspaceState
                           borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(16),
                           ),
-                          border: DesignTokens.hairlineBorder(dark),
                           boxShadow: ShadowTokens.overlay(dark),
                         ),
-                        child: ClipRRect(
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(16),
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(16),
+                            ),
+                            border: Border.all(
+                              color: dark
+                                  ? AppTheme.boundaryColor.withValues(
+                                      alpha: 0.8,
+                                    )
+                                  : Color.lerp(
+                                      AppTheme.boundaryColor,
+                                      AppTheme.textSecondary,
+                                      0.20,
+                                    )!,
+                              width: 1,
+                            ),
                           ),
-                          child: _panel(request),
+                          child: ClipRRect(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(16),
+                            ),
+                            child: _panel(request),
+                          ),
                         ),
                       ),
                     ),

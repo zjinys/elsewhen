@@ -11,6 +11,35 @@ use super::Store;
 use super::adapter::{AiProviderConfig, AiProviderConfigRow};
 
 impl Store {
+    pub(crate) fn save_provider_capacity(
+        &self,
+        id: &str,
+        window: Option<i64>,
+        output: Option<i64>,
+    ) -> Result<()> {
+        let transaction = self.begin_write_transaction()?;
+        let model: String = self
+            .connection
+            .query_row(
+                "SELECT model FROM ai_provider_configs WHERE id=?1",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| anyhow::anyhow!("渠道配置不存在"))?;
+        crate::ai::capacity::RequestCapacity::resolve(&model, window, output)?;
+        let changed = self.connection.execute(
+            "UPDATE ai_provider_configs SET context_window=?2,max_tokens=?3,updated_at=?4 WHERE id=?1",
+            params![id, window, output, chrono::Utc::now().to_rfc3339()],
+        )?;
+        anyhow::ensure!(changed == 1, "渠道配置不存在");
+        self.sync_mark_provider_dirty()?;
+        if let Some(transaction) = transaction {
+            transaction.commit()?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn provider_edit_token(&self, id: &str) -> Result<String> {
         Ok(self.connection.query_row(
             "SELECT token FROM provider_edit_tokens WHERE config_id=?1",

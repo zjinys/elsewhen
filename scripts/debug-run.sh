@@ -25,14 +25,31 @@
 #   轮转进程不值得 —— 那样还得处理进程回收，收益却是零。
 #
 # 用法：
-#   scripts/debug-run.sh                 # 正常启动
-#   scripts/debug-run.sh --dart-define=x # 透传参数给 elsewhen.sh
+#   scripts/debug-run.sh                 # 编一次 Rust release 库再启动调试
+#   scripts/debug-run.sh --no-rust-build # 跳过 Rust 编译直接启动（纯调 UI 时可用）
+#   scripts/debug-run.sh --dart-define=x # 其余参数透传给 elsewhen.sh
 #
-# 依赖：bash、tee、flutter（经 elsewhen.sh）
+# 依赖：bash、cargo、tee、flutter（经 elsewhen.sh）
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+BUILD_RUST=1
+APP_ARGS=()
+for arg in "$@"; do
+    if [ "$arg" = "--no-rust-build" ]; then
+        BUILD_RUST=0
+    else
+        APP_ARGS+=("$arg")
+    fi
+done
+
+if [ "$BUILD_RUST" -eq 1 ]; then
+    echo "正在检查并构建 Rust release 桥接库（cargo build --release）..."
+    (cd "$ROOT" && cargo build --release)
+    echo
+fi
 
 # 与 src/config.rs 的 resolve_data_dir 对齐：ELSEWHEN_DATA_DIR 优先，否则平台默认。
 # Linux 上 directories::data_local_dir() 即 ~/.local/share。
@@ -96,7 +113,7 @@ echo "  ⚠ 含个人数据（知识库正文片段、对话内容），贴给�
 echo
 
 set +e
-ELSEWHEN_DEBUG=1 "$ROOT/scripts/elsewhen.sh" "$@" 2>&1 | tee -a "$LOG"
+ELSEWHEN_DEBUG=1 "$ROOT/scripts/elsewhen.sh" "${APP_ARGS[@]}" 2>&1 | tee -a "$LOG"
 APP_STATUS=${PIPESTATUS[0]}
 set -e
 

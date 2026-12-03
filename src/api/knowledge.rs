@@ -96,24 +96,30 @@ pub fn tick_knowledge_insights() -> Result<i64> {
         return Ok(0);
     };
     let config = crate::config::AppConfig::load()?;
-    let Some(_sync_guard) = crate::sync::runtime::background_guard(&config, &store)? else {
-        return Ok(0);
-    };
+    if let Err(error) = crate::knowledge::background_query::maintain(&store) {
+        crate::logging::log_debug(&format!("[background-result-delivery] {error:#}"));
+    }
     // 词法索引追平：纯本机派生物，不需要模型，所以排在 provider 与后台处理
-    // 许可的检查之前。每拍一批，失败只意味着检索继续走扫描路径。
+    // 许可的检查之前。每拍一批；历史索引失败通过覆盖状态明确披露。
+    if let Err(error) = store.refresh_conversation_search_batch() {
+        crate::logging::log_debug(&format!("[conversation-search] {error:#}"));
+    }
     if let Err(error) = store.refresh_wiki_search_batch() {
         crate::logging::log_debug(&format!("[wiki-search] 索引追平失败：{error:#}"));
     }
+    let Some(_sync_guard) = crate::sync::runtime::local_processing_guard(&config, &store)? else {
+        return Ok(0);
+    };
     if !store.background_processing_allowed()? {
         return Ok(0);
     }
-    let automatic_memories = crate::knowledge_background::run_automatic_memory_extraction(&store).unwrap_or_else(|error| {
-        crate::logging::log_debug(&format!("[memory-extraction] {error:#}"));
+    let Some((provider, _)) = crate::wiki::digest_provider(&store)? else {
+        return Ok(0);
+    };
+    let memory = crate::knowledge_background::narrative::run(&store, provider.as_ref()).unwrap_or_else(|error| {
+        crate::logging::log_debug(&format!("[narrative-memory] {error:#}"));
         0
     });
-    let Some((provider, _)) = crate::wiki::digest_provider(&store)? else {
-        return Ok(automatic_memories);
-    };
     // P1 追赶修复：长会话摘要后台预热（发生在知识任务之前——用户在
     // 主对话流里等待的就是这批摘要，优先回血）。预热是尽力而为的优化，
     // 失败不应阻断后面已接入 failover 的知识任务。
@@ -123,6 +129,13 @@ pub fn tick_knowledge_insights() -> Result<i64> {
         }
         0
     });
+    let conversation_topics =
+        crate::ai::memory::episodic::directory::run(&store, provider.as_ref()).unwrap_or_else(
+            |error| {
+                crate::logging::log_debug(&format!("[conversation-topics] {error:#}"));
+                0
+            },
+        );
     crate::knowledge::reading::advance(&store, provider.as_ref())?;
     let refreshed = crate::knowledge_background::run_knowledge_refresh(&store, provider.as_ref())?;
     let compiled =
@@ -131,8 +144,6 @@ pub fn tick_knowledge_insights() -> Result<i64> {
         crate::knowledge_background::run_automatic_integration(&store, provider.as_ref())?;
     let reconsolidated =
         crate::knowledge_background::run_knowledge_reconsolidation(&store, provider.as_ref())?;
-    let semantic_memories = crate::knowledge_background::run_semantic_extraction(&store, provider.as_ref())?;
-    let memory_reviewed = store.review_memory(provider.as_ref())?;
     // 页级 TL;DR 索引回填（P1 分层检索）：失败不应阻断后续任务。
     let tldr = crate::knowledge_background::run_page_tldr_backfill(&store, provider.as_ref())
         .unwrap_or_else(|error| {
@@ -141,14 +152,13 @@ pub fn tick_knowledge_insights() -> Result<i64> {
             }
             0
         });
-    Ok(automatic_memories
-        + preheated
+    Ok(preheated
+        + conversation_topics
         + refreshed
         + compiled
         + integrated
         + reconsolidated
-        + semantic_memories
-        + memory_reviewed
+        + memory
         + tldr
         + crate::knowledge_background::run_automatic_insights(&store, provider.as_ref())?)
 }

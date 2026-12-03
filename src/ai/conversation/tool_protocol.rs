@@ -34,6 +34,95 @@ pub(crate) fn text_protocol_history(store: &Store, context: &mut [ContextMessage
     }
     Ok(())
 }
+/// Only standalone list requests can be answered in full without model judgment.
+pub(super) fn local_rule_list(store: &Store, query: &str) -> Result<Option<String>> {
+    let query = query
+        .trim()
+        .trim_end_matches(['?', '？', '.', '。', '！', '!'])
+        .trim()
+        .to_lowercase();
+    if !matches!(
+        query.as_str(),
+        "我的规则库里现在有哪些规则"
+            | "我的规则有哪些"
+            | "有哪些规则"
+            | "我的规则"
+            | "规则清单"
+            | "看看规则"
+            | "查看规则库"
+            | "列出所有规则"
+            | "列出我的规则"
+            | "帮我看看规则库里有什么"
+            | "list rules"
+            | "list my rules"
+            | "show my rules"
+            | "what are my active rules"
+            | "what are my rules"
+            | "my rules"
+            | "active rules"
+    ) {
+        return Ok(None);
+    }
+    let rules = store.list_active_rules()?;
+    let mut out = store.render_lookup_instruction("rules_heading", &[])?;
+    if rules.is_empty() {
+        out.push_str(&store.render_lookup_instruction("rules_empty", &[])?);
+    } else {
+        for r in rules {
+            out.push_str(&format!("- {}\n", r.content));
+        }
+    }
+    Ok(Some(out))
+}
+
+pub(super) fn local_goal_list(store: &Store, query: &str) -> Result<Option<String>> {
+    let query = query
+        .trim()
+        .trim_end_matches(['?', '？', '.', '。', '！', '!'])
+        .trim()
+        .to_lowercase();
+    if !matches!(
+        query.as_str(),
+        "我的目标"
+            | "我的目标有哪些"
+            | "我的当前目标"
+            | "我有哪些活跃目标"
+            | "列出我的目标"
+            | "查看当前目标"
+            | "my goals"
+            | "list my goals"
+            | "what are my current goals"
+            | "show my active goals"
+    ) {
+        return Ok(None);
+    }
+    let goals = store.list_active_goals()?;
+    if goals.is_empty() {
+        return Ok(Some(
+            store.render_lookup_instruction("active_goals_empty", &[])?,
+        ));
+    }
+    let mut lines = Vec::with_capacity(goals.len());
+    for goal in goals {
+        let phase = store.render_context_instruction(goal.phase.as_str(), &[])?;
+        lines.push(store.render_context_instruction(
+            "active_goal",
+            &[("phase", phase), ("id", goal.id), ("goal", goal.content)],
+        )?);
+        for (label, value) in [
+            ("active_why", goal.why),
+            ("active_focus", goal.current_focus),
+            ("active_blocker", goal.blocker),
+            ("active_done", goal.done_criteria),
+        ] {
+            if let Some(value) = value.filter(|v| !v.trim().is_empty()) {
+                lines.push(store.render_context_instruction(label, &[("value", value)])?);
+            }
+        }
+    }
+    Ok(Some(lines.concat().trim().into()))
+}
+
 /// 本机数据直查：对高频统计/清单类问题直接在本地查库并注入上下文，
 /// 不依赖模型的 tool-calling 能力（数据本就存在本地数据库）。
 /// 命中返回（查询主题, 已查好的数据文本）。
@@ -65,38 +154,6 @@ pub(crate) fn direct_query(store: &Store, user_message: &str) -> Result<Option<(
         }
         return Ok(Some((
             store.render_lookup_instruction("token_label", &[])?,
-            out,
-        )));
-    }
-
-    // 规则清单
-    let wants_rules = msg.contains("规则库")
-        || msg.contains("有哪些规则")
-        || msg.contains("什么规则")
-        || msg.contains("我的规则")
-        || msg.contains("规则清单")
-        || msg.contains("看看规则")
-        || [
-            "my rules",
-            "list rules",
-            "active rules",
-            "rules library",
-            "rule list",
-        ]
-        .iter()
-        .any(|phrase| msg.contains(phrase));
-    if wants_rules {
-        let rules = store.list_active_rules()?;
-        let mut out = store.render_lookup_instruction("rules_heading", &[])?;
-        if rules.is_empty() {
-            out.push_str(&store.render_lookup_instruction("rules_empty", &[])?);
-        } else {
-            for r in rules {
-                out.push_str(&format!("- {}\n", r.content));
-            }
-        }
-        return Ok(Some((
-            store.render_lookup_instruction("rules_label", &[])?,
             out,
         )));
     }
@@ -141,7 +198,10 @@ pub(crate) fn direct_query(store: &Store, user_message: &str) -> Result<Option<(
             for hit in hits {
                 out.push_str(&store.render_lookup_instruction(
                     "goals_line",
-                    &[("title", hit.title), ("excerpt", hit.snippet)],
+                    &[
+                        ("title", goal_excerpt(&hit.title, 100)),
+                        ("excerpt", goal_excerpt(&hit.snippet, 240)),
+                    ],
                 )?);
             }
         }
@@ -152,6 +212,14 @@ pub(crate) fn direct_query(store: &Store, user_message: &str) -> Result<Option<(
     }
 
     Ok(None)
+}
+fn goal_excerpt(text: &str, limit: usize) -> String {
+    let mut chars = text.chars();
+    let mut excerpt: String = chars.by_ref().take(limit).collect();
+    if chars.next().is_some() {
+        excerpt.push('…');
+    }
+    excerpt
 }
 pub(crate) fn is_transient_provider_error(error: &anyhow::Error) -> bool {
     let text = error.to_string().to_ascii_lowercase();

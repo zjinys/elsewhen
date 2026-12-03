@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 /// 这里只测抽屉组件自身：标准入口、选中态、面板高度的计算、模态下选完即收。
 /// 抽屉在主界面里是模态还是停靠，见 widget_test.dart。
 ///
-/// 用「回顾」入口做夹具：它的上下文面板（近 7 天）不依赖 Rust 桥。
+/// 用「目标」入口做夹具：它的上下文面板收起（不依赖 Rust 桥）。
 /// 测试宿主是桌面平台，入口行高是桌面的 48。
 void main() {
   void useView(WidgetTester tester, Size size) {
@@ -23,7 +23,7 @@ void main() {
   Widget docked({double height = 800}) {
     return ProviderScope(
       overrides: [
-        sidebarTabProvider.overrideWith(() => StateHolder(SidebarTab.review)),
+        sidebarTabProvider.overrideWith(() => StateHolder(SidebarTab.goal)),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -44,7 +44,7 @@ void main() {
   Widget modal() {
     return ProviderScope(
       overrides: [
-        sidebarTabProvider.overrideWith(() => StateHolder(SidebarTab.review)),
+        sidebarTabProvider.overrideWith(() => StateHolder(SidebarTab.goal)),
       ],
       child: MaterialApp(
         home: Scaffold(
@@ -78,8 +78,8 @@ void main() {
     final drawer = tester.widget<NavigationDrawer>(
       find.byType(NavigationDrawer),
     );
-    expect(find.byType(NavigationDrawerDestination), findsNWidgets(6));
-    for (final label in ['对话', '知识', '目标', '回顾', '同步', '情报']) {
+    expect(find.byType(NavigationDrawerDestination), findsNWidgets(5));
+    for (final label in ['对话', '知识', '目标', '情报', '同步']) {
       expect(
         find.descendant(
           of: find.byType(NavigationDrawerDestination),
@@ -88,8 +88,15 @@ void main() {
         findsOneWidget,
       );
     }
-    // 顺序：对话 / 知识 / 目标 / 情报 / 回顾 / 同步。
-    expect(drawer.selectedIndex, 4);
+    expect(
+      find.descendant(
+        of: find.byType(NavigationDrawerDestination),
+        matching: find.text('回顾'),
+      ),
+      findsNothing,
+    );
+    // 顺序：对话 / 知识 / 目标 / 情报 / 同步。
+    expect(drawer.selectedIndex, 2);
     // 设置不是导航目的地：固定在底部，不参与选中态。
     expect(find.text('设置'), findsOneWidget);
     expect(
@@ -102,7 +109,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('点入口切换当前入口，回顾不再重复侧栏面板', (tester) async {
+  testWidgets('点入口切换当前入口，独立回顾面板不再存在', (tester) async {
     useView(tester, const Size(800, 800));
     await tester.pumpWidget(docked());
     await tester.pump();
@@ -115,7 +122,7 @@ void main() {
       tester
           .widget<NavigationDrawer>(find.byType(NavigationDrawer))
           .selectedIndex,
-      5,
+      4,
     );
     expect(find.text('近 7 天'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -143,21 +150,20 @@ void main() {
   });
 
   testWidgets('窗口很矮：抽屉整体滚动，不溢出，设置仍固定在底部', (tester) async {
-    useView(tester, const Size(800, 360));
-    await tester.pumpWidget(docked(height: 360));
+    useView(tester, const Size(800, 240));
+    await tester.pumpWidget(docked(height: 240));
     await tester.pump();
 
-    // 六个入口加设置就接近 360，面板拿保底高度，其余靠滚动。
+    // 高度小于五个入口加设置时，抽屉整体滚动。
     expect(tester.takeException(), isNull);
     expect(drawerScroll(tester).maxScrollExtent, greaterThan(0));
     final settings = tester.getRect(find.text('设置'));
-    expect(settings.top, greaterThan(360 - 49));
-    expect(settings.bottom, lessThan(360));
+    expect(settings.top, greaterThan(240 - 49));
+    expect(settings.bottom, lessThan(240));
 
-    // 滚到底能看到面板内容。
-    await tester.drag(find.text('对话'), const Offset(0, -300));
+    // 滚到底仍可滚动且不抛出异常。
+    await tester.drag(find.text('对话'), const Offset(0, -120));
     await tester.pumpAndSettle();
-    expect(find.text('近 7 天'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -72,7 +72,7 @@ class AppErrorMessage extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(
-          message ?? context.errorMessage(action, error),
+          message ?? context.errorMessage(action, error, log: false),
           style: style ?? TextStyle(color: Theme.of(context).colorScheme.error),
         ),
         TextButton(

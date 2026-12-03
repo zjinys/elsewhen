@@ -22,6 +22,7 @@ impl Tool for ListEventsByDateTool {
         json!({
             "type":"object",
             "properties":{
+                "cursor":{"type":"string"},
                 "date":{"type":"string","description":"日期，YYYY-MM-DD，必填"}
             },
             "required":["date"],
@@ -31,27 +32,23 @@ impl Tool for ListEventsByDateTool {
     fn policy(&self) -> ToolPolicy {
         ToolPolicy::Read
     }
+    fn minimum_result_tokens(&self) -> usize {
+        512
+    }
     fn run(&self, args: &Value, ctx: &ToolContext) -> Result<String> {
         let date_str = arg_str(args, "date")?;
         let date = chrono::NaiveDate::parse_from_str(&date_str, "%Y-%m-%d").map_err(|_| {
             anyhow::anyhow!("日期格式应为 YYYY-MM-DD（如 2026-06-20），收到：{date_str}")
         })?;
         let events = ctx.store.events_on_date(date)?;
-        if events.is_empty() {
-            return Ok(format!("{date_str} 这天没有事件记录。"));
-        }
-        let mut lines = Vec::new();
-        for e in &events {
+        let mut entries = Vec::with_capacity(events.len());
+        for e in events {
             let time = chrono::DateTime::parse_from_rfc3339(&e.recorded_at)
                 .map(|t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
                 .unwrap_or_else(|_| "??:??".to_string());
-            lines.push(format!("{time} {}", e.raw_text));
+            entries.push((e.id, format!("{time} {}", e.raw_text)));
         }
-        Ok(format!(
-            "{date_str} 共有 {} 条事件：\n{}",
-            lines.len(),
-            lines.join("\n")
-        ))
+        super::read_tools::list_fragment("events", &date_str, entries, args, ctx)
     }
 }
 

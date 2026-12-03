@@ -26,6 +26,14 @@ import '../l10n/app_localizations.dart';
 ///   **Linux 在 `my_application.cc` 建窗期 `gtk_window_set_decorated(FALSE)`**
 ///   （window_manager/nativeapi 在 GL 上下文建好后再改会崩 GTK，踩过）。
 class DesktopWindowService implements WindowService {
+  DesktopWindowService({
+    WindowGeometryStore? geometryStore,
+    DesktopPrefsStore? prefsStore,
+  }) : _geometryStore = geometryStore ?? const WindowGeometryStore(),
+       _prefs = prefsStore ?? const DesktopPrefsStore() {
+    _closeAction = _prefs.loadCloseAction();
+  }
+
   AppLocalizations _strings = lookupAppLocalizations(const ui.Locale('zh'));
   Future<void> _menuUpdates = Future.value();
 
@@ -53,6 +61,10 @@ class DesktopWindowService implements WindowService {
   /// 事件监听（window_manager 是 mixin 式回调，这里挂到 WindowListener）。
   _WindowEventRelay? _eventRelay;
 
+  /// Flutter 窗口尺寸监听（Wayland 下 window_manager 经常不派发 check-resize，
+  /// didChangeMetrics 由引擎在全平台统一触发，保证拖拽改尺寸能即时落盘）。
+  _WindowMetricsObserver? _metricsObserver;
+
   /// 系统托盘监听（tray_manager 同为 mixin 式回调）。
   _TrayEventRelay? _trayRelay;
 
@@ -62,11 +74,11 @@ class DesktopWindowService implements WindowService {
   /// 「关闭窗口时」偏好（本地 desktop.json，不落库）。
   /// 构造期即读取：`applyMainChrome` 在建窗时就 `setPreventClose(true)`，
   /// 关闭回调可能早于 `initialize()` 触发，不能在 initialize 里才加载。
-  final DesktopPrefsStore _prefs = const DesktopPrefsStore();
-  CloseAction _closeAction = const DesktopPrefsStore().loadCloseAction();
+  final DesktopPrefsStore _prefs;
+  late CloseAction _closeAction;
 
   /// 主窗口几何的本地配置存储（window.json，不落数据库）。
-  final WindowGeometryStore _geometryStore = const WindowGeometryStore();
+  final WindowGeometryStore _geometryStore;
   Timer? _saveGeometryDebounce;
   Future<void>? _showingWindow;
 
@@ -154,6 +166,10 @@ class DesktopWindowService implements WindowService {
     if (!_isDesktop()) return;
     _eventRelay ??= _WindowEventRelay(this);
     windowManager.addListener(_eventRelay!);
+    if (_metricsObserver == null) {
+      _metricsObserver = _WindowMetricsObserver(this);
+      ui.WidgetsBinding.instance.addObserver(_metricsObserver!);
+    }
     await _initTray();
   }
 
@@ -276,16 +292,7 @@ class DesktopWindowService implements WindowService {
     if (!_isDesktop() || currentMode != WindowMode.main) return;
     _saveGeometryDebounce?.cancel();
     _saveGeometryDebounce = Timer(const Duration(milliseconds: 400), () async {
-      try {
-        if (await windowManager.isMaximized()) return;
-        if (await windowManager.isFullScreen()) return;
-        final b = await windowManager.getBounds();
-        _geometryStore.save(
-          WindowGeometry(x: b.left, y: b.top, width: b.width, height: b.height),
-        );
-      } catch (_) {
-        // 落盘失败静默：窗口偏好丢了，下次启动退回默认落位。
-      }
+      await _persistCurrentGeometry();
     });
   }
 
@@ -294,6 +301,8 @@ class DesktopWindowService implements WindowService {
   Future<void> hideWindow() async {
     if (!_isDesktop()) return;
 
+    // 必须在 hide() 前读取并落盘当前几何，否则隐藏后部分平台拿不到有效位置/尺寸。
+    await _saveGeometryNow();
     currentMode = WindowMode.hidden;
     await windowManager.hide();
 
@@ -326,6 +335,8 @@ class DesktopWindowService implements WindowService {
   Future<void> quitApp() async {
     if (!_isDesktop()) return;
 
+    // 托盘退出与关闭退出都要在销毁窗口前保存当前几何。
+    await _saveGeometryNow();
     // Only explicit quit stops generation. Closing to tray keeps work alive.
     // OS termination may skip this hook; durable leases remain the recovery path.
     try {
@@ -365,6 +376,7 @@ class DesktopWindowService implements WindowService {
   @override
   Future<void> requestClose() async {
     if (!_isDesktop()) return;
+    await _saveGeometryNow();
     if (_closeAction == CloseAction.quit || !_trayReady) {
       await quitApp();
     } else {
@@ -395,22 +407,25 @@ class DesktopWindowService implements WindowService {
 
   /// 事件回调入口（由 _WindowEventRelay 转发）。
   void _onClose() {
-    // Wayland 下 onWindowMoved/onWindowResized 不派发（compositor 不向应用暴露
-    // 窗口实时位置），移动时的防抖保存收不到事件；但 onWindowClose 会派发，且
-    // getBounds() 在 Wayland 仍能拿到正确几何。故在关闭这一刻补存一次，让
-    // 「恢复上次关闭位置」在 Wayland 下也能工作（X11 下移动保存仍走防抖路径）。
-    unawaited(_saveGeometryNow());
-    // setPreventClose(true) 拦截原生关闭：按「关闭时」偏好隐藏到托盘或退出。
+    // setPreventClose(true) 拦截原生关闭：统一走 requestClose()（内部已先保存几何）。
     unawaited(requestClose());
   }
 
-  /// 立即保存当前主窗口几何（不防抖）。供关闭时调用。
+  /// 立即保存当前主窗口几何（不防抖）。供隐藏/关闭/退出前调用。
   Future<void> _saveGeometryNow() async {
+    if (!_isDesktop() || currentMode != WindowMode.main) return;
+    _saveGeometryDebounce?.cancel();
+    _saveGeometryDebounce = null;
+    await _persistCurrentGeometry();
+  }
+
+  Future<void> _persistCurrentGeometry() async {
     if (!_isDesktop() || currentMode != WindowMode.main) return;
     try {
       if (await windowManager.isMaximized()) return;
       if (await windowManager.isFullScreen()) return;
       final b = await windowManager.getBounds();
+      if (b.width <= 0 || b.height <= 0) return;
       _geometryStore.save(
         WindowGeometry(x: b.left, y: b.top, width: b.width, height: b.height),
       );
@@ -424,6 +439,11 @@ class DesktopWindowService implements WindowService {
   @override
   void dispose() {
     _saveGeometryDebounce?.cancel();
+    final metrics = _metricsObserver;
+    if (metrics != null) {
+      ui.WidgetsBinding.instance.removeObserver(metrics);
+      _metricsObserver = null;
+    }
     final relay = _eventRelay;
     if (relay != null) {
       windowManager.removeListener(relay);
@@ -435,6 +455,14 @@ class DesktopWindowService implements WindowService {
       _trayRelay = null;
     }
   }
+}
+
+class _WindowMetricsObserver with ui.WidgetsBindingObserver {
+  _WindowMetricsObserver(this._service);
+  final DesktopWindowService _service;
+
+  @override
+  void didChangeMetrics() => _service._onMovedOrResized();
 }
 
 /// window_manager 的 WindowListener 回调转发到 DesktopWindowService。

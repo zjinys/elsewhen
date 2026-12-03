@@ -35,8 +35,10 @@ const DETECT_BACKOFF_MAX_MS: i64 = 60 * 60 * 1000;
 
 /// 报告窗口：period = 周期末日（周=周日、月=月末），本地日界含两端。
 pub mod build;
+pub mod chat_card;
 pub mod detect;
 pub mod schedule;
+pub mod settings;
 pub mod store;
 
 #[cfg(test)]
@@ -47,10 +49,13 @@ pub(crate) use build::{build_deviation_prompt, build_period_report};
 pub(crate) use build::{fmt_date, top_groups};
 pub use detect::{PeriodReportTickResult, tick_periodic_reports};
 #[cfg(test)]
-pub(crate) use detect::{detect_deviation, finish_run, start_run};
-pub(crate) use schedule::{due_reports, report_window};
+pub(crate) use detect::{detect_deviation, finish_run, start_run, tick_periodic_reports_at};
+pub(crate) use schedule::{due_reports, due_review_cards, report_window};
 #[cfg(test)]
 pub(crate) use schedule::{latest_complete_month, latest_complete_week};
+pub use settings::{
+    ReviewScheduleSettingsDto, get_review_schedule_settings, set_review_schedule_settings,
+};
 pub use store::{
     DeviationItemDto, DeviationReportDto, dismiss_deviation, list_deviation_reports,
     mark_deviation_report_read,

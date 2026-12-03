@@ -28,6 +28,7 @@ pub(crate) mod decode;
 mod exporter;
 mod import;
 mod records;
+mod recovery;
 
 pub(crate) use decode::{FrameDecoder, domain_table, hex_to_vec, validate_json_arg};
 pub(crate) use exporter::{chunk_header, hex, valid_hash};

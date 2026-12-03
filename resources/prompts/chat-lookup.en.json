@@ -35,6 +35,10 @@
     "text": "Goal-related pages in the knowledge base:\n",
     "variables": []
   },
+  "active_goals_empty": {
+    "text": "No active goals.",
+    "variables": []
+  },
   "goals_empty": {
     "text": "(No goal pages found)",
     "variables": []

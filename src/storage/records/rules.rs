@@ -14,7 +14,7 @@ impl Store {
         conversation_id: Option<&str>,
     ) -> Result<Vec<RuleSummary>> {
         let mut sql =
-            "SELECT id, content, status, created_at, trigger_scene, trigger_keywords, essence FROM rules"
+            "SELECT id, content, status, created_at, trigger_scene, trigger_keywords, essence, check_scope='always' FROM rules"
                 .to_string();
         let mut conditions: Vec<String> = Vec::new();
         let mut params: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
@@ -47,6 +47,7 @@ impl Store {
                 trigger_scene: row.get(4)?,
                 trigger_keywords: row.get(5)?,
                 essence: row.get(6)?,
+                always_check: row.get(7)?,
             })
         })?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -75,6 +76,7 @@ impl Store {
         rule_id: &str,
         trigger_scene: Option<&str>,
         trigger_keywords: Option<&[String]>,
+        always_check: bool,
     ) -> Result<()> {
         if let Some(scene) = trigger_scene {
             if !matches!(scene, "capture" | "conversation" | "daily_review") {
@@ -89,17 +91,23 @@ impl Store {
         let keywords_json = trigger_keywords
             .map(|kw| serde_json::to_string(kw))
             .transpose()?;
+        let tx = self.begin_write_transaction()?;
         let updated = self.connection.execute(
-            "UPDATE rules SET trigger_scene=?2, trigger_keywords=?3, updated_at=?4 WHERE id=?1",
+            "UPDATE rules SET trigger_scene=?2, trigger_keywords=?3, updated_at=?4, check_scope=?5 WHERE id=?1",
             params![
                 rule_id,
                 trigger_scene,
                 keywords_json,
-                chrono::Utc::now().to_rfc3339()
+                chrono::Utc::now().to_rfc3339(),
+                if always_check { "always" } else { "contextual" }
             ],
         )?;
         if updated == 0 {
             anyhow::bail!("规则不存在：{rule_id}");
+        }
+        self.sync_record_rule(rule_id, false)?;
+        if let Some(tx) = tx {
+            tx.commit()?;
         }
         Ok(())
     }

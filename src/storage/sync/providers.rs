@@ -121,6 +121,13 @@ impl Store {
         } else {
             None
         };
+        if self.provider_keys_sealed()? && self.provider_master.is_none() {
+            ensure!(
+                crate::sync::runtime::provider_master(&self.path, self.local_vault_revision()?)
+                    .is_some(),
+                "sync_runtime_locked"
+            );
+        }
         let mut query=self.connection.prepare("SELECT id,name,provider_type,base_url,model,'',enabled,created_at,updated_at,temperature,max_tokens,context_window,api_key IS NOT NULL FROM ai_provider_configs ORDER BY created_at,id LIMIT 65")?;
         let mut profiles = query
             .query_map([], |r| {

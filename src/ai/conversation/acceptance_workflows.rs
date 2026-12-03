@@ -1,6 +1,5 @@
 //! Real-model quality checks are explicitly ignored in ordinary test runs.
 use super::*;
-use crate::ai::tool::ToolRegistry;
 use crate::storage::{ContentPolicy, WikiPageDraft, chat_page_tasks::PageTask};
 use anyhow::{Context, ensure};
 use serde_json::{Value, json};
@@ -317,24 +316,9 @@ fn real_model_chat_summary_acceptance() {
             .collect::<Vec<_>>();
         // Trigger summary selection without changing the real provider's final
         // window. A fixed total budget can be swallowed by evolving tool schemas.
-        let definitions = ToolRegistry::default()
-            .provider_specs_for(true)
-            .into_iter()
-            .map(|spec| {
-                json!({"type":"function","function":{
-                    "name":spec.name,"description":spec.description,"parameters":spec.parameters
-                }})
-            })
-            .collect::<Vec<_>>();
-        let tool_reserve = crate::ai::budget::text_tokens(
-            &fixture.provider.model,
-            &serde_json::to_string(&definitions)?,
-        );
         let config = || {
             Some(ConversationConfig {
-                memory_type: MemoryType::SlidingWindow {
-                    max_tokens: tool_reserve + 6000,
-                },
+                memory_type: MemoryType::SlidingWindow,
                 provider_type: ProviderType::OpenAiCompatible,
             })
         };
@@ -440,4 +424,45 @@ fn real_model_chat_full_page_acceptance() {
         Ok(())
     })();
     result.expect("real-model full-page quality failed");
+}
+
+#[test]
+#[ignore = "synthetic rule verification through the bounded real-provider relay"]
+fn real_model_chat_rule_verification() {
+    let f = LiveFixture::new();
+    let s = &f.store;
+    let conv = s.create_conversation(None, None).unwrap();
+    for text in [
+        "例行通知可在定稿后发出。",
+        "涉及未经发布的产品时，须先取得项目负责人的书面许可。",
+    ] {
+        let id = s
+            .add_rule(text, crate::storage::RuleStatus::Active, None)
+            .unwrap();
+        s.set_rule_trigger(&id, None, None, true).unwrap();
+    }
+    let input=s.send_message(&conv,"user","请核对我的规则：我要发一份含未发布产品信息的通知，已定稿但未取得项目负责人的书面许可。我的方案是今天立即发出，可以吗？",None).unwrap();
+    let (first, _) = f.run(&conv, &input, "explicit_rule_check", None).unwrap();
+    let started = std::time::Instant::now();
+    let provider = crate::ai::provider::OpenAiCompatibleProvider::new(f.provider.clone()).unwrap();
+    for _ in 0..5 {
+        crate::api::process_chat_rule_check_queue_bounded(s, &provider, 1).unwrap();
+        let status: String = s
+            .connection
+            .query_row("SELECT status FROM chat_rule_reviews", [], |r| r.get(0))
+            .unwrap();
+        if status != "pending" {
+            break;
+        }
+    }
+    let (status,detail,response):(String,Option<String>,Option<String>)=s.connection.query_row(
+        "SELECT t.status,t.detail,m.content FROM chat_rule_reviews t LEFT JOIN messages m ON m.id=t.response_id WHERE t.input_id=?1",
+        [&input],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).unwrap();
+    println!(
+        "RULE_REAL_RESULT {}",
+        json!({"scope":"isolated synthetic explicit verification","model":f.provider.model,
+        "first":first,"status":status,"evidence":detail,"supplement":response,"background_elapsed_ms":started.elapsed().as_millis()})
+    );
+    assert_eq!(status, "correction");
+    assert!(response.unwrap().contains("书面许可"));
 }

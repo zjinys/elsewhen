@@ -3,12 +3,12 @@
 
 mod analysis;
 mod delivery;
+pub(crate) mod reading_artifacts;
 pub(crate) use delivery::BeginExport;
 mod enrollment;
 mod fragments;
 mod gc;
 mod membership;
-pub(crate) use membership::ProcessorHandoffState;
 mod mutable;
 mod pairing;
 pub(crate) use pairing::{PairingCommit, PairingDispatch};

@@ -202,6 +202,14 @@ fn rules_replicate_promote_discard_and_edit_conflict() {
         .unwrap();
     deliver(&a, &b);
     assert_eq!(b.count("rules"), 1);
+    a.store
+        .set_rule_trigger(&rule, Some("conversation"), Some(&["审批".into()]), true)
+        .unwrap();
+    deliver(&a, &b);
+    let rule_b = b.store.list_active_rules().unwrap().pop().unwrap();
+    assert!(rule_b.always_check);
+    assert_eq!(rule_b.trigger_keywords.as_deref(), Some(r#"["审批"]"#));
+    assert_eq!(rule_b.trigger_scene.as_deref(), Some("conversation"));
     // 删除复制（物理删除一致）。
     a.store.delete_rule(&rule).unwrap();
     deliver(&a, &b);
@@ -445,4 +453,88 @@ fn knowledge_review_and_reading_state_propagate() {
         )
         .unwrap();
     assert_eq!(a_state, "valuable");
+}
+
+#[test]
+fn work_item_discussion_and_result_replication_preserves_original_task_context() {
+    let a = Database::new("a");
+    let b = Database::new("b");
+    pair(&a, &b);
+    let todo = a
+        .store
+        .create_todo("Backup", "normal", None, None, None, None, false)
+        .unwrap();
+    let page = a.store.open_todo_discussion(&todo.id).unwrap();
+    let result = a
+        .store
+        .record_todo_result(&todo.id, "Restore test passed", "result-replay", None)
+        .unwrap();
+    deliver(&a, &b);
+    let remote = b.store.get_todo(&todo.id).unwrap().unwrap();
+    assert_eq!(remote.discussion_page_id.as_deref(), Some(page.id.as_str()));
+    assert_eq!(b.store.open_todo_discussion(&todo.id).unwrap().id, page.id);
+    assert_eq!(
+        b.store
+            .record_todo_result(&todo.id, "Restore test passed", "result-replay", None)
+            .unwrap(),
+        result
+    );
+    assert_eq!(
+        b.store.todo_results(&todo.id).unwrap()["results"][0]["context"]["title"],
+        "Backup"
+    );
+    a.store.delete_todo(&todo.id).unwrap();
+    deliver(&a, &b);
+    assert!(b.store.get_todo(&todo.id).unwrap().is_none());
+    assert!(b.store.get_wiki_page(&page.slug).unwrap().is_some());
+    assert_eq!(
+        b.store.todo_results(&todo.id).unwrap()["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn work_item_two_offline_first_opens_share_identity_and_preserve_conflict_candidates() {
+    let a = Database::new("a");
+    let b = Database::new("b");
+    pair(&a, &b);
+    let todo = a
+        .store
+        .create_todo("Backup", "normal", None, None, None, None, false)
+        .unwrap();
+    deliver(&a, &b);
+    let pa = a.store.open_todo_discussion(&todo.id).unwrap();
+    let pb = b.store.open_todo_discussion(&todo.id).unwrap();
+    assert_eq!(pa.id, pb.id);
+    deliver(&a, &b);
+    deliver(&b, &a);
+    assert_eq!(
+        a.store
+            .list_wiki_pages(Some("work_item"), None)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        b.store
+            .list_wiki_pages(Some("work_item"), None)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        a.store
+            .get_todo(&todo.id)
+            .unwrap()
+            .unwrap()
+            .discussion_page_id,
+        b.store
+            .get_todo(&todo.id)
+            .unwrap()
+            .unwrap()
+            .discussion_page_id
+    );
 }

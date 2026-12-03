@@ -109,6 +109,7 @@ fn current(store: &Store, source: &SourceSnapshot) -> Result<bool> {
 }
 
 pub(crate) fn advance(store: &Store, provider: &dyn AiProvider) -> Result<i64> {
+    let _execution = crate::ai::generation::ExecutionScope::enter(store);
     if !store.background_processing_allowed()? {
         return Ok(0);
     }

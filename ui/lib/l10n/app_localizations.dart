@@ -98,6 +98,78 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @narrativeMemoryRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆版本'**
+  String get narrativeMemoryRevision;
+
+  /// No description provided for @narrativeMemoryParagraphs.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用段落'**
+  String get narrativeMemoryParagraphs;
+
+  /// No description provided for @narrativeMemoryForgotten.
+  ///
+  /// In zh, this message translates to:
+  /// **'已忘记的内容'**
+  String get narrativeMemoryForgotten;
+
+  /// No description provided for @narrativeMemoryRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复使用'**
+  String get narrativeMemoryRestore;
+
+  /// No description provided for @narrativeMemoryHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 根据你的自述自动整理。临时信息到期后退出当前记忆，历史原文仍可查；稳定偏好和人工编辑不会因时间自动删除。你可以随时纠正或主动忘记。'**
+  String get narrativeMemoryHelp;
+
+  /// No description provided for @narrativeMemoryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'记忆会随着交流逐渐形成。你也可以直接写下希望 AI 了解的情况。'**
+  String get narrativeMemoryEmpty;
+
+  /// No description provided for @narrativeMemoryEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑记忆'**
+  String get narrativeMemoryEdit;
+
+  /// No description provided for @narrativeMemoryProtected.
+  ///
+  /// In zh, this message translates to:
+  /// **'你修改的段落将受到保护，AI 不会自动覆盖。'**
+  String get narrativeMemoryProtected;
+
+  /// No description provided for @narrativeMemoryForget.
+  ///
+  /// In zh, this message translates to:
+  /// **'忘记这段'**
+  String get narrativeMemoryForget;
+
+  /// No description provided for @narrativeMemorySources.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源与更新'**
+  String get narrativeMemorySources;
+
+  /// No description provided for @narrativeMemoryCoverage.
+  ///
+  /// In zh, this message translates to:
+  /// **'这是整理后的个人记忆，不是完整聊天历史。每轮实际使用范围可在回答的记忆使用记录中查看。'**
+  String get narrativeMemoryCoverage;
+
+  /// No description provided for @narrativeMemoryManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'你编辑的内容'**
+  String get narrativeMemoryManual;
+
   /// No description provided for @appTitle.
   ///
   /// In zh, this message translates to:
@@ -110,473 +182,11 @@ abstract class AppLocalizations {
   /// **'记忆'**
   String get memoryManager;
 
-  /// No description provided for @memoryBackList.
-  ///
-  /// In zh, this message translates to:
-  /// **'返回记忆列表'**
-  String get memoryBackList;
-
-  /// No description provided for @memoryMore.
-  ///
-  /// In zh, this message translates to:
-  /// **'更多记忆操作'**
-  String get memoryMore;
-
-  /// No description provided for @memoryStatus.
-  ///
-  /// In zh, this message translates to:
-  /// **'记忆状态'**
-  String get memoryStatus;
-
-  /// No description provided for @memoryKind.
-  ///
-  /// In zh, this message translates to:
-  /// **'记忆类型'**
-  String get memoryKind;
-
-  /// No description provided for @memoryManagerHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'查看 AI 的记忆、来源和适用范围。修改需核对审阅卡后生效。'**
-  String get memoryManagerHelp;
-
-  /// No description provided for @memorySearchHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'搜索标题、主体或关系'**
-  String get memorySearchHint;
-
-  /// No description provided for @memoryAll.
-  ///
-  /// In zh, this message translates to:
-  /// **'全部'**
-  String get memoryAll;
-
-  /// No description provided for @memoryMain.
-  ///
-  /// In zh, this message translates to:
-  /// **'主对话'**
-  String get memoryMain;
-
-  /// No description provided for @memoryWiki.
-  ///
-  /// In zh, this message translates to:
-  /// **'知识页讨论'**
-  String get memoryWiki;
-
-  /// No description provided for @memoryGoal.
-  ///
-  /// In zh, this message translates to:
-  /// **'目标讨论'**
-  String get memoryGoal;
-
-  /// No description provided for @memoryPending.
-  ///
-  /// In zh, this message translates to:
-  /// **'待确认'**
-  String get memoryPending;
-
-  /// No description provided for @memoryActive.
-  ///
-  /// In zh, this message translates to:
-  /// **'已确认'**
-  String get memoryActive;
-
-  /// No description provided for @memoryConflicted.
-  ///
-  /// In zh, this message translates to:
-  /// **'存在冲突'**
-  String get memoryConflicted;
-
-  /// No description provided for @memorySuperseded.
-  ///
-  /// In zh, this message translates to:
-  /// **'已被替代'**
-  String get memorySuperseded;
-
-  /// No description provided for @memoryDismissed.
-  ///
-  /// In zh, this message translates to:
-  /// **'已否定'**
-  String get memoryDismissed;
-
-  /// No description provided for @memoryDeleted.
-  ///
-  /// In zh, this message translates to:
-  /// **'已删除'**
-  String get memoryDeleted;
-
-  /// No description provided for @memoryExcluded.
-  ///
-  /// In zh, this message translates to:
-  /// **'已排除'**
-  String get memoryExcluded;
-
-  /// No description provided for @memoryIncluded.
-  ///
-  /// In zh, this message translates to:
-  /// **'未排除'**
-  String get memoryIncluded;
-
-  /// No description provided for @memorySemantic.
-  ///
-  /// In zh, this message translates to:
-  /// **'事实记忆'**
-  String get memorySemantic;
-
-  /// No description provided for @memoryProcedural.
-  ///
-  /// In zh, this message translates to:
-  /// **'做法与偏好'**
-  String get memoryProcedural;
-
-  /// No description provided for @memoryReference.
-  ///
-  /// In zh, this message translates to:
-  /// **'仅作参考'**
-  String get memoryReference;
-
-  /// No description provided for @memoryConversation.
-  ///
-  /// In zh, this message translates to:
-  /// **'所属会话'**
-  String get memoryConversation;
-
-  /// No description provided for @memoryPersonal.
-  ///
-  /// In zh, this message translates to:
-  /// **'个人通用'**
-  String get memoryPersonal;
-
-  /// No description provided for @memoryCurrent.
-  ///
-  /// In zh, this message translates to:
-  /// **'来源有效'**
-  String get memoryCurrent;
-
-  /// No description provided for @memoryStale.
-  ///
-  /// In zh, this message translates to:
-  /// **'来源已变化'**
-  String get memoryStale;
-
-  /// No description provided for @memoryUnavailable.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前不可用'**
-  String get memoryUnavailable;
-
-  /// No description provided for @memoryUnassessed.
-  ///
-  /// In zh, this message translates to:
-  /// **'尚未核查证据'**
-  String get memoryUnassessed;
-
-  /// No description provided for @memorySupported.
-  ///
-  /// In zh, this message translates to:
-  /// **'证据支持'**
-  String get memorySupported;
-
-  /// No description provided for @memoryContradicted.
-  ///
-  /// In zh, this message translates to:
-  /// **'证据不支持'**
-  String get memoryContradicted;
-
-  /// No description provided for @memoryInsufficient.
-  ///
-  /// In zh, this message translates to:
-  /// **'证据不足'**
-  String get memoryInsufficient;
-
-  /// No description provided for @memoryPin.
-  ///
-  /// In zh, this message translates to:
-  /// **'固定'**
-  String get memoryPin;
-
-  /// No description provided for @memoryUnpin.
-  ///
-  /// In zh, this message translates to:
-  /// **'取消固定'**
-  String get memoryUnpin;
-
-  /// No description provided for @memoryExclude.
-  ///
-  /// In zh, this message translates to:
-  /// **'排除自动使用'**
-  String get memoryExclude;
-
-  /// No description provided for @memoryInclude.
-  ///
-  /// In zh, this message translates to:
-  /// **'恢复自动使用'**
-  String get memoryInclude;
-
-  /// No description provided for @memorySalience.
-  ///
-  /// In zh, this message translates to:
-  /// **'显著性'**
-  String get memorySalience;
-
-  /// No description provided for @memoryLow.
-  ///
-  /// In zh, this message translates to:
-  /// **'低'**
-  String get memoryLow;
-
-  /// No description provided for @memoryNormal.
-  ///
-  /// In zh, this message translates to:
-  /// **'普通'**
-  String get memoryNormal;
-
-  /// No description provided for @memoryHigh.
-  ///
-  /// In zh, this message translates to:
-  /// **'高'**
-  String get memoryHigh;
-
-  /// No description provided for @memoryConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'确认记忆'**
-  String get memoryConfirm;
-
-  /// No description provided for @memoryDismiss.
-  ///
-  /// In zh, this message translates to:
-  /// **'否定记忆'**
-  String get memoryDismiss;
-
-  /// No description provided for @memoryRestore.
-  ///
-  /// In zh, this message translates to:
-  /// **'恢复为候选'**
-  String get memoryRestore;
-
-  /// No description provided for @memoryConflict.
-  ///
-  /// In zh, this message translates to:
-  /// **'标记冲突'**
-  String get memoryConflict;
-
-  /// No description provided for @memorySupersede.
-  ///
-  /// In zh, this message translates to:
-  /// **'由新记忆替代'**
-  String get memorySupersede;
-
-  /// No description provided for @memoryLinkGoal.
-  ///
-  /// In zh, this message translates to:
-  /// **'关联目标'**
-  String get memoryLinkGoal;
-
-  /// No description provided for @memoryUnlinkGoal.
-  ///
-  /// In zh, this message translates to:
-  /// **'解除关联'**
-  String get memoryUnlinkGoal;
-
-  /// No description provided for @memoryGoalReason.
-  ///
-  /// In zh, this message translates to:
-  /// **'说明这条记忆如何适用于该目标'**
-  String get memoryGoalReason;
-
-  /// No description provided for @memoryNoGoals.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂无可关联的活跃目标'**
-  String get memoryNoGoals;
-
-  /// No description provided for @memoryNoReplacement.
-  ///
-  /// In zh, this message translates to:
-  /// **'没有符合条件的替代记忆'**
-  String get memoryNoReplacement;
-
-  /// No description provided for @memoryChooseReplacement.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择同会话、同主体关系的新记忆'**
-  String get memoryChooseReplacement;
-
-  /// No description provided for @memoryEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'没有符合条件的记忆'**
-  String get memoryEmpty;
-
-  /// No description provided for @memoryEmptyHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'请调整搜索词或筛选条件，再查看记忆。'**
-  String get memoryEmptyHelp;
-
-  /// No description provided for @memoryNoSaved.
-  ///
-  /// In zh, this message translates to:
-  /// **'尚未创建记忆'**
-  String get memoryNoSaved;
-
-  /// No description provided for @memoryNoSavedHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'这里显示已创建的记忆条目，不会自动列出旧聊天或知识页。目前可在对话中请 AI 基于已保存且有来源的知识页提出记忆候选；创建候选不等于确认或允许自动使用。'**
-  String get memoryNoSavedHelp;
-
-  /// No description provided for @memorySelect.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择一条记忆查看内容'**
-  String get memorySelect;
-
-  /// No description provided for @memorySources.
-  ///
-  /// In zh, this message translates to:
-  /// **'来源依据'**
-  String get memorySources;
-
-  /// No description provided for @memoryNoContent.
-  ///
-  /// In zh, this message translates to:
-  /// **'该版本正文当前不可展示；已删除、否定或正文版本已变化。'**
-  String get memoryNoContent;
-
-  /// No description provided for @memoryTruncated.
-  ///
-  /// In zh, this message translates to:
-  /// **'这里只展示部分内容。'**
-  String get memoryTruncated;
-
-  /// No description provided for @memoryNoSources.
-  ///
-  /// In zh, this message translates to:
-  /// **'没有可展示的来源摘录'**
-  String get memoryNoSources;
-
-  /// No description provided for @memorySourceHidden.
-  ///
-  /// In zh, this message translates to:
-  /// **'来源已变化或条目已停用，摘录不展示。'**
-  String get memorySourceHidden;
-
-  /// No description provided for @memoryDecisions.
-  ///
-  /// In zh, this message translates to:
-  /// **'最近 20 条人工决定'**
-  String get memoryDecisions;
-
-  /// No description provided for @memoryNoDecisions.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂无人工决定'**
-  String get memoryNoDecisions;
-
-  /// No description provided for @memoryNoLinks.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂未关联目标'**
-  String get memoryNoLinks;
-
-  /// No description provided for @memoryScope.
-  ///
-  /// In zh, this message translates to:
-  /// **'适用范围'**
-  String get memoryScope;
-
-  /// No description provided for @memoryVersion.
-  ///
-  /// In zh, this message translates to:
-  /// **'版本'**
-  String get memoryVersion;
-
-  /// No description provided for @memoryOwnerUnavailable.
-  ///
-  /// In zh, this message translates to:
-  /// **'所属会话当前不可用，可查看记录；恢复会话后才能审阅修改。'**
-  String get memoryOwnerUnavailable;
-
   /// No description provided for @memoryReviewTitle.
   ///
   /// In zh, this message translates to:
   /// **'核对记忆修改'**
   String get memoryReviewTitle;
-
-  /// No description provided for @memoryReviewHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'批准仅应用本次展示的操作和版本。确认、显著性与目标关联都不授予执行权限。'**
-  String get memoryReviewHelp;
-
-  /// No description provided for @memoryApprove.
-  ///
-  /// In zh, this message translates to:
-  /// **'批准修改'**
-  String get memoryApprove;
-
-  /// No description provided for @memoryReviewFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'修改未完成，请关闭后刷新详情重新审阅。'**
-  String get memoryReviewFailed;
-
-  /// No description provided for @memoryDeleteHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'删除会停用此记忆并保留人工决定，原始事件与知识页仍保留。'**
-  String get memoryDeleteHelp;
-
-  /// No description provided for @memoryMaintenance.
-  ///
-  /// In zh, this message translates to:
-  /// **'检查维护线索'**
-  String get memoryMaintenance;
-
-  /// No description provided for @memoryMaintenanceHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'检查此会话可见的最新至多 200 条未删除记忆。重复与断链仅供人工判断，不会自动合并或删除。'**
-  String get memoryMaintenanceHelp;
-
-  /// No description provided for @memoryScanned.
-  ///
-  /// In zh, this message translates to:
-  /// **'已检查条目'**
-  String get memoryScanned;
-
-  /// No description provided for @memoryExactDuplicates.
-  ///
-  /// In zh, this message translates to:
-  /// **'相同正文组'**
-  String get memoryExactDuplicates;
-
-  /// No description provided for @memorySharedSources.
-  ///
-  /// In zh, this message translates to:
-  /// **'共享来源组'**
-  String get memorySharedSources;
-
-  /// No description provided for @memoryNearDuplicates.
-  ///
-  /// In zh, this message translates to:
-  /// **'词面相近线索'**
-  String get memoryNearDuplicates;
-
-  /// No description provided for @memoryBrokenSources.
-  ///
-  /// In zh, this message translates to:
-  /// **'来源变化或不可用'**
-  String get memoryBrokenSources;
-
-  /// No description provided for @memoryItems.
-  ///
-  /// In zh, this message translates to:
-  /// **'条记忆'**
-  String get memoryItems;
 
   /// No description provided for @initializationFailed.
   ///
@@ -818,59 +428,11 @@ abstract class AppLocalizations {
   /// **'AI 提供商'**
   String get aiProviders;
 
-  /// No description provided for @memoryStrategy.
-  ///
-  /// In zh, this message translates to:
-  /// **'记忆策略'**
-  String get memoryStrategy;
-
   /// No description provided for @prompts.
   ///
   /// In zh, this message translates to:
   /// **'提示词'**
   String get prompts;
-
-  /// No description provided for @memorySaved.
-  ///
-  /// In zh, this message translates to:
-  /// **'记忆策略已保存'**
-  String get memorySaved;
-
-  /// No description provided for @strategyType.
-  ///
-  /// In zh, this message translates to:
-  /// **'策略类型'**
-  String get strategyType;
-
-  /// No description provided for @simpleMemory.
-  ///
-  /// In zh, this message translates to:
-  /// **'简单记忆 (最近 N 条)'**
-  String get simpleMemory;
-
-  /// No description provided for @slidingWindowMemory.
-  ///
-  /// In zh, this message translates to:
-  /// **'滑动窗口 (Token 限制)'**
-  String get slidingWindowMemory;
-
-  /// No description provided for @maximumMessages.
-  ///
-  /// In zh, this message translates to:
-  /// **'最大消息数'**
-  String get maximumMessages;
-
-  /// No description provided for @memoryBudget.
-  ///
-  /// In zh, this message translates to:
-  /// **'对话记忆预算（可选）'**
-  String get memoryBudget;
-
-  /// No description provided for @memoryBudgetHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'留空按 Provider 上下文窗口推算'**
-  String get memoryBudgetHint;
 
   /// No description provided for @themeMode.
   ///
@@ -889,6 +451,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'浅色'**
   String get lightTheme;
+
+  /// No description provided for @softDarkTheme.
+  ///
+  /// In zh, this message translates to:
+  /// **'柔暗（护眼）'**
+  String get softDarkTheme;
 
   /// No description provided for @darkTheme.
   ///
@@ -1202,10 +770,40 @@ abstract class AppLocalizations {
   /// **'上下文窗口（token）'**
   String get contextWindow;
 
+  /// No description provided for @contextBudgetSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文整理'**
+  String get contextBudgetSettings;
+
+  /// No description provided for @contextBudgetTrigger.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动整理触发比例（%）'**
+  String get contextBudgetTrigger;
+
+  /// No description provided for @contextHistoryTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理后历史目标（token）'**
+  String get contextHistoryTarget;
+
+  /// No description provided for @contextToolLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'单次工具结果上限（token）'**
+  String get contextToolLimit;
+
+  /// No description provided for @contextBudgetHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空使用自动策略。历史目标仅在整理后生效，不是持续历史或费用上限。工具上限过低可能使查询无法完成。'**
+  String get contextBudgetHelp;
+
   /// No description provided for @contextWindowHint.
   ///
   /// In zh, this message translates to:
-  /// **'留空使用保守默认值；中转可填写实测上限'**
+  /// **'留空时按模型取默认值，未知模型使用 32,768。可填写渠道实测上限。'**
   String get contextWindowHint;
 
   /// No description provided for @maximumOutput.
@@ -2401,6 +1999,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目录'**
   String get directory;
+
+  /// No description provided for @ruleAlwaysCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次给出建议时核验这条规则'**
+  String get ruleAlwaysCheck;
+
+  /// No description provided for @ruleEvidenceGap.
+  ///
+  /// In zh, this message translates to:
+  /// **'规则核验有缺口'**
+  String get ruleEvidenceGap;
+
+  /// No description provided for @ruleEvidenceStale.
+  ///
+  /// In zh, this message translates to:
+  /// **'规则依据已失效'**
+  String get ruleEvidenceStale;
 
   /// No description provided for @unverifiedDraft.
   ///
@@ -6557,20 +6173,80 @@ abstract class AppLocalizations {
   /// No description provided for @wikiDeletePage.
   ///
   /// In zh, this message translates to:
-  /// **'删除页面'**
+  /// **'永久删除'**
   String get wikiDeletePage;
 
   /// No description provided for @wikiDeleteQuestion.
   ///
   /// In zh, this message translates to:
-  /// **'删除页面？'**
+  /// **'永久删除页面？'**
   String get wikiDeleteQuestion;
 
   /// No description provided for @wikiDeleteHelp.
   ///
   /// In zh, this message translates to:
-  /// **'「{title}」将被删除，修订历史随之清除，且不可恢复。其他设备同步后同样删除；它们与此页冲突的离线编辑会保留为冲突候选。'**
+  /// **'「{title}」及其修订历史、附属派生内容将被永久删除，且不可恢复。其他设备同步后同样删除；它们与此页冲突的离线编辑会保留为冲突候选。'**
   String wikiDeleteHelp(String title);
+
+  /// No description provided for @wikiArchivePage.
+  ///
+  /// In zh, this message translates to:
+  /// **'归档'**
+  String get wikiArchivePage;
+
+  /// No description provided for @wikiUnarchivePage.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消归档'**
+  String get wikiUnarchivePage;
+
+  /// No description provided for @wikiArchiveQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'归档此知识页？'**
+  String get wikiArchiveQuestion;
+
+  /// No description provided for @wikiArchiveHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'归档后「{title}」将从常规列表、AI 召回与自动整理中退隐；正文、修订历史与来源证据会完整保留，可在侧栏「已归档」中随时查看或恢复。'**
+  String wikiArchiveHelp(String title);
+
+  /// No description provided for @wikiArchivedBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'此页已归档，不参与 AI 召回与自动整理，可随时恢复为活跃状态。'**
+  String get wikiArchivedBanner;
+
+  /// No description provided for @wikiRejectedArchivedBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'此页已被丢弃为负知识，仅作只读归档保留。'**
+  String get wikiRejectedArchivedBanner;
+
+  /// No description provided for @wikiArchivedSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已归档「{title}」'**
+  String wikiArchivedSuccess(String title);
+
+  /// No description provided for @wikiUnarchivedSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消归档「{title}」'**
+  String wikiUnarchivedSuccess(String title);
+
+  /// No description provided for @archivedWikiPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'已归档页面'**
+  String get archivedWikiPages;
+
+  /// No description provided for @noArchivedWikiPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无已归档页面'**
+  String get noArchivedWikiPages;
 
   /// No description provided for @errorWikiPageChanged.
   ///
@@ -11440,7 +11116,7 @@ abstract class AppLocalizations {
   /// No description provided for @l6TransferThisDeviceSAiAnalysis9e01d.
   ///
   /// In zh, this message translates to:
-  /// **'该设备当前负责 AI 分析，必须先移交职责才能撤销。'**
+  /// **'主设备固定负责 AI 加工，不能撤销。'**
   String get l6TransferThisDeviceSAiAnalysis9e01d;
 
   /// No description provided for @l6AnotherDeviceUpdatedTheRosterRefreshb7381.
@@ -13522,6 +13198,90 @@ abstract class AppLocalizations {
   /// **'原始动态'**
   String get scoutActivityLog;
 
+  /// No description provided for @scoutWeekly.
+  ///
+  /// In zh, this message translates to:
+  /// **'周报'**
+  String get scoutWeekly;
+
+  /// No description provided for @scoutWeeklyEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有周报。每周一 08:00 后，本机同步完上一整周的动态才会生成。'**
+  String get scoutWeeklyEmpty;
+
+  /// No description provided for @scoutWeeklyTotals.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一周 {findings} 条动态，{bucketed} 条可按赛道归类'**
+  String scoutWeeklyTotals(int findings, int bucketed);
+
+  /// No description provided for @scoutWeeklyCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'本周 {current} 个条目有动态 · 上周 {previous} 个'**
+  String scoutWeeklyCounts(int current, int previous);
+
+  /// No description provided for @scoutWeeklyHeating.
+  ///
+  /// In zh, this message translates to:
+  /// **'升温'**
+  String get scoutWeeklyHeating;
+
+  /// No description provided for @scoutWeeklyCooling.
+  ///
+  /// In zh, this message translates to:
+  /// **'降温'**
+  String get scoutWeeklyCooling;
+
+  /// No description provided for @scoutWeeklyFlat.
+  ///
+  /// In zh, this message translates to:
+  /// **'无明显变化'**
+  String get scoutWeeklyFlat;
+
+  /// No description provided for @scoutWeeklyGenerated.
+  ///
+  /// In zh, this message translates to:
+  /// **'升温／降温判断由 AI 根据下面列出的动态归纳，只覆盖当前监控范围，不代表整个市场。'**
+  String get scoutWeeklyGenerated;
+
+  /// No description provided for @scoutWeeklyPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'判断还在生成，先显示统计。'**
+  String get scoutWeeklyPending;
+
+  /// No description provided for @scoutWeeklyUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一周没能生成判断，只显示统计。'**
+  String get scoutWeeklyUnavailable;
+
+  /// No description provided for @scoutWeeklyNotComparable.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一周的本机数据不完整，这一周不作升温或降温判断。'**
+  String get scoutWeeklyNotComparable;
+
+  /// No description provided for @scoutWeeklyNoTracks.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一周没有两条以上动态落在同一赛道，无可比较的赛道。'**
+  String get scoutWeeklyNoTracks;
+
+  /// No description provided for @scoutWeeklyCoverage.
+  ///
+  /// In zh, this message translates to:
+  /// **'未覆盖：{text}'**
+  String scoutWeeklyCoverage(String text);
+
+  /// No description provided for @promptScoutWeeklyContract.
+  ///
+  /// In zh, this message translates to:
+  /// **'情报周报固定契约'**
+  String get promptScoutWeeklyContract;
+
   /// No description provided for @scoutSearchProducts.
   ///
   /// In zh, this message translates to:
@@ -13581,6 +13341,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Affiliate · 可申请推广返佣'**
   String get scoutAffiliateConfirmed;
+
+  /// No description provided for @scoutAffiliateAlertTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新的推广返佣'**
+  String get scoutAffiliateAlertTitle;
 
   /// No description provided for @scoutAffiliateUnknown.
   ///
@@ -14403,6 +14169,840 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最近一轮本机同步已运行'**
   String get syncLastRound;
+
+  /// No description provided for @textTranslate.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻译'**
+  String get textTranslate;
+
+  /// No description provided for @textTranslating.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻译中…'**
+  String get textTranslating;
+
+  /// No description provided for @textShowOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看原文'**
+  String get textShowOriginal;
+
+  /// No description provided for @textShowTranslation.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看译文'**
+  String get textShowTranslation;
+
+  /// No description provided for @textMachineTranslation.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 译文'**
+  String get textMachineTranslation;
+
+  /// No description provided for @wikiStatsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'知识库规模'**
+  String get wikiStatsTitle;
+
+  /// No description provided for @wikiStatsPages.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 页'**
+  String wikiStatsPages(String count);
+
+  /// No description provided for @wikiStatsDerivatives.
+  ///
+  /// In zh, this message translates to:
+  /// **'派生 {count}'**
+  String wikiStatsDerivatives(String count);
+
+  /// No description provided for @wikiStatsArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'已归档 {count}'**
+  String wikiStatsArchived(String count);
+
+  /// No description provided for @wikiStatsIncubating.
+  ///
+  /// In zh, this message translates to:
+  /// **'孵化中 {count}'**
+  String wikiStatsIncubating(String count);
+
+  /// No description provided for @wikiStatsCompactChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'约 {count} 万字'**
+  String wikiStatsCompactChars(String count);
+
+  /// No description provided for @wikiStatsExactChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 字'**
+  String wikiStatsExactChars(String count);
+
+  /// No description provided for @wikiStatsPartitionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分区占比'**
+  String get wikiStatsPartitionTitle;
+
+  /// No description provided for @wikiStatsKindTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'类型分布'**
+  String get wikiStatsKindTitle;
+
+  /// No description provided for @wikiStatsOtherKinds.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get wikiStatsOtherKinds;
+
+  /// No description provided for @wikiStatsExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开统计图表'**
+  String get wikiStatsExpand;
+
+  /// No description provided for @wikiStatsCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起统计图表'**
+  String get wikiStatsCollapse;
+
+  /// No description provided for @wikiTranslateChinese.
+  ///
+  /// In zh, this message translates to:
+  /// **'译为中文'**
+  String get wikiTranslateChinese;
+
+  /// No description provided for @wikiTranslateEnglish.
+  ///
+  /// In zh, this message translates to:
+  /// **'译为英语'**
+  String get wikiTranslateEnglish;
+
+  /// No description provided for @wikiTranslateCompare.
+  ///
+  /// In zh, this message translates to:
+  /// **'双语对照'**
+  String get wikiTranslateCompare;
+
+  /// No description provided for @wikiTranslateOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'原文'**
+  String get wikiTranslateOriginal;
+
+  /// No description provided for @reviewScheduleSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'周期回顾推送'**
+  String get reviewScheduleSettingsTitle;
+
+  /// No description provided for @reminders.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒'**
+  String get reminders;
+
+  /// No description provided for @reviewScheduleSettingsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后，后台会在设定时间后按最新已完成窗口生成回顾并主动发到主对话流，对照你的活跃目标复盘实际记录与待办（空窗静默跳过）。'**
+  String get reviewScheduleSettingsSubtitle;
+
+  /// No description provided for @reviewScheduleDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'日回顾'**
+  String get reviewScheduleDaily;
+
+  /// No description provided for @reviewScheduleWeekly.
+  ///
+  /// In zh, this message translates to:
+  /// **'周回顾'**
+  String get reviewScheduleWeekly;
+
+  /// No description provided for @reviewScheduleMonthly.
+  ///
+  /// In zh, this message translates to:
+  /// **'月回顾'**
+  String get reviewScheduleMonthly;
+
+  /// No description provided for @reviewScheduleTriggerTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'触发时间'**
+  String get reviewScheduleTriggerTime;
+
+  /// No description provided for @reviewScheduleDayUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'{day} 日'**
+  String reviewScheduleDayUnit(int day);
+
+  /// No description provided for @reviewScheduleHourUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'{hour} 时'**
+  String reviewScheduleHourUnit(int hour);
+
+  /// No description provided for @reviewScheduleMinuteUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minute} 分'**
+  String reviewScheduleMinuteUnit(int minute);
+
+  /// No description provided for @reviewScheduleWeekdayMon.
+  ///
+  /// In zh, this message translates to:
+  /// **'周一'**
+  String get reviewScheduleWeekdayMon;
+
+  /// No description provided for @reviewScheduleWeekdayTue.
+  ///
+  /// In zh, this message translates to:
+  /// **'周二'**
+  String get reviewScheduleWeekdayTue;
+
+  /// No description provided for @reviewScheduleWeekdayWed.
+  ///
+  /// In zh, this message translates to:
+  /// **'周三'**
+  String get reviewScheduleWeekdayWed;
+
+  /// No description provided for @reviewScheduleWeekdayThu.
+  ///
+  /// In zh, this message translates to:
+  /// **'周四'**
+  String get reviewScheduleWeekdayThu;
+
+  /// No description provided for @reviewScheduleWeekdayFri.
+  ///
+  /// In zh, this message translates to:
+  /// **'周五'**
+  String get reviewScheduleWeekdayFri;
+
+  /// No description provided for @reviewScheduleWeekdaySat.
+  ///
+  /// In zh, this message translates to:
+  /// **'周六'**
+  String get reviewScheduleWeekdaySat;
+
+  /// No description provided for @reviewScheduleWeekdaySun.
+  ///
+  /// In zh, this message translates to:
+  /// **'周日'**
+  String get reviewScheduleWeekdaySun;
+
+  /// No description provided for @reviewScheduleSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存周期回顾设置'**
+  String get reviewScheduleSaved;
+
+  /// No description provided for @reviewScheduleSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存周期回顾设置失败'**
+  String get reviewScheduleSaveFailed;
+
+  /// No description provided for @reviewScheduleUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前运行环境不支持周期回顾设置。'**
+  String get reviewScheduleUnavailable;
+
+  /// No description provided for @reviewCardDayBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'日回顾'**
+  String get reviewCardDayBadge;
+
+  /// No description provided for @reviewCardWeekBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'周回顾'**
+  String get reviewCardWeekBadge;
+
+  /// No description provided for @reviewCardMonthBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'月回顾'**
+  String get reviewCardMonthBadge;
+
+  /// No description provided for @reviewCardStatsSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{events} 条记录 · 完成 {todos} 项待办'**
+  String reviewCardStatsSummary(int events, int todos);
+
+  /// No description provided for @reviewCardGoalSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'对照你的目标'**
+  String get reviewCardGoalSection;
+
+  /// No description provided for @reviewCardNoActiveGoals.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前暂无活跃目标，只整理这段时间的实际记录与待办进展。'**
+  String get reviewCardNoActiveGoals;
+
+  /// No description provided for @reviewCardOffGoalLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标之外'**
+  String get reviewCardOffGoalLabel;
+
+  /// No description provided for @reviewCardStatusOnTrack.
+  ///
+  /// In zh, this message translates to:
+  /// **'稳步推进'**
+  String get reviewCardStatusOnTrack;
+
+  /// No description provided for @reviewCardStatusSlow.
+  ///
+  /// In zh, this message translates to:
+  /// **'推进偏慢'**
+  String get reviewCardStatusSlow;
+
+  /// No description provided for @reviewCardStatusOffTrack.
+  ///
+  /// In zh, this message translates to:
+  /// **'存在偏离'**
+  String get reviewCardStatusOffTrack;
+
+  /// No description provided for @reviewCardStatusStalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时停滞'**
+  String get reviewCardStatusStalled;
+
+  /// No description provided for @reviewCardStatusNoEvidence.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂未涉及'**
+  String get reviewCardStatusNoEvidence;
+
+  /// No description provided for @reviewCardNextStepLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步：'**
+  String get reviewCardNextStepLabel;
+
+  /// No description provided for @reviewCardAddTodo.
+  ///
+  /// In zh, this message translates to:
+  /// **'记为待办'**
+  String get reviewCardAddTodo;
+
+  /// No description provided for @reviewCardTodoAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已加入待办清单'**
+  String get reviewCardTodoAdded;
+
+  /// No description provided for @reviewCardOpenGoal.
+  ///
+  /// In zh, this message translates to:
+  /// **'去目标页'**
+  String get reviewCardOpenGoal;
+
+  /// No description provided for @memoryUsageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本轮上下文使用记录'**
+  String get memoryUsageTitle;
+
+  /// No description provided for @memoryUsageHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录来自各次模型请求的预算选择。纳入请求不代表模型理解或引用；状态不明不能视为已发送。身份和版本为摘要，不复制原文。'**
+  String get memoryUsageHelp;
+
+  /// No description provided for @memoryUsageUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'这条消息没有可用的使用记录，不能据此判断当时没有使用历史或记忆。'**
+  String get memoryUsageUnavailable;
+
+  /// No description provided for @memoryUsageTruncated.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录展示有截断，不能视为完整清单。'**
+  String get memoryUsageTruncated;
+
+  /// No description provided for @memoryUsageIncluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已纳入'**
+  String get memoryUsageIncluded;
+
+  /// No description provided for @memoryUsageOmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已裁剪'**
+  String get memoryUsageOmitted;
+
+  /// No description provided for @memoryUsageResponse.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收到响应'**
+  String get memoryUsageResponse;
+
+  /// No description provided for @memoryUsageNotSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地拒绝，未发送'**
+  String get memoryUsageNotSent;
+
+  /// No description provided for @memoryUsageUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'传输结果不明'**
+  String get memoryUsageUnknown;
+
+  /// No description provided for @taskResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录与查看结果'**
+  String get taskResults;
+
+  /// No description provided for @taskResultHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'写下实际做法、观察到的结果或踩坑。可在任务进行中记录，不必填写完整复盘。'**
+  String get taskResultHint;
+
+  /// No description provided for @taskResultReported.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户报告的执行结果，未经外部验证；后台会自动整理有价值的经验。'**
+  String get taskResultReported;
+
+  /// No description provided for @taskResultSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'结果已保存'**
+  String get taskResultSaved;
+
+  /// No description provided for @taskReference.
+  ///
+  /// In zh, this message translates to:
+  /// **'参考知识'**
+  String get taskReference;
+
+  /// No description provided for @taskDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'原任务已删除，讨论记录保留'**
+  String get taskDeleted;
+
+  /// No description provided for @taskDiscussionUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务或页面暂不可用，请等待同步或重新打开'**
+  String get taskDiscussionUnavailable;
+
+  /// No description provided for @taskResultPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'后台整理中'**
+  String get taskResultPending;
+
+  /// No description provided for @taskResultNoOutput.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无可复用知识产出'**
+  String get taskResultNoOutput;
+
+  /// No description provided for @taskResultFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'后台整理暂未完成，将按队列策略重试'**
+  String get taskResultFailed;
+
+  /// No description provided for @taskResultCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'更正这条结果'**
+  String get taskResultCorrect;
+
+  /// No description provided for @taskResultCorrection.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在补充更正：旧记录会保留，旧结论停止作为有效依据。'**
+  String get taskResultCorrection;
+
+  /// No description provided for @taskResultCorrected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有更正，请查看后续记录'**
+  String get taskResultCorrected;
+
+  /// No description provided for @taskResultReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'知识建议待审阅'**
+  String get taskResultReview;
+
+  /// No description provided for @taskResultOrganized.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有关联知识或待审建议'**
+  String get taskResultOrganized;
+
+  /// No description provided for @taskResultDiscard.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前结果尚未保存，关闭会丢弃输入。确定关闭？'**
+  String get taskResultDiscard;
+
+  /// No description provided for @pageKindWorkItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务讨论'**
+  String get pageKindWorkItem;
+
+  /// No description provided for @taskHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'讨论历史'**
+  String get taskHistory;
+
+  /// No description provided for @taskCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回待办'**
+  String get taskCurrent;
+
+  /// No description provided for @taskLiveState.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前任务状态（正文中的旧状态仅为历史记录）'**
+  String get taskLiveState;
+
+  /// No description provided for @historyOriginalTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'历史对话原文'**
+  String get historyOriginalTitle;
+
+  /// No description provided for @historyOriginalHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下为局部原文，保留说话者与回复关系；过去讨论不代表当前认可。'**
+  String get historyOriginalHelp;
+
+  /// No description provided for @historyOriginalMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续读取这条消息'**
+  String get historyOriginalMore;
+
+  /// No description provided for @historyOriginalUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源已变化或不可读，请让助手重新检索。'**
+  String get historyOriginalUnavailable;
+
+  /// No description provided for @historyOriginalUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户'**
+  String get historyOriginalUser;
+
+  /// No description provided for @historyOriginalAssistant.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手'**
+  String get historyOriginalAssistant;
+
+  /// No description provided for @scoutAcceptThemes.
+  ///
+  /// In zh, this message translates to:
+  /// **'采用主题建议'**
+  String get scoutAcceptThemes;
+
+  /// No description provided for @scoutCollectionLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'每产品每天最多 4 次，间隔 30 秒；每次最多 256 KiB，保留 8000 字符。仅覆盖所选页面，失败也计入预算。'**
+  String get scoutCollectionLimits;
+
+  /// No description provided for @scoutCollectionHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机采集记录与覆盖范围'**
+  String get scoutCollectionHistory;
+
+  /// No description provided for @scoutCollectionHistoryUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'采集记录暂不可用，仍可粘贴原文。'**
+  String get scoutCollectionHistoryUnavailable;
+
+  /// No description provided for @scoutCommercialFacts.
+  ///
+  /// In zh, this message translates to:
+  /// **'从原文确认价格或评价（可选）'**
+  String get scoutCommercialFacts;
+
+  /// No description provided for @scoutCommercialFactsHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'只记录原文明示字段并附准确引文。标价不代表成交，评价不是销量；未知周期保留未知。'**
+  String get scoutCommercialFactsHelp;
+
+  /// No description provided for @scoutFactQuote.
+  ///
+  /// In zh, this message translates to:
+  /// **'依据引文（原文逐字片段）'**
+  String get scoutFactQuote;
+
+  /// No description provided for @scoutPriceAmount.
+  ///
+  /// In zh, this message translates to:
+  /// **'金额（十进制，不含货币符号）'**
+  String get scoutPriceAmount;
+
+  /// No description provided for @scoutPriceCurrency.
+  ///
+  /// In zh, this message translates to:
+  /// **'币种（如 USD、CNY）'**
+  String get scoutPriceCurrency;
+
+  /// No description provided for @scoutBillingUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'收费周期未知'**
+  String get scoutBillingUnknown;
+
+  /// No description provided for @scoutBillingFree.
+  ///
+  /// In zh, this message translates to:
+  /// **'免费'**
+  String get scoutBillingFree;
+
+  /// No description provided for @scoutBillingOnce.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次性'**
+  String get scoutBillingOnce;
+
+  /// No description provided for @scoutBillingMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'每月'**
+  String get scoutBillingMonth;
+
+  /// No description provided for @scoutBillingYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'每年'**
+  String get scoutBillingYear;
+
+  /// No description provided for @scoutBillingUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'按用量'**
+  String get scoutBillingUsage;
+
+  /// No description provided for @scoutReviewRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'评分（0–5，可留空）'**
+  String get scoutReviewRating;
+
+  /// No description provided for @scoutEvidenceOriginalId.
+  ///
+  /// In zh, this message translates to:
+  /// **'平台原始评价/条目 ID（可选）'**
+  String get scoutEvidenceOriginalId;
+
+  /// No description provided for @scoutFactsInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请核对金额、币种或评分，并提供至少 8 字符的原文引文。'**
+  String get scoutFactsInvalid;
+
+  /// No description provided for @scoutCaptureComplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'已抓取所选页面'**
+  String get scoutCaptureComplete;
+
+  /// No description provided for @scoutCapturePartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'已截断，仅覆盖部分正文'**
+  String get scoutCapturePartial;
+
+  /// No description provided for @scoutCaptureFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'采集失败，可粘贴原文'**
+  String get scoutCaptureFailed;
+
+  /// No description provided for @scoutCaptureLimited.
+  ///
+  /// In zh, this message translates to:
+  /// **'已达采集限额，请稍后再试'**
+  String get scoutCaptureLimited;
+
+  /// No description provided for @scoutCaptureRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在采集'**
+  String get scoutCaptureRunning;
+
+  /// No description provided for @scoutCapturedExcerpt.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户选取的来源摘录'**
+  String get scoutCapturedExcerpt;
+
+  /// No description provided for @scoutReuseCapture.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用已保存正文'**
+  String get scoutReuseCapture;
+
+  /// No description provided for @scoutReviseEvidence.
+  ///
+  /// In zh, this message translates to:
+  /// **'修订证据'**
+  String get scoutReviseEvidence;
+
+  /// No description provided for @scoutEvidenceRevised.
+  ///
+  /// In zh, this message translates to:
+  /// **'已修订摘录；原版本保留在研究历史中。'**
+  String get scoutEvidenceRevised;
+
+  /// No description provided for @scoutReviewRatingScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'评分（可选，0–{maximum}）'**
+  String scoutReviewRatingScale(String maximum);
+
+  /// No description provided for @scoutCollectReviews.
+  ///
+  /// In zh, this message translates to:
+  /// **'批量采集 App Store 评价'**
+  String get scoutCollectReviews;
+
+  /// No description provided for @scoutReviewsHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'按国家/地区读取最近评价，每页最多 50 条、最多 10 页；与单页采集共用每日 4 次及 30 秒间隔。仅代表该地区近期样本，不代表全部评价或独立买家。选择后加入研究，每项保留最多 500 字符，研究最多 20 项。'**
+  String get scoutReviewsHelp;
+
+  /// No description provided for @scoutReviewCountry.
+  ///
+  /// In zh, this message translates to:
+  /// **'国家/地区代码（如 us、cn）'**
+  String get scoutReviewCountry;
+
+  /// No description provided for @scoutReviewCountryInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入两个小写英文字母的地区代码。'**
+  String get scoutReviewCountryInvalid;
+
+  /// No description provided for @scoutReviewsFirstPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取最新一页'**
+  String get scoutReviewsFirstPage;
+
+  /// No description provided for @scoutReviewsNextPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取下一页（先加入或取消所选）'**
+  String get scoutReviewsNextPage;
+
+  /// No description provided for @scoutReviewsSelectAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择可加入的评价（最多 20 项）'**
+  String get scoutReviewsSelectAvailable;
+
+  /// No description provided for @scoutReviewsAddSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入所选评价'**
+  String get scoutReviewsAddSelected;
+
+  /// No description provided for @scoutReviewPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {page} 页'**
+  String scoutReviewPage(String page);
+
+  /// No description provided for @scoutReviewSkipped.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过无效或重复条目：{count}'**
+  String scoutReviewSkipped(String count);
+
+  /// No description provided for @scoutReviewWait.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次可请求时间：{time}'**
+  String scoutReviewWait(String time);
+
+  /// No description provided for @wikiReadingMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'约 {minutes} 分钟阅读'**
+  String wikiReadingMinutes(int minutes);
+
+  /// No description provided for @wikiLessThanOneMinute.
+  ///
+  /// In zh, this message translates to:
+  /// **'不足 1 分钟'**
+  String get wikiLessThanOneMinute;
+
+  /// No description provided for @wikiOutline.
+  ///
+  /// In zh, this message translates to:
+  /// **'目录'**
+  String get wikiOutline;
+
+  /// No description provided for @wikiNoHeadings.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无小节标题'**
+  String get wikiNoHeadings;
+
+  /// No description provided for @wikiBackToTop.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到顶部'**
+  String get wikiBackToTop;
+
+  /// No description provided for @wikiEndOfArticle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全文完'**
+  String get wikiEndOfArticle;
+
+  /// No description provided for @baiduSearchDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'百度千帆网页搜索，需要 API Key'**
+  String get baiduSearchDescription;
+
+  /// No description provided for @baiduSearchKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在 qianfan.cloud.baidu.com 获取千帆 API Key'**
+  String get baiduSearchKeyHint;
 }
 
 class _AppLocalizationsDelegate

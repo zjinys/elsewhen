@@ -106,16 +106,6 @@ List<_NavDestination> _navigationDestinations(
       showDot: (ref.watch(scoutUnreadProvider).value ?? 0) > 0,
       onSelected: () => open(SidebarTab.scout),
     ),
-    // 回顾入口（R1）：原「事件」域并入回顾——日视图承载当天
-    // 事件明细，周/月为实时统计拼装。见
-    // docs/roadmap/2026-10-15-review-and-goal-deviation-roadmap.md。
-    _NavDestination(
-      tab: SidebarTab.review,
-      icon: Icons.auto_awesome_outlined,
-      selectedIcon: Icons.auto_awesome,
-      label: context.l10n.review,
-      onSelected: () => open(SidebarTab.review),
-    ),
     // 同步一级入口：配对完成后的持续状态仪表（设备/心跳），不该沉在设置里。
     // 单入口：主区放完整 LocalSyncSettings 工作区，设置页的同步 tab 已删。
     _NavDestination(

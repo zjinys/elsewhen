@@ -53,27 +53,6 @@ pub struct SyncInvitationPreviewDto {
     pub expires_at_ms: i64,
 }
 
-/// 加工移交状态查询（独立 DTO，不影响 LocalSyncStateDto）。
-#[derive(Clone, Debug)]
-pub struct ProcessorHandoffStateDto {
-    pub state: String, // idle | relinquished | pending_takeover | active
-    pub from_device_id: Option<String>,
-    pub to_device_id: Option<String>,
-    pub final_sequence: Option<i64>,
-    pub can_confirm: bool,
-}
-
-/// 加工移交证明（旧端签名，供 owner 签发新名册）。
-#[derive(Clone, Debug)]
-pub struct ProcessingYieldProofDto {
-    pub dataset_id: String,
-    pub from_device_id: String,
-    pub to_device_id: String,
-    pub roster_revision: i64,
-    pub final_sequence: i64,
-    pub signature: Vec<u8>,
-}
-
 pub fn create_owner_sync_invitation(
     relay_url: String,
     acknowledge_provider_key_sharing: bool,
@@ -278,7 +257,9 @@ pub fn install_sync_key(
 }
 
 pub fn confirm_sync_key(token: String, protected_revision: i64) -> Result<LocalSyncStateDto> {
-    runtime::confirm_key(&AppConfig::load()?, &token, protected_revision)?;
+    let config = AppConfig::load()?;
+    runtime::confirm_key(&config, &token, protected_revision)?;
+    crate::knowledge::background_query::wake(&config.database_path)?;
     get_local_sync_state()
 }
 

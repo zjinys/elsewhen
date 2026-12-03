@@ -6,7 +6,7 @@ use super::*;
 fn queued_replies_display_interleaved_with_their_inputs() {
     let dir = std::env::temp_dir().join(format!("elsewhen-display-order-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
-    let store = Store::open(&dir.join("test.db")).unwrap();
+    let mut store = Store::open(&dir.join("test.db")).unwrap();
     store
         .initialize_sync_replica(&crate::storage::sync::ReplicaIdentity {
             dataset_id: "dataset".into(),
@@ -40,7 +40,24 @@ fn queued_replies_display_interleaved_with_their_inputs() {
         ids(&store.list_messages(&conversation).unwrap()),
         vec![a.clone(), b.clone(), reply_a.clone(), reply_b.clone()]
     );
-    // 展示序：回复锚定其输入 → A、答A、B、答B 一问一答交错。
+    // A generation snapshot may hold a pruned provider context, never the UI
+    // history. Display queries must always read the durable message timeline.
+    store.conversation_snapshot = Some(crate::storage::dto::ConversationSnapshot {
+        conversation_id: conversation.clone(),
+        input_message_id: b.clone(),
+        context_basis_hash: None,
+        messages: std::sync::Arc::from(vec![MessageSummary {
+            id: b.clone(),
+            conversation_id: conversation.clone(),
+            parent_message_id: None,
+            role: "user".into(),
+            content: "问B".into(),
+            created_at: String::new(),
+            input_message_id: None,
+            kind: "chat".into(),
+            message_ref: None,
+        }]),
+    });
     assert_eq!(
         ids(&store.list_messages_for_display(&conversation).unwrap()),
         vec![a, reply_a, b, reply_b]

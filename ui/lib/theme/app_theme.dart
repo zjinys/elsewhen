@@ -1,11 +1,25 @@
-import 'package:flex_color_scheme/flex_color_scheme.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/settings.dart' show AppFonts, AppThemePreset;
 import 'design_tokens.dart';
 
-/// 一整套界面色板（浅 / 深两套）。应用在 `AppTheme.apply()` 时切换，
-/// 组件里继续写 `AppTheme.surface1` 就能自动跟随深浅模式。
+/// 界面色板变体：把「表面/文字色调」与 Flutter 的 `Brightness` 解耦，
+/// 允许同一暗色亮度下提供「曜石深色」与「护眼柔暗」两套色板。
+enum AppThemeVariant {
+  light,
+  softDark,
+  dark;
+
+  bool get isDark => this != AppThemeVariant.light;
+
+  Brightness get brightness => isDark ? Brightness.dark : Brightness.light;
+
+  static AppThemeVariant fromBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
+}
+
+/// 一整套界面色板（浅色 / 护眼柔暗 / 曜石深色）。应用在 `AppTheme.apply()` 时切换，
+/// 组件里继续写 `AppTheme.surface1` 就能自动跟随当前变体。
 class AppThemePalette {
   final Color surface0;
   final Color surface1;
@@ -61,6 +75,26 @@ class AppThemePalette {
     boundary: Color(0xFF2A3450),
   );
 
+  /// 护眼柔暗（暮色石墨）：暖炭灰底 + 羊皮暖灰字，主阅读对比度控制在
+  /// ~9.6:1–11.5:1 缓解纯黑光晕，三级文字拉回 4.2:1+ 保证小字清晰度，
+  /// 语义与强调色降饱和去荧光。
+  static const softDark = AppThemePalette(
+    surface0: Color(0xFF1A1B1E),
+    surface1: Color(0xFF212226),
+    surface2: Color(0xFF282A2F),
+    surface3: Color(0xFF32343B),
+    surface4: Color(0xFF3C3F47),
+    accentPrimary: Color(0xFF888DD4),
+    accentMuted: Color(0xFF4A4E7A),
+    textPrimary: Color(0xFFD6D3CD),
+    textSecondary: Color(0xFFA29E96),
+    textTertiary: Color(0xFF8E8A82),
+    success: Color(0xFF74B896),
+    warning: Color(0xFFDFA85B),
+    error: Color(0xFFE07A73),
+    boundary: Color(0xFF363840),
+  );
+
   /// 浅色：暖白纸面 + 靓蓝强调（同品牌源色加深以保证对比度；accent 由
   /// 所选 flex 色卡动态给到，见 AppTheme.apply）
   static const light = AppThemePalette(
@@ -73,7 +107,7 @@ class AppThemePalette {
     accentMuted: Color(0xFF8A8FF5),
     textPrimary: Color(0xFF1A1D21),
     textSecondary: Color(0xFF5A6068),
-    textTertiary: Color(0xFF8A919B),
+    textTertiary: Color(0xFF68707A),
     success: Color(0xFF047857),
     warning: Color(0xFFB45309),
     error: Color(0xFFDC2626),
@@ -82,22 +116,34 @@ class AppThemePalette {
 }
 
 class AppTheme {
-  // 当前生效的色板 + 强调色（跟着 flex_color_scheme 的预设走）
+  // 当前生效的色板 + 强调色（跟着预设与变体走）
   static AppThemePalette _current = AppThemePalette.dark;
   static Color _accent = AppThemePalette.dark.accentPrimary;
   static Brightness _brightness = Brightness.dark;
+  static AppThemeVariant _variant = AppThemeVariant.dark;
 
-  /// 切换全局色板。`accent` 传所选 flex 色卡的 primary，
+  static AppThemePalette paletteFor(AppThemeVariant variant) => switch (variant) {
+    AppThemeVariant.light => AppThemePalette.light,
+    AppThemeVariant.softDark => AppThemePalette.softDark,
+    AppThemeVariant.dark => AppThemePalette.dark,
+  };
+
+  /// 切换全局色板。`accent` 传所选色卡的 primary，
   /// 让自定义组件（头像描边、激活态、spinner 等）跟着主题 preset 换色。
-  static void apply(Brightness brightness, {Color? accent}) {
-    _brightness = brightness;
-    _current = brightness == Brightness.dark
-        ? AppThemePalette.dark
-        : AppThemePalette.light;
+  static void apply(
+    Brightness brightness, {
+    Color? accent,
+    AppThemeVariant? variant,
+  }) {
+    final resolved = variant ?? AppThemeVariant.fromBrightness(brightness);
+    _variant = resolved;
+    _brightness = resolved.brightness;
+    _current = paletteFor(resolved);
     if (accent != null) _accent = accent;
   }
 
   static Brightness get brightness => _brightness;
+  static AppThemeVariant get variant => _variant;
 
   static Color get surface0 => _current.surface0;
   static Color get surface1 => _current.surface1;
@@ -111,6 +157,12 @@ class AppTheme {
   static Color get accentPrimary => _accent;
   static Color get accentMuted => _current.accentMuted;
 
+  /// 文字/微图标专用的高对比强调色：浅色模式下向主文字压深，保证 Amber/Aqua 等
+  /// 亮色预设在白底或浅灰底上依然清晰可读。
+  static Color get accentInk => _brightness == Brightness.dark
+      ? _accent
+      : Color.lerp(_accent, _current.textPrimary, 0.35)!;
+
   static Color get textPrimary => _current.textPrimary;
   static Color get textSecondary => _current.textSecondary;
   static Color get textTertiary => _current.textTertiary;
@@ -120,25 +172,50 @@ class AppTheme {
   static Color get error => _current.error;
 
   /// 7 类核心知识语义色相（低饱和沉静墨水色谱，用于徽标、侧栏分组与卡片标签）。
-  /// 统一色相层级，消除各处手写 Tokyo Night 色板的失控现象。
+  /// 统一色相层级，消除各处手写 Tokyo Night 色板的失控现象；softDark 下同步去荧光。
   static Color knowledgeColor(String kind) {
-    final dark = _brightness == Brightness.dark;
-    return switch (kind) {
-      'profile' || 'person' || 'relationship' =>
-        dark ? const Color(0xFF818CF8) : const Color(0xFF4F46E5), // 人物/网络: 典雅靛蓝
-      'recurring_cost' || 'asset' =>
-        dark ? const Color(0xFFFBBF24) : const Color(0xFFD97706), // 成本/资产: 暖琥珀
-      'capability' || 'method' || 'habit' =>
-        dark ? const Color(0xFF34D399) : const Color(0xFF059669), // 能力/方法/习惯: 翡翠绿
-      'project' || 'goal' || 'principle' =>
-        dark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED), // 项目/目标/规律: 薰衣草紫
-      'decision' || 'case' =>
-        dark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7), // 决策/案例: 晴空青
-      'insight' || 'series' =>
-        dark ? const Color(0xFFF472B6) : const Color(0xFFDB2777), // 洞察: 玫瑰灰
-      'constraint' || 'topic' || 'source' =>
-        dark ? const Color(0xFF94A3B8) : const Color(0xFF64748B), // 主题/素材: 暖石板灰
-      _ => _current.accentMuted,
+    final (light, soft, dark) = switch (kind) {
+      'profile' || 'person' || 'relationship' => (
+        const Color(0xFF4F46E5),
+        const Color(0xFF8E96D8),
+        const Color(0xFF818CF8),
+      ), // 人物/网络: 典雅靛蓝
+      'recurring_cost' || 'asset' => (
+        const Color(0xFFD97706),
+        const Color(0xFFD9A35B),
+        const Color(0xFFFBBF24),
+      ), // 成本/资产: 暖琥珀
+      'capability' || 'method' || 'habit' => (
+        const Color(0xFF059669),
+        const Color(0xFF6FB394),
+        const Color(0xFF34D399),
+      ), // 能力/方法/习惯: 翡翠绿
+      'project' || 'goal' || 'principle' => (
+        const Color(0xFF7C3AED),
+        const Color(0xFFA594D6),
+        const Color(0xFFA78BFA),
+      ), // 项目/目标/规律: 薰衣草紫
+      'decision' || 'case' => (
+        const Color(0xFF0284C7),
+        const Color(0xFF6EB4D1),
+        const Color(0xFF38BDF8),
+      ), // 决策/案例: 晴空青
+      'insight' || 'series' => (
+        const Color(0xFFDB2777),
+        const Color(0xFFCE84A6),
+        const Color(0xFFF472B6),
+      ), // 洞察: 玫瑰灰
+      'constraint' || 'topic' || 'source' => (
+        const Color(0xFF64748B),
+        const Color(0xFF999893),
+        const Color(0xFF94A3B8),
+      ), // 主题/素材: 暖石板灰
+      _ => (_current.accentMuted, _current.accentMuted, _current.accentMuted),
+    };
+    return switch (_variant) {
+      AppThemeVariant.light => light,
+      AppThemeVariant.softDark => soft,
+      AppThemeVariant.dark => dark,
     };
   }
 
@@ -157,117 +234,182 @@ class AppTheme {
   static const radiusLarge = 16.0;
   static const radiusFull = 999.0;
 
-  /// flex_color_scheme 对应每套预设的色卡
-  static FlexScheme flexSchemeOf(AppThemePreset preset) {
-    return switch (preset) {
-      AppThemePreset.amber => FlexScheme.amber,
-      AppThemePreset.indigo => FlexScheme.indigo,
-      AppThemePreset.aqua => FlexScheme.aquaBlue,
-      AppThemePreset.violet => FlexScheme.deepPurple,
+  /// 每套预设对应的主色调（浅色保证白字对比度，曜石深色保持高识别度，柔暗去荧光）。
+  static ({Color primary, Color onPrimary}) _presetColors(
+    AppThemePreset preset,
+    AppThemeVariant variant,
+  ) {
+    return switch ((preset, variant)) {
+      (AppThemePreset.amber, AppThemeVariant.light) => (
+        primary: const Color(0xFFB45309),
+        onPrimary: Colors.white,
+      ),
+      (AppThemePreset.amber, AppThemeVariant.softDark) => (
+        primary: const Color(0xFFD99E4E),
+        onPrimary: const Color(0xFF1A1B1E),
+      ),
+      (AppThemePreset.amber, AppThemeVariant.dark) => (
+        primary: const Color(0xFFF59E0B),
+        onPrimary: const Color(0xFF1A1D21),
+      ),
+      (AppThemePreset.indigo, AppThemeVariant.light) => (
+        primary: const Color(0xFF4F53C4),
+        onPrimary: Colors.white,
+      ),
+      (AppThemePreset.indigo, AppThemeVariant.softDark) => (
+        primary: const Color(0xFF888DD4),
+        onPrimary: const Color(0xFF1A1B1E),
+      ),
+      (AppThemePreset.indigo, AppThemeVariant.dark) => (
+        primary: const Color(0xFF6A6FE0),
+        onPrimary: Colors.white,
+      ),
+      (AppThemePreset.aqua, AppThemeVariant.light) => (
+        primary: const Color(0xFF0369A1),
+        onPrimary: Colors.white,
+      ),
+      (AppThemePreset.aqua, AppThemeVariant.softDark) => (
+        primary: const Color(0xFF6CB2D1),
+        onPrimary: const Color(0xFF1A1B1E),
+      ),
+      (AppThemePreset.aqua, AppThemeVariant.dark) => (
+        primary: const Color(0xFF38BDF8),
+        onPrimary: const Color(0xFF0A0D12),
+      ),
+      (AppThemePreset.violet, AppThemeVariant.light) => (
+        primary: const Color(0xFF6D28D9),
+        onPrimary: Colors.white,
+      ),
+      (AppThemePreset.violet, AppThemeVariant.softDark) => (
+        primary: const Color(0xFFA594D6),
+        onPrimary: const Color(0xFF1A1B1E),
+      ),
+      (AppThemePreset.violet, AppThemeVariant.dark) => (
+        primary: const Color(0xFFA78BFA),
+        onPrimary: const Color(0xFF0A0D12),
+      ),
     };
   }
 
-  /// 用 flex_color_scheme 搭 Material 主题（浅 / 深都由设定色卡派生）。
+  /// 用 Material 3 ColorScheme 与自定义设计令牌构建主题（浅 / 柔暗 / 深均可自包含派生）。
   /// 界面文案字体固定（[AppFonts.uiFont] + 中文回退链），不随用户设置变化；
   /// 用户内容的字体由 [ContentFont] 作用域单独注入（见 content_font.dart）。
-  static ThemeData buildTheme(AppThemePreset preset, Brightness brightness) {
-    final scheme = flexSchemeOf(preset);
-    // 色板由 brightness 参数自包含派生，不读全局 _current——
+  static ThemeData buildTheme(
+    AppThemePreset preset,
+    Brightness brightness, {
+    AppThemeVariant? variant,
+  }) {
+    // 色板由 variant/brightness 参数自包含派生，不读全局 _current——
     // 否则 buildTheme 与 AppTheme.apply() 在 build 同帧先后执行时，
     // 生成的主题会慢一拍用上一轮的色板（浅色启动首帧输入框变黑底）。
-    final palette = brightness == Brightness.dark
-        ? AppThemePalette.dark
-        : AppThemePalette.light;
-    final flex = brightness == Brightness.dark
-        ? FlexThemeData.dark(
-            scheme: scheme,
-            useMaterial3: true,
-            surfaceMode: FlexSurfaceMode.highScaffoldLowSurface,
-            blendLevel: 22,
-          )
-        : FlexThemeData.light(
-            scheme: scheme,
-            useMaterial3: true,
-            surfaceMode: FlexSurfaceMode.highScaffoldLowSurface,
-            blendLevel: 12,
-          );
+    final resolved = variant ?? AppThemeVariant.fromBrightness(brightness);
+    final effectiveBrightness = resolved.brightness;
+    final palette = paletteFor(resolved);
+    final colors = _presetColors(preset, resolved);
+    final baseTheme = ThemeData(
+      useMaterial3: true,
+      brightness: effectiveBrightness,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: colors.primary,
+        brightness: effectiveBrightness,
+      ),
+    );
+    final scheme = baseTheme.colorScheme.copyWith(
+      primary: colors.primary,
+      onPrimary: colors.onPrimary,
+      surface: palette.surface1,
+      onSurface: palette.textPrimary,
+      onSurfaceVariant: palette.textSecondary,
+      surfaceContainer: palette.surface2,
+      surfaceContainerHighest: palette.surface3,
+      outline: palette.surface3,
+      outlineVariant: palette.surface3.withValues(alpha: 0.7),
+      error: palette.error,
+      onError: Colors.white,
+    );
 
     // 字体 + 行高微调（沿用现有 typography 习惯）
-    final textTheme = _uiTextTheme(flex.textTheme);
-    return flex.copyWith(
+    final textTheme = _uiTextTheme(baseTheme.textTheme);
+    return baseTheme.copyWith(
       scaffoldBackgroundColor: palette.surface0,
-      colorScheme: flex.colorScheme.copyWith(
-        surface: palette.surface1,
-        surfaceContainer: palette.surface2,
-        surfaceContainerHighest: palette.surface3,
-        outline: palette.surface3,
-        outlineVariant: palette.surface3.withValues(alpha: 0.7),
-      ),
+      colorScheme: scheme,
       dividerTheme: DividerThemeData(
         color: palette.surface3.withValues(alpha: 0.72),
         thickness: 1,
         space: 1,
       ),
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
       textTheme: textTheme.copyWith(
         bodyLarge: textTheme.bodyLarge?.copyWith(height: 1.75, fontSize: 16),
         bodyMedium: textTheme.bodyMedium?.copyWith(height: 1.65, fontSize: 14),
         bodySmall: textTheme.bodySmall?.copyWith(height: 1.55, fontSize: 12),
       ),
       cardTheme: CardThemeData(
-        color: palette.surface2,
+        color: brightness == Brightness.dark
+            ? palette.surface2
+            : palette.surface1,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
+          side: brightness == Brightness.dark
+              ? BorderSide.none
+              : BorderSide(
+                  color: palette.boundary.withValues(alpha: 0.75),
+                  width: 0.5,
+                ),
         ),
       ),
-      // 对话框圆角与卡片/输入框一致（M3 默认 28 过大）
+      // 对话框圆角与卡片/输入框一致（M3 默认 28 过大），浅色补清晰边框以脱离白底
       dialogTheme: DialogThemeData(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
+          side: BorderSide(
+            color: brightness == Brightness.dark
+                ? palette.boundary.withValues(alpha: 0.5)
+                : palette.boundary,
+            width: brightness == Brightness.dark ? 0.5 : 1,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: palette.surface2,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 11,
+        ),
         hintStyle: TextStyle(color: palette.textTertiary, fontSize: 14),
         labelStyle: TextStyle(color: palette.textSecondary, fontSize: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
           borderSide: BorderSide(
-            color: palette.surface3.withValues(alpha: 0.6),
-            width: 0.5,
+            color: brightness == Brightness.dark
+                ? palette.surface3.withValues(alpha: 0.6)
+                : palette.boundary.withValues(alpha: 0.8),
+            width: brightness == Brightness.dark ? 0.5 : 0.75,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
           borderSide: BorderSide(
-            color: palette.surface3.withValues(alpha: 0.6),
-            width: 0.5,
+            color: brightness == Brightness.dark
+                ? palette.surface3.withValues(alpha: 0.6)
+                : palette.boundary.withValues(alpha: 0.8),
+            width: brightness == Brightness.dark ? 0.5 : 0.75,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
-          borderSide: BorderSide(
-            color: palette.accentPrimary,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: colors.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
-          borderSide: BorderSide(
-            color: palette.error,
-            width: 1,
-          ),
+          borderSide: BorderSide(color: palette.error, width: 1),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
-          borderSide: BorderSide(
-            color: palette.error,
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: palette.error, width: 1.5),
         ),
       ),
       // 滚动条：桌面常驻细轨（4px，hover 加粗由 Scrollbar 自身处理），
@@ -279,8 +421,12 @@ class AppTheme {
         radius: const Radius.circular(4),
         thumbColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.hovered)
-              ? palette.textTertiary.withValues(alpha: 0.75)
-              : palette.textTertiary.withValues(alpha: 0.4),
+              ? palette.textTertiary.withValues(
+                  alpha: brightness == Brightness.dark ? 0.75 : 0.78,
+                )
+              : palette.textTertiary.withValues(
+                  alpha: brightness == Brightness.dark ? 0.40 : 0.48,
+                ),
         ),
         trackVisibility: WidgetStateProperty.all(false),
         interactive: true,
@@ -292,7 +438,7 @@ class AppTheme {
       ),
       navigationDrawerTheme: NavigationDrawerThemeData(
         backgroundColor: palette.surface1,
-        indicatorColor: palette.accentPrimary.withValues(alpha: 0.14),
+        indicatorColor: colors.primary.withValues(alpha: 0.14),
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
         ),
@@ -303,7 +449,7 @@ class AppTheme {
                 ? FontWeight.w600
                 : FontWeight.w500,
             color: states.contains(WidgetState.selected)
-                ? palette.accentPrimary
+                ? colors.primary
                 : palette.textSecondary,
           ),
         ),
@@ -311,7 +457,7 @@ class AppTheme {
           (states) => IconThemeData(
             size: 20,
             color: states.contains(WidgetState.selected)
-                ? palette.accentPrimary
+                ? colors.primary
                 : palette.textSecondary,
           ),
         ),
@@ -340,7 +486,7 @@ class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMedium),
           side: BorderSide(
-            color: palette.accentPrimary.withValues(alpha: 0.45),
+            color: colors.primary.withValues(alpha: 0.45),
           ),
         ),
       ),
@@ -370,7 +516,11 @@ class AppTheme {
       // 组件里 AppDesignTheme.of(context) 读取，杜绝散落硬编码。
       // 运行时（main.dart）会按实际平台覆盖 isMobile；这里是静态兜底。
       extensions: [
-        AppDesignTheme.resolve(brightness: brightness, isMobile: false),
+        AppDesignTheme.resolve(
+          brightness: effectiveBrightness,
+          isMobile: false,
+          variant: resolved,
+        ),
       ],
     );
   }
@@ -395,11 +545,14 @@ class AppTheme {
     Widget? prefixIcon,
     Widget? suffixIcon,
   }) {
+    final dark = _brightness == Brightness.dark;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(radiusMedium),
       borderSide: BorderSide(
-        color: surface3.withValues(alpha: 0.6),
-        width: 0.5,
+        color: dark
+            ? surface3.withValues(alpha: 0.6)
+            : boundaryColor.withValues(alpha: 0.8),
+        width: dark ? 0.5 : 0.75,
       ),
     );
     return InputDecoration(

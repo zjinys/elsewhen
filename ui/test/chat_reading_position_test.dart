@@ -338,8 +338,6 @@ class _PanelBridge extends RustBridgeRepository {
   Future<String> generateReply(
     String conversationId, {
     String? providerType,
-    String? memoryType,
-    int? memoryWindowSize,
   }) => repo.generateReply(conversationId);
 }
 

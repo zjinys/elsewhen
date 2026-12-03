@@ -3,6 +3,51 @@ use super::native_reply;
 use super::*;
 
 #[test]
+fn title_correction_after_background_delivery_uses_its_linked_original_request() {
+    let (store, path) = temporary_database();
+    let conv = store.create_conversation(None, None).unwrap();
+    let original = "看看知识库的小红书资料，整理运营教程";
+    let input = store.send_message(&conv, "user", original, None).unwrap();
+    store
+        .send_message(&conv, "assistant", "已加入后台任务", None)
+        .unwrap();
+    store
+        .send_message(&conv, "user", "你好，打个招呼", None)
+        .unwrap();
+    store
+        .send_message(&conv, "assistant", "你好", None)
+        .unwrap();
+    let tx = store.begin_write_transaction().unwrap().unwrap();
+    store
+        .insert_message_with_kind(
+            &conv,
+            "assistant",
+            "已完成教程 [[query-result-example]]",
+            None,
+            Some(&input),
+            "background_result",
+            Some("task"),
+        )
+        .unwrap();
+    tx.commit().unwrap();
+    let correction = store
+        .send_message(
+            &conv,
+            "user",
+            "《小红书版权》这篇也相关，你是不是漏了？",
+            None,
+        )
+        .unwrap();
+    let snapshot = store.snapshot_for_input(&conv, &correction).unwrap();
+    let followup = FollowUp::load(&snapshot, &conv).unwrap().unwrap();
+    assert_eq!(followup.request, original);
+    assert!(followup.unresolved);
+    assert_eq!(followup.additional_queries, ["小红书版权"]);
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn read_only_request_cannot_end_with_repeated_future_promises() {
     let (store, path) = temporary_database();
     let conv = store.create_conversation(Some("test"), None).unwrap();
@@ -134,6 +179,36 @@ fn progress_recovery_handles_old_failure_variants_and_unanswered_new_requests() 
     assert!(followup.unresolved, "旧任务的答复不能算作新任务已完成");
     drop(store);
     let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn source_title_correction_continues_original_library_request_but_respects_replacement() {
+    let (store, _path) = temporary_database();
+    let conv = store.create_conversation(None, None).unwrap();
+    let original = "总结知识库中小红书运营与涨粉的方法";
+    for (role, text) in [
+        ("user", original),
+        ("assistant", "找到了部分目录。"),
+        ("user", "《小红书涨粉第二篇》不算相关吗，你漏了这篇"),
+    ] {
+        store.send_message(&conv, role, text, None).unwrap();
+    }
+    let followup = FollowUp::load(&store, &conv).unwrap().unwrap();
+    assert_eq!(followup.request, original);
+    assert_eq!(followup.additional_queries, vec!["小红书涨粉第二篇"]);
+    assert!(followup.unresolved);
+    store.send_message(&conv, "user", "不用了", None).unwrap();
+    store
+        .send_message(&conv, "user", "《小红书涨粉第三篇》也是相关的", None)
+        .unwrap();
+    assert!(FollowUp::load(&store, &conv).unwrap().is_none());
+    store
+        .send_message(&conv, "user", "解释 SQLite 的事务", None)
+        .unwrap();
+    store
+        .send_message(&conv, "user", "《数据库第三篇》漏了这篇", None)
+        .unwrap();
+    assert!(FollowUp::load(&store, &conv).unwrap().is_none());
 }
 
 #[test]
@@ -420,7 +495,7 @@ fn followup_full_request_reaches_http_provider_after_memory_compression() {
         &conv,
         &store,
         Some(ConversationConfig {
-            memory_type: MemoryType::SlidingWindow { max_tokens: 32 },
+            memory_type: MemoryType::SlidingWindow,
             provider_type: ProviderType::OpenAiCompatible,
         }),
     )

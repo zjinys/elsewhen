@@ -8,6 +8,78 @@ use super::task;
 use super::*;
 
 #[test]
+fn page_summary_and_revision_split_against_child_provider_capacity_before_sending() {
+    struct SmallProvider(Stub);
+    impl AiProvider for SmallProvider {
+        fn fits_request(&self, messages: &[ContextMessage]) -> Result<bool> {
+            Ok(messages
+                .iter()
+                .map(|message| message.content.chars().count())
+                .sum::<usize>()
+                <= 1800)
+        }
+        fn generate_reply_with_tools(
+            &self,
+            messages: Vec<ContextMessage>,
+            tools: Option<&[ToolSpec]>,
+        ) -> Result<AiReply> {
+            assert!(self.fits_request(&messages)?);
+            self.0.generate_reply_with_tools(messages, tools)
+        }
+    }
+    let db = Db::new();
+    let store = &db.store;
+    let original = format!("{}尾部限制", "连续材料。".repeat(900));
+    page(store, &original);
+    let conversation = store
+        .create_wiki_chat_conversation("task-page", "capacity")
+        .unwrap();
+    let summary = SmallProvider(stub(false));
+    prepare(
+        store,
+        &conversation,
+        &task(store, "full_summary"),
+        "全文总结",
+        &summary,
+        "small",
+    )
+    .unwrap();
+    assert!(summary.0.calls.borrow().len() > original.chars().count().div_ceil(CHUNK));
+    assert_eq!(
+        summary
+            .0
+            .calls
+            .borrow()
+            .iter()
+            .map(|messages| messages.last().unwrap().content.as_str())
+            .collect::<String>(),
+        original
+    );
+    let revision = SmallProvider(stub(true));
+    let task = task(store, "full_revision");
+    store
+        .save_page_task_input(&conversation, "全页修订", "small-revision", &task)
+        .unwrap();
+    revise_full(store, &conversation, &task, "修订", &revision, "small", &[]).unwrap();
+    assert!(revision.0.calls.borrow().len() > original.chars().count().div_ceil(CHUNK));
+    assert_eq!(
+        store
+            .get_wiki_page("task-page")
+            .unwrap()
+            .unwrap()
+            .content_md,
+        original
+    );
+    assert_eq!(
+        store
+            .pending_actions_for_conversation(&conversation)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn local_selection_is_unicode_exact_and_edit_preserves_other_paragraphs() {
     let db = Db::new();
     let s = &db.store;

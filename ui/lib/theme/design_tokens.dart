@@ -156,18 +156,22 @@ class ShadowTokens {
     BoxShadow(
       color: dark
           ? Colors.black.withValues(alpha: 0.5)
-          : const Color(0xFF33415C).withValues(alpha: 0.14),
-      blurRadius: 28,
+          : const Color(0xFF1E293B).withValues(alpha: 0.15),
+      blurRadius: 24,
       offset: const Offset(0, 10),
     ),
     BoxShadow(
       color: dark
           ? Colors.black.withValues(alpha: 0.25)
-          : const Color(0xFF33415C).withValues(alpha: 0.06),
-      blurRadius: 8,
+          : const Color(0xFF1E293B).withValues(alpha: 0.08),
+      blurRadius: 6,
       offset: const Offset(0, 2),
     ),
   ];
+
+  /// 模态层遮罩：深色保留 45% 压暗背景，浅色降到 24% 避免白底发脏。
+  static Color barrierColor(bool dark) =>
+      Colors.black.withValues(alpha: dark ? 0.45 : 0.24);
 
   /// 主色光晕（强调按钮 / 激活态）：克制使用。
   static List<BoxShadow> accentGlow(Color accent) => [
@@ -237,16 +241,30 @@ class AppDesignTheme extends ThemeExtension<AppDesignTheme> {
     required Brightness brightness,
     required bool isMobile,
     bool reduceMotion = false,
+    AppThemeVariant? variant,
   }) {
-    final dark = brightness == Brightness.dark;
+    final resolved = variant ?? AppThemeVariant.fromBrightness(brightness);
+    final dark = resolved.isDark;
     final blur = reduceMotion
         ? DesignTokens.blurReduced
         : (isMobile ? DesignTokens.blurMobile : DesignTokens.blurDesktop);
     return AppDesignTheme(
       glassBlur: blur,
-      glassFillOpacity: dark ? 0.55 : 0.62,
-      glassBorderOpacity: dark ? 0.10 : 0.14,
-      glassHighlightOpacity: dark ? 0.08 : 0.80,
+      glassFillOpacity: switch (resolved) {
+        AppThemeVariant.light => 0.62,
+        AppThemeVariant.softDark => 0.74,
+        AppThemeVariant.dark => 0.55,
+      },
+      glassBorderOpacity: switch (resolved) {
+        AppThemeVariant.light => 0.14,
+        AppThemeVariant.softDark => 0.07,
+        AppThemeVariant.dark => 0.10,
+      },
+      glassHighlightOpacity: switch (resolved) {
+        AppThemeVariant.light => 0.80,
+        AppThemeVariant.softDark => 0.05,
+        AppThemeVariant.dark => 0.08,
+      },
       isDark: dark,
       isMobile: isMobile,
     );
@@ -260,6 +278,7 @@ class AppDesignTheme extends ThemeExtension<AppDesignTheme> {
       brightness: AppTheme.brightness,
       isMobile: isMobile,
       reduceMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+      variant: AppTheme.variant,
     );
   }
 

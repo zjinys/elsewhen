@@ -78,6 +78,7 @@ fn http_provider(url: String, window: u32) -> OpenAiCompatibleProvider {
         api_key: "synthetic".into(),
         model: "unknown-byte-budget-model".into(),
         context_window: Some(window),
+        max_tokens: Some(16384),
         ..Default::default()
     })
     .unwrap()

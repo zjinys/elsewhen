@@ -449,37 +449,15 @@ fn joiner_rebuilds_local_row_from_card_content_and_acts() {
 }
 
 #[test]
-fn cognition_profile_background_injects_recent_high_value_pages_and_isolates_modes() {
+fn generated_knowledge_does_not_create_a_second_personal_profile() {
     let (path, store) = insight_store();
     let conversation = main_conversation_id(&store);
-    assert!(
-        crate::ai::memory::user_cognition_profile_background(&store, &conversation)
-            .unwrap()
-            .is_none(),
-        "无素材不注入"
-    );
     entity_page(&store, "habit/walk", "habit", "午饭后散步");
-    let message = crate::ai::memory::user_cognition_profile_background(&store, &conversation)
-        .unwrap()
-        .expect("有习惯/洞察素材应注入画像");
-    assert!(message.content.contains("习惯规律"));
-    assert!(message.content.contains("午饭后散步"));
-    assert!(message.content.chars().count() <= 340, "画像应受长度约束");
-
-    // knowledge_mentor / goal_mentor / 知识页会话隔离。
-    store
-        .connection
-        .execute(
-            "UPDATE conversations SET assistant_mode='goal_mentor' WHERE id=?1",
-            [&conversation],
-        )
-        .unwrap();
-    assert!(
-        crate::ai::memory::user_cognition_profile_background(&store, &conversation)
-            .unwrap()
-            .is_none(),
-        "目标讨论不注入画像"
-    );
-
+    store.send_message(&conversation, "user", "午饭后散步对我有什么帮助？", None).unwrap();
+    assert!(store.narrative_context(&conversation).unwrap().is_none());
+    store.edit_narrative("empty", "我偏好午饭后散步。").unwrap();
+    assert!(store.narrative_context(&conversation).unwrap().unwrap().content.contains("我偏好午饭后散步。"));
+    store.connection.execute("UPDATE conversations SET assistant_mode='goal_mentor' WHERE id=?1", [&conversation]).unwrap();
+    assert!(store.narrative_context(&conversation).unwrap().is_none());
     let _ = std::fs::remove_file(path);
 }

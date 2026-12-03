@@ -12,6 +12,7 @@ impl Store {
             (1..=MAX_BATCH_OPERATIONS).contains(&limit),
             "sync_batch_limit_invalid"
         );
+        self.flush_reading_artifact_sync()?;
         let mut query=self.connection.prepare("SELECT o.op_id FROM sync_outbox q JOIN sync_operations o USING(op_id) WHERE q.recipient_device_id=?1 AND q.acknowledged=0 AND EXISTS(SELECT 1 FROM sync_members m WHERE m.device_id=q.recipient_device_id AND m.active=1) ORDER BY o.origin_stream_id,o.origin_sequence LIMIT ?2")?;
         let operation_ids = query
             .query_map(params![recipient, limit as i64], |r| r.get::<_, String>(0))?

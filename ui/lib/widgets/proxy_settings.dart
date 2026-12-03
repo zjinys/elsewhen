@@ -278,21 +278,22 @@ class _ProxySettingsState extends State<ProxySettings> {
   }
 
   Widget _buildSaveButton() {
+    final scheme = Theme.of(context).colorScheme;
     return ElevatedButton(
       onPressed: _saving ? null : _save,
       style: ElevatedButton.styleFrom(
-        backgroundColor: AppTheme.accentPrimary,
-        foregroundColor: Colors.white,
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       child: _saving
-          ? const SizedBox(
+          ? SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Colors.white,
+                color: scheme.onPrimary,
               ),
             )
           : Text(context.l10n.save, style: TextStyle(fontSize: 14)),

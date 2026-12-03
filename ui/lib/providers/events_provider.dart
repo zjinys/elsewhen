@@ -4,7 +4,6 @@ import '../bridge/api.dart' as api;
 import '../bridge/rust_bridge_repository.dart';
 import '../models/rule.dart';
 import 'state_holder.dart';
-import 'wiki_provider.dart';
 
 /// 事件域（遗留收口切片 C）：主工作区第三态。事件是知识库的源材料，
 /// 不是平级第二大陆——列表为读面入口，D2 跳转（wiki 页来源事件）与
@@ -39,9 +38,3 @@ final eventRuleHitsProvider = FutureProvider.family<List<RuleHit>, String>((
   final bridge = ref.read(storageRepositoryProvider) as RustBridgeRepository;
   return bridge.listEventRuleHits(eventId);
 });
-
-/// 供 wiki 页「来源事件记录」跳转（D2 旧账）：切到事件域并选中。
-void openEventDetail(WidgetRef ref, String eventId) {
-  ref.read(selectedEventIdProvider.notifier).set(eventId);
-  ref.read(sidebarTabProvider.notifier).set(SidebarTab.review);
-}

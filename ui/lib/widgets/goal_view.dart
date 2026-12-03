@@ -893,7 +893,9 @@ class _GoalCreateFormState extends ConsumerState<_GoalCreateForm> {
                     selected: _newPhase == phase,
                     onSelected: (_) => setState(() => _newPhase = phase),
                     visualDensity: VisualDensity.compact,
-                    labelStyle: const TextStyle(fontSize: TypographyTokens.micro),
+                    labelStyle: const TextStyle(
+                      fontSize: TypographyTokens.micro,
+                    ),
                   ),
                 TextButton.icon(
                   onPressed: () =>
@@ -909,7 +911,9 @@ class _GoalCreateFormState extends ConsumerState<_GoalCreateForm> {
                   ),
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    textStyle: const TextStyle(fontSize: TypographyTokens.micro),
+                    textStyle: const TextStyle(
+                      fontSize: TypographyTokens.micro,
+                    ),
                   ),
                 ),
               ],
@@ -1169,8 +1173,11 @@ class _GoalListTile extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       '📍 $focus',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
+                      maxLines: showBlocker ? null : 1,
+                      overflow: showBlocker
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
                         color: archived
@@ -1183,8 +1190,7 @@ class _GoalListTile extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       '🚧 $blocker',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
                       style: TextStyle(
                         fontSize: 11,
                         color: AppTheme.textTertiary,
@@ -1541,7 +1547,9 @@ class _ActiveGoalCardState extends State<_ActiveGoalCard> {
                         Expanded(
                           child: Text.rich(
                             TextSpan(
-                              style: const TextStyle(fontSize: TypographyTokens.secondary),
+                              style: const TextStyle(
+                                fontSize: TypographyTokens.secondary,
+                              ),
                               children: [
                                 TextSpan(
                                   text: context.l10n.currentActionLabel,
@@ -1927,7 +1935,9 @@ class _GoalEditFullDialogState extends State<_GoalEditFullDialog> {
                       selected: _phase == phase,
                       onSelected: (_) => setState(() => _phase = phase),
                       visualDensity: VisualDensity.compact,
-                      labelStyle: const TextStyle(fontSize: TypographyTokens.micro),
+                      labelStyle: const TextStyle(
+                        fontSize: TypographyTokens.micro,
+                      ),
                     ),
                 ],
               ),

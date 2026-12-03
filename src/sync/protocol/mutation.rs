@@ -5,6 +5,14 @@ use super::*;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SyncMutation {
+    PersonalMemoryChanged {
+        id: String,
+        document: String,
+        base_revision: Option<String>,
+    },
+    TranslationCompleted {
+        artifact: crate::storage::sync::reading_artifacts::TranslationRecord,
+    },
     KnowledgeLanguageChanged {
         policy: crate::language::policy::KnowledgeLanguagePolicy,
         base_revision: Option<String>,
@@ -100,6 +108,10 @@ pub enum SyncMutation {
 impl SyncMutation {
     pub(crate) fn validate(&self) -> Result<()> {
         match self {
+            Self::PersonalMemoryChanged { id, document, .. } => {
+                crate::storage::sync::reading_artifacts::validate_memory(id, document)?;
+            }
+            Self::TranslationCompleted { artifact } => artifact.validate()?,
             Self::KnowledgeLanguageChanged { policy, .. } => policy.validate()?,
             Self::LanguageCapabilityDeclared { capability } => capability.validate()?,
             Self::Capture {
@@ -282,6 +294,9 @@ impl SyncMutation {
                 deleted,
             } => {
                 validate_id(&todo.id)?;
+                if let Some(page_id) = &todo.discussion_page_id {
+                    ensure!(!page_id.is_empty(), "sync_todo_discussion_identity_invalid");
+                }
                 ensure!(!todo.title.trim().is_empty(), "sync_todo_field_invalid");
                 ensure!(
                     todo.title.len() <= 512 && todo.status.len() <= 32 && todo.priority.len() <= 16,

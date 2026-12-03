@@ -43,4 +43,22 @@ fn completed_reply_carries_honest_prefix_when_summary_unavailable() {
     assert!(degraded.ends_with("模型回答"), "前缀在回复之首");
     // 不走 failure_leave——P1-A 指纹不因此污染
     assert!(!degraded.contains("失败通知"));
+    store
+        .append_chat_run_event(&run.id, "owner", "summary_ready", &serde_json::json!({}))
+        .unwrap();
+    assert_eq!(
+        honest_summary_degradation(&store, &run.id, "恢复后的回复".into()),
+        "恢复后的回复"
+    );
+    store
+        .append_chat_run_event(
+            &run.id,
+            "owner",
+            "summary_unavailable",
+            &serde_json::json!({}),
+        )
+        .unwrap();
+    assert!(
+        honest_summary_degradation(&store, &run.id, "再次降级".into()).contains("背景摘要不可用")
+    );
 }

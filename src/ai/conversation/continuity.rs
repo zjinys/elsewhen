@@ -11,6 +11,7 @@ pub(crate) const FINAL_ANSWER_NUDGE: &str = "本轮必须向用户交付最终�
 #[derive(Debug)]
 pub(crate) struct FollowUp {
     pub request: String,
+    pub additional_queries: Vec<String>,
     previous_reply: String,
     pub unresolved: bool,
     pub request_started_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -93,21 +94,50 @@ impl FollowUp {
         let Some(latest) = messages.iter().rposition(|m| m.role == "user") else {
             return Ok(None);
         };
-        if !is_progress_question(&messages[latest].content) {
+        let correction = source_correction(&messages[latest].content);
+        if !is_progress_question(&messages[latest].content) && correction.is_empty() {
             return Ok(None);
         }
         let history = &messages[..latest];
-        let Some(request_index) = history.iter().rposition(|m| {
+        let ordinary_request = history.iter().rposition(|m| {
             m.role == "user"
                 && !is_progress_question(&m.content)
+                && source_correction(&m.content).is_empty()
                 && !super::is_confirmation(&m.content)
-        }) else {
+        });
+        // A delivered background result explicitly names its original input.
+        // A title correction following that reply belongs to the result, even
+        // when ordinary chat ran while the background task was processing.
+        let delivered_request = (!correction.is_empty())
+            .then(|| history.last())
+            .flatten()
+            .filter(|m| m.role == "assistant" && m.kind == "background_result")
+            .and_then(|reply| reply.input_message_id.as_ref())
+            .and_then(|input| {
+                history
+                    .iter()
+                    .position(|message| &message.id == input && message.role == "user")
+            });
+        let Some(request_index) = delivered_request.or(ordinary_request) else {
             return Ok(None);
         };
         let request = &history[request_index];
         if super::is_declination(&request.content) {
             return Ok(None);
         }
+        if !correction.is_empty()
+            && !["知识库", "知识页", "knowledge base", "wiki"]
+                .iter()
+                .any(|term| request.content.to_lowercase().contains(term))
+        {
+            return Ok(None);
+        }
+        let additional_queries = messages[request_index + 1..=latest]
+            .iter()
+            .filter(|message| message.role == "user")
+            .flat_map(|message| source_correction(&message.content))
+            .take(3)
+            .collect::<Vec<_>>();
         let previous_reply = history[request_index + 1..]
             .iter()
             .rfind(|m| m.role == "assistant")
@@ -131,7 +161,9 @@ impl FollowUp {
         };
         Ok(Some(Self {
             request: request.content.clone(),
-            unresolved: previous_reply.is_empty()
+            additional_queries,
+            unresolved: !correction.is_empty()
+                || previous_reply.is_empty()
                 || interrupted_reply(&previous_reply)
                 || unverified_completion,
             previous_reply,
@@ -144,6 +176,7 @@ impl FollowUp {
         // counts as confirmation of a write.
         let data = serde_json::json!({
             "original_request": excerpt(&self.request, 5000),
+            "additional_source_queries": self.additional_queries,
             "previous_reply": excerpt(&self.previous_reply, 1600),
             "previous_reply_incomplete": self.unresolved,
             "has_pending_confirmation": has_pending,
@@ -153,6 +186,25 @@ impl FollowUp {
             store.render_execution_instruction("followup", &[("data", data.to_string())])?,
         ))
     }
+}
+
+/// Explicit title corrections augment the nearest request. An intervening
+/// cancellation or unrelated user request remains the boundary.
+fn source_correction(text: &str) -> Vec<String> {
+    if !["漏", "相关", "这篇", "那篇", "算不算"]
+        .iter()
+        .any(|term| text.contains(term))
+    {
+        return vec![];
+    }
+    text.split('《')
+        .skip(1)
+        .filter_map(|part| part.split_once('》'))
+        .map(|(title, _)| title.trim())
+        .filter(|title| !title.is_empty() && title.chars().count() <= 300)
+        .map(str::to_owned)
+        .take(3)
+        .collect()
 }
 
 pub(super) fn excerpt(text: &str, limit: usize) -> String {
@@ -478,11 +530,43 @@ fn readable_result(store: &Store, result: &ToolResultMsg) -> Result<String> {
                     ))
                 })
                 .collect();
-            return if found.is_empty() {
-                store.render_reply_instruction("no_material", &[])
-            } else {
-                Ok(found.join("\n\n"))
-            };
+            if !found.is_empty() {
+                return Ok(found.join("\n\n"));
+            }
+
+            // Current synthesis results carry a compact summary tree and source
+            // index instead of verbatim evidence, so feeding the result back
+            // into the conversation must honor that contract. Keep legacy
+            // evidence support above for persisted tool results from older runs.
+            let summary = data["knowledge_summary_tree"]["summary"]
+                .as_str()
+                .filter(|summary| !summary.trim().is_empty());
+            if let Some(summary) = summary {
+                if data.get("knowledge_summary_constraints").is_some() {
+                    return crate::knowledge::answer_check::append_source_qualifications(
+                        &format!("生成摘要（仅当前入选资料）：\n{summary}"),
+                        std::slice::from_ref(&result.content),
+                        false,
+                    );
+                }
+                let sources: Vec<String> = data["knowledge_summary_tree"]["source_pages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .take(6)
+                    .filter_map(|page| {
+                        let slug = page["page_slug"].as_str()?;
+                        Some(format!("{} [[kb:{slug}]]", title(slug)))
+                    })
+                    .collect();
+                let source_list = if sources.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n\n参考知识页：{}", sources.join("；"))
+                };
+                return Ok(format!("{summary}{source_list}"));
+            }
+            return store.render_reply_instruction("no_material", &[]);
         }
     }
     if matches!(
@@ -533,4 +617,58 @@ fn readable_result(store: &Store, result: &ToolResultMsg) -> Result<String> {
         }
     }
     Ok(excerpt(&result.content, 1600))
+}
+
+#[cfg(test)]
+mod synthesis_result_tests {
+    use super::*;
+
+    #[test]
+    fn compact_synthesis_summary_is_used_as_continuity_context() {
+        let path = std::env::temp_dir().join(format!(
+            "elsewhen-synthesis-continuity-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let store = Store::open(&path).unwrap();
+        let result = ToolResultMsg {
+            exchange_id: None,
+            id: "call-1".into(),
+            call_name: "synthesize_knowledge".into(),
+            content: serde_json::json!({
+                "knowledge_candidates":[{"page_slug":"xiaohongshu/growth","title":"涨粉方法"}],
+                "knowledge_summary_tree":{
+                    "summary":"先明确目标人群，再用连续内容验证选题。",
+                    "source_pages":[{"page_slug":"xiaohongshu/growth"}]
+                }
+            })
+            .to_string(),
+            success: true,
+            error_kind: None,
+        };
+
+        let readable = readable_result(&store, &result).unwrap();
+        assert!(readable.contains("先明确目标人群"));
+        assert!(readable.contains("涨粉方法 [[kb:xiaohongshu/growth]]"));
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn summary_tree_continuity_keeps_source_specific_conditions_and_disagreement() {
+        let path = std::env::temp_dir().join(format!(
+            "summary-tree-continuity-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let store = Store::open(&path).unwrap();
+        let result=ToolResultMsg{exchange_id:None,id:"call".into(),call_name:"synthesize_knowledge".into(),success:true,error_kind:None,
+            content:serde_json::json!({"knowledge_candidates":[{"page_slug":"a","title":"案例A"},{"page_slug":"b","title":"案例B"}],
+                "knowledge_summary_tree":{"summary":"生成步骤：先验证受众，再复盘。","source_slugs":["a","b"]},
+                "knowledge_summary_constraints":[{"field":"conditions","text":"仅在周末发布","source_slugs":["a"]},
+                    {"field":"disagreements","text":"作者B主张每日发布，与A不同","source_slugs":["b"]}]}).to_string()};
+        let readable = readable_result(&store, &result).unwrap();
+        assert!(readable.contains("生成摘要（仅当前入选资料）"));
+        assert!(readable.contains("《案例A》 [[kb:a]]：仅在周末发布"));
+        assert!(readable.contains("《案例B》 [[kb:b]]：作者B主张每日发布，与A不同"));
+        assert!(!readable.contains("全部原文"));
+        let _ = std::fs::remove_file(path);
+    }
 }

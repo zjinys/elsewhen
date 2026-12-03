@@ -35,6 +35,10 @@
     "text": "知识库中的目标相关页面：\n",
     "variables": []
   },
+  "active_goals_empty": {
+    "text": "当前没有活跃目标。",
+    "variables": []
+  },
   "goals_empty": {
     "text": "（暂未找到目标页面）",
     "variables": []

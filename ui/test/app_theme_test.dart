@@ -1,10 +1,15 @@
 import 'dart:async';
 
-import 'package:elsewhen_ui/models/settings.dart' show AppFonts, AppThemePreset;
+import 'package:elsewhen_ui/models/conversation.dart' show Message, MessageRole;
+import 'package:elsewhen_ui/models/settings.dart'
+    show AppFonts, AppThemeMode, AppThemePreset;
 import 'package:elsewhen_ui/theme/app_theme.dart';
+import 'package:elsewhen_ui/theme/chat_bubble_style.dart';
 import 'package:elsewhen_ui/theme/content_font.dart';
+import 'package:elsewhen_ui/theme/design_tokens.dart';
 import 'package:elsewhen_ui/utils/system_fonts.dart';
 import 'package:elsewhen_ui/widgets/markdown_view.dart';
+import 'package:elsewhen_ui/widgets/message_tree_view.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -129,5 +134,183 @@ void main() {
     expect(AppFonts.normalize('LXGW WenKai'), 'LXGW WenKai');
     expect(AppFonts.displayNameOf('system'), '系统默认');
     expect(AppFonts.displayNameOf('Inter'), 'Inter');
+  });
+
+  test('浅色模式卡片用白底微描边，accentInk 与遮罩按亮度自适应', () async {
+    await swallowFontLoadErrors(() {
+      final lightTheme = AppTheme.buildTheme(
+        AppThemePreset.amber,
+        Brightness.light,
+      );
+      AppTheme.apply(Brightness.light, accent: lightTheme.colorScheme.primary);
+      expect(lightTheme.cardTheme.color, AppThemePalette.light.surface1);
+      expect(
+        AppTheme.accentInk.computeLuminance(),
+        lessThan(AppTheme.accentPrimary.computeLuminance()),
+      );
+      expect(
+        ShadowTokens.barrierColor(false).a,
+        lessThan(ShadowTokens.barrierColor(true).a),
+      );
+      AppTheme.apply(Brightness.dark);
+    });
+  });
+
+  testWidgets('MessageTreeView 在浅色模式下使用深色主文字而非硬编码灰白字', (tester) async {
+    final lightTheme = AppTheme.buildTheme(
+      AppThemePreset.indigo,
+      Brightness.light,
+    );
+    AppTheme.apply(Brightness.light, accent: lightTheme.colorScheme.primary);
+    addTearDown(() => AppTheme.apply(Brightness.dark));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightTheme,
+        home: Scaffold(
+          body: MessageTreeView(
+            messages: [
+              Message(
+                id: 'm1',
+                conversationId: 'c1',
+                role: MessageRole.user,
+                content: '浅色可读性检查',
+                createdAt: DateTime(2026, 11, 25, 18, 0),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final content = tester.widget<Text>(find.text('浅色可读性检查'));
+    expect(content.style?.color, AppThemePalette.light.textPrimary);
+  });
+
+  group('护眼柔暗（softDark）主题', () {
+    double contrast(Color a, Color b) {
+      final l1 = a.computeLuminance();
+      final l2 = b.computeLuminance();
+      final hi = l1 > l2 ? l1 : l2;
+      final lo = l1 > l2 ? l2 : l1;
+      return (hi + 0.05) / (lo + 0.05);
+    }
+
+    test('色板对比度在护眼区间且三级文字达标', () {
+      const p = AppThemePalette.softDark;
+      expect(
+        p.surface0.computeLuminance(),
+        greaterThan(AppThemePalette.dark.surface0.computeLuminance()),
+      );
+      final primaryCr = contrast(p.textPrimary, p.surface1);
+      expect(primaryCr, greaterThan(9.0));
+      expect(primaryCr, lessThan(12.5));
+      expect(contrast(p.textSecondary, p.surface1), greaterThan(4.5));
+      expect(contrast(p.textTertiary, p.surface1), greaterThan(4.5));
+      expect(contrast(p.error, p.surface1), greaterThan(4.5));
+    });
+
+    test('buildTheme / apply / 玻璃参数按 variant 独立生效', () async {
+      await swallowFontLoadErrors(() {
+        addTearDown(
+          () => AppTheme.apply(Brightness.dark, variant: AppThemeVariant.dark),
+        );
+        for (final preset in AppThemePreset.values) {
+          final softTheme = AppTheme.buildTheme(
+            preset,
+            Brightness.dark,
+            variant: AppThemeVariant.softDark,
+          );
+          expect(softTheme.brightness, Brightness.dark);
+          expect(
+            softTheme.scaffoldBackgroundColor,
+            AppThemePalette.softDark.surface0,
+          );
+          expect(softTheme.cardTheme.color, AppThemePalette.softDark.surface2);
+          final navColor = softTheme.navigationDrawerTheme.indicatorColor!;
+          expect(
+            navColor.toARGB32(),
+            softTheme.colorScheme.primary.withValues(alpha: 0.14).toARGB32(),
+          );
+          final focused =
+              softTheme.inputDecorationTheme.focusedBorder!
+                  as OutlineInputBorder;
+          expect(focused.borderSide.color, softTheme.colorScheme.primary);
+          final softTokens = softTheme.extension<AppDesignTheme>()!;
+          final darkTokens = AppDesignTheme.resolve(
+            brightness: Brightness.dark,
+            isMobile: false,
+            variant: AppThemeVariant.dark,
+          );
+          expect(softTokens.isDark, isTrue);
+          expect(
+            softTokens.glassFillOpacity,
+            greaterThan(darkTokens.glassFillOpacity),
+          );
+          expect(
+            softTokens.glassBorderOpacity,
+            lessThan(darkTokens.glassBorderOpacity),
+          );
+        }
+
+        AppTheme.apply(Brightness.dark, variant: AppThemeVariant.softDark);
+        expect(AppTheme.variant, AppThemeVariant.softDark);
+        expect(AppTheme.brightness, Brightness.dark);
+        expect(AppTheme.surface1, AppThemePalette.softDark.surface1);
+        expect(
+          AppTheme.knowledgeColor('person'),
+          isNot(const Color(0xFF818CF8)),
+        );
+      });
+    });
+
+    testWidgets('MessageTreeView 在柔暗模式下渲染柔暗主文字色', (tester) async {
+      final softTheme = AppTheme.buildTheme(
+        AppThemePreset.indigo,
+        Brightness.dark,
+        variant: AppThemeVariant.softDark,
+      );
+      AppTheme.apply(
+        Brightness.dark,
+        accent: softTheme.colorScheme.primary,
+        variant: AppThemeVariant.softDark,
+      );
+      addTearDown(
+        () => AppTheme.apply(Brightness.dark, variant: AppThemeVariant.dark),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: softTheme,
+          home: Scaffold(
+            body: MessageTreeView(
+              messages: [
+                Message(
+                  id: 'm-soft',
+                  conversationId: 'c1',
+                  role: MessageRole.user,
+                  content: '柔暗可读性检查',
+                  createdAt: DateTime(2026, 12, 2, 10, 55),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final content = tester.widget<Text>(find.text('柔暗可读性检查'));
+      expect(content.style?.color, AppThemePalette.softDark.textPrimary);
+      expect(AppThemeMode.softDark.name, 'softDark');
+      expect(AppThemeMode.softDark.displayName, isNotEmpty);
+
+      final ctx = tester.element(find.byType(MessageTreeView));
+      final bubbleStyle = ChatBubbleStyle.of(ctx);
+      expect(bubbleStyle.palette.surface2, AppThemePalette.softDark.surface2);
+      expect(
+        bubbleStyle.assistantCard().color,
+        AppThemePalette.softDark.surface2,
+      );
+      expect(bubbleStyle.userBubble(outlined: true).boxShadow?.first.blurRadius, 4);
+    });
   });
 }

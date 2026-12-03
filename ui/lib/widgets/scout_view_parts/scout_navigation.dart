@@ -42,12 +42,16 @@ class ScoutSourceNavigation extends ConsumerWidget {
     ]) => ListTile(
       dense: true,
       selected: active,
-      leading: Icon(icon, size: 18),
+      leading: Icon(icon, size: DesignTokens.icon),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: count != null && count > 0
           ? Text(
               '$count',
-              style: TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+              style: TextStyle(
+                color: AppTheme.textTertiary,
+                fontSize: TypographyTokens.secondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             )
           : null,
       onTap: tap,
@@ -62,7 +66,7 @@ class ScoutSourceNavigation extends ConsumerWidget {
             child: Text(
               context.l10n.scoutTab,
               style: TextStyle(
-                fontSize: 18,
+                fontSize: TypographyTokens.title,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textPrimary,
               ),
@@ -70,16 +74,8 @@ class ScoutSourceNavigation extends ConsumerWidget {
           ),
           for (final w in ScoutWorkspace.values)
             entry(
-              switch (w) {
-                ScoutWorkspace.discover => context.l10n.scoutDiscover,
-                ScoutWorkspace.studies => context.l10n.scoutStudies,
-                ScoutWorkspace.activity => context.l10n.scoutActivityLog,
-              },
-              switch (w) {
-                ScoutWorkspace.discover => Icons.explore_outlined,
-                ScoutWorkspace.studies => Icons.science_outlined,
-                ScoutWorkspace.activity => Icons.history,
-              },
+              _workspaceLabel(context, w),
+              _workspaceIcon(w),
               ref.watch(scoutWorkspaceProvider) == w,
               () {
                 ref.read(scoutWorkspaceProvider.notifier).set(w);
@@ -90,7 +86,10 @@ class ScoutSourceNavigation extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
             child: Text(
               context.l10n.scoutSources,
-              style: TextStyle(fontSize: 12, color: AppTheme.textTertiary),
+              style: TextStyle(
+                fontSize: TypographyTokens.secondary,
+                color: AppTheme.textTertiary,
+              ),
             ),
           ),
           Expanded(
@@ -120,12 +119,17 @@ class ScoutSourceNavigation extends ConsumerWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: TypographyTokens.secondary,
                         color: AppTheme.textTertiary,
                       ),
                     ),
                     trailing: (rows[id]?.unread ?? 0) > 0
-                        ? Text('${rows[id]!.unread}')
+                        ? Text(
+                            '${rows[id]!.unread}',
+                            style: const TextStyle(
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          )
                         : null,
                     onTap: () => select(id),
                   ),
@@ -134,10 +138,13 @@ class ScoutSourceNavigation extends ConsumerWidget {
           ),
           if (live.hasError)
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppTheme.space4),
               child: Text(
                 context.l10n.scoutSourceUnavailable,
-                style: TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.textTertiary,
+                  fontSize: TypographyTokens.secondary,
+                ),
               ),
             ),
           if (settings != null)
@@ -151,7 +158,7 @@ class ScoutSourceNavigation extends ConsumerWidget {
                           : context.l10n.scoutSourceNeverRun,
                       style: TextStyle(
                         color: AppTheme.textTertiary,
-                        fontSize: 12,
+                        fontSize: TypographyTokens.secondary,
                       ),
                     ),
             ),

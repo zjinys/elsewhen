@@ -145,13 +145,13 @@ class _TodoEditDialogState extends ConsumerState<_TodoEditDialog> {
                         style: TextStyle(
                           fontSize: 12,
                           color: _priority == p.$1
-                              ? Colors.black
+                              ? Theme.of(context).colorScheme.onPrimary
                               : AppTheme.textSecondary,
                         ),
                       ),
                       selected: _priority == p.$1,
                       showCheckmark: false,
-                      selectedColor: AppTheme.accentPrimary,
+                      selectedColor: Theme.of(context).colorScheme.primary,
                       backgroundColor: AppTheme.surface2,
                       side: BorderSide(color: AppTheme.surface3),
                       onSelected: (_) => setState(() => _priority = p.$1),

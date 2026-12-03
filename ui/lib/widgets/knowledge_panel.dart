@@ -492,12 +492,12 @@ class _KnowledgePageActionsState extends ConsumerState<KnowledgePageActions> {
         ] else if (widget.page.opinion == 'endorse')
           _OpinionBadge(
             label: context.l10n.l6IncludedInKnowledge9a862,
-            color: Color(0xFF9ECE6A),
+            color: AppTheme.success,
           )
         else if (widget.page.opinion == 'reject')
           _OpinionBadge(
             label: context.l10n.l6DiscardedRejectedKnowledge57399,
-            color: Color(0xFFF7768E),
+            color: AppTheme.error,
           ),
       ],
     );

@@ -1,3 +1,6 @@
+import 'wiki_tag_policy.dart';
+import 'wiki_tag_browser.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/wiki_page.dart';
 import '../providers/wiki_provider.dart';
 import '../theme/app_theme.dart';
+import '../theme/content_font.dart';
+import '../theme/design_tokens.dart';
 import 'chat_companion_workspace.dart';
 import 'glass.dart';
 import 'markdown_view.dart';
@@ -79,15 +84,20 @@ class KnowledgePageDialog extends ConsumerWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   TextButton.icon(
-                    icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                    icon: const Icon(
+                      Icons.open_in_new_rounded,
+                      size: DesignTokens.iconMicro,
+                    ),
                     label: Text(context.l10n.openInKnowledgeBase),
                     style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.accentPrimary,
+                      foregroundColor: AppTheme.accentInk,
                       visualDensity: VisualDensity.compact,
                     ),
                     onPressed: () {
                       openWikiPageTab(ref, pageAsync.value!);
-                      ref.read(sidebarTabProvider.notifier).set(SidebarTab.wiki);
+                      ref
+                          .read(sidebarTabProvider.notifier)
+                          .set(SidebarTab.wiki);
                     },
                   ),
                 ],
@@ -111,7 +121,7 @@ class KnowledgePageDialog extends ConsumerWidget {
       return Text(
         fallbackTitle ?? cleanSlug,
         style: TextStyle(
-          fontSize: 16,
+          fontSize: TypographyTokens.title,
           fontWeight: FontWeight.w600,
           color: AppTheme.textPrimary,
         ),
@@ -137,9 +147,9 @@ class KnowledgePageDialog extends ConsumerWidget {
               child: Text(
                 context.pageKindLabel(page.kind),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: TypographyTokens.secondary,
                   fontWeight: FontWeight.w600,
-                  color: AppTheme.accentPrimary,
+                  color: AppTheme.accentInk,
                 ),
               ),
             ),
@@ -150,7 +160,7 @@ class KnowledgePageDialog extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: TypographyTokens.title,
                   fontWeight: FontWeight.w600,
                   color: AppTheme.textPrimary,
                 ),
@@ -159,16 +169,16 @@ class KnowledgePageDialog extends ConsumerWidget {
             Tooltip(
               message: context.l10n.copyPageTitle,
               child: IconButton(
-                icon: const Icon(Icons.copy_rounded, size: 14),
+                icon: const Icon(
+                  Icons.copy_rounded,
+                  size: DesignTokens.iconMicro,
+                ),
                 color: AppTheme.textTertiary,
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: page.title));
                   FeedbackToast.of(context).show(
-                    SnackBar(
-                      content: Text(context.l10n.pageTitleCopied),
-                      behavior: SnackBarBehavior.floating,
-                    ),
+                    SnackBar(content: Text(context.l10n.pageTitleCopied)),
                   );
                 },
               ),
@@ -179,7 +189,7 @@ class KnowledgePageDialog extends ConsumerWidget {
         Text(
           cleanSlug,
           style: TextStyle(
-            fontSize: 11,
+            fontSize: TypographyTokens.micro,
             color: AppTheme.textTertiary,
             fontFamily: 'monospace',
           ),
@@ -213,13 +223,13 @@ class KnowledgePageDialog extends ConsumerWidget {
             Icon(
               Icons.error_outline_rounded,
               color: AppTheme.warning,
-              size: 36,
+              size: 40,
             ),
             const SizedBox(height: AppTheme.space2),
             Text(
               context.l10n.readPageFailed,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: TypographyTokens.body,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textPrimary,
               ),
@@ -227,7 +237,10 @@ class KnowledgePageDialog extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               err.toString(),
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              style: TextStyle(
+                fontSize: TypographyTokens.secondary,
+                color: AppTheme.textSecondary,
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -243,43 +256,34 @@ class KnowledgePageDialog extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (page.tags.isNotEmpty) ...[
+            if (page.tags.any(isUserWikiTag)) ...[
               Wrap(
                 spacing: 6,
                 runSpacing: 4,
                 children: [
-                  for (final tag in page.tags)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppTheme.surface2,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(color: AppTheme.surface3),
-                      ),
-                      child: Text(
-                        '#$tag',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
+                  for (final tag in page.tags.where(isUserWikiTag))
+                    WikiTagChip(
+                      tag: tag,
+                      onSelected: () {
+                        browseWikiTag(ref, tag);
+                        if (!embedded) Navigator.of(context).pop();
+                      },
                     ),
                 ],
               ),
               const SizedBox(height: AppTheme.space3),
             ],
-            SelectionArea(
-              child: MarkdownView(
-                markdown: content.isEmpty
-                    ? context.l10n.pageBodyEmpty
-                    : content,
-                baseStyle: TextStyle(
-                  fontSize: 14,
-                  color: AppTheme.textPrimary,
-                  height: 1.7,
+            ContentFontScope(
+              child: SelectionArea(
+                child: MarkdownView(
+                  markdown: content.isEmpty
+                      ? context.l10n.pageBodyEmpty
+                      : content,
+                  baseStyle: TextStyle(
+                    fontSize: TypographyTokens.body,
+                    color: AppTheme.textPrimary,
+                    height: 1.7,
+                  ),
                 ),
               ),
             ),
@@ -305,7 +309,7 @@ class KnowledgePageDialog extends ConsumerWidget {
             Text(
               context.l10n.knowledgePageMissing,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: TypographyTokens.title,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.textPrimary,
               ),
@@ -320,7 +324,7 @@ class KnowledgePageDialog extends ConsumerWidget {
               child: Text(
                 cleanSlug,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: TypographyTokens.secondary,
                   fontFamily: 'monospace',
                   color: AppTheme.textSecondary,
                 ),
@@ -330,7 +334,7 @@ class KnowledgePageDialog extends ConsumerWidget {
             Text(
               context.l10n.knowledgePageMissingHelp,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: TypographyTokens.secondary,
                 color: AppTheme.textTertiary,
                 height: 1.5,
               ),
@@ -350,10 +354,13 @@ class KnowledgePageDialog extends ConsumerWidget {
     return [
       if (page != null)
         TextButton.icon(
-          icon: const Icon(Icons.open_in_new_rounded, size: 15),
+          icon: const Icon(
+            Icons.open_in_new_rounded,
+            size: DesignTokens.iconMicro,
+          ),
           label: Text(context.l10n.openInKnowledgeBase),
           style: TextButton.styleFrom(
-            foregroundColor: AppTheme.accentPrimary,
+            foregroundColor: AppTheme.accentInk,
             visualDensity: VisualDensity.compact,
           ),
           onPressed: () {

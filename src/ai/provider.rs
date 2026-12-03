@@ -5,7 +5,26 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::{Mutex, OnceLock};
 
+mod diagnostics;
 mod streaming;
+
+#[derive(Debug)]
+pub(super) struct ProviderHttpError(pub u16);
+impl std::fmt::Display for ProviderHttpError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Provider returned HTTP {}", self.0)
+    }
+}
+impl std::error::Error for ProviderHttpError {}
+
+#[derive(Debug)]
+pub(super) struct UpstreamContextOverflow;
+impl std::fmt::Display for UpstreamContextOverflow {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Provider context window exceeded")
+    }
+}
+impl std::error::Error for UpstreamContextOverflow {}
 
 /// Streaming transport failures are not evidence that native tools are unsupported.
 #[derive(Debug)]
@@ -87,9 +106,49 @@ mod openai;
 
 pub use contract::{AiProvider, AiReply, PrepareRequest, ProviderEvent, RequestFit, TokenUsage};
 pub(crate) use failover::{
-    FailoverEntry, FailoverProvider, active_first_provider_chain, last_good_background_provider,
+    FailoverEntry, FailoverProvider, active_first_provider_chain, knowledge_query_provider_chain,
+    last_good_background_provider,
 };
 pub use ollama::{OllamaConfig, OllamaProvider};
+
+pub(crate) fn configured_provider(
+    store: &crate::storage::Store,
+    config: &crate::storage::AiProviderConfig,
+    output_target: Option<usize>,
+) -> Result<Box<dyn AiProvider>> {
+    let metadata = store.provider_capabilities(config)?;
+    let capacity = crate::ai::capacity::RequestCapacity::for_config(config)?
+        .with_metadata(metadata.as_ref())?;
+    let provider: Box<dyn AiProvider> = match config.provider_type.as_str() {
+        "openai-compatible" => {
+            let mut provider =
+                OpenAiCompatibleProvider::new(OpenAiCompatibleConfig::from_saved(config)?)?
+                    .with_capacity(capacity);
+            if let Some(output) = output_target {
+                provider = provider.with_output_reserve(output);
+            }
+            Box::new(provider)
+        }
+        "ollama" => {
+            let mut provider = OllamaProvider::new(OllamaConfig {
+                base_url: config.base_url.clone(),
+                model: config.model.clone(),
+                temperature: config.temperature as f32,
+                context_window: config.context_window.map(|window| window as u32),
+                max_tokens: capacity.output_limit.map(|output| output as u32),
+            })?
+            .with_capacity(capacity);
+            if let Some(output) = output_target {
+                provider = provider.with_output_reserve(output);
+            }
+            Box::new(provider)
+        }
+        kind => anyhow::bail!("不支持的 AI 渠道类型：{kind}"),
+    };
+    Ok(Box::new(diagnostics::DiagnosticProvider::new(
+        store, config, metadata, provider,
+    )?))
+}
 #[cfg(test)]
 pub(crate) use ollama::{
     OllamaOptions, OllamaRequest, OllamaResponse, OllamaResponseToolCall,

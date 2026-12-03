@@ -20,6 +20,8 @@ pub struct ContextMessage {
     pub(crate) message_time: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub(crate) sampled_time: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub(crate) time_reminder: bool,
+    pub(crate) exchange_id: Option<String>,
+    pub(crate) evidence_dependencies: Vec<crate::storage::context_evidence::EvidenceDependency>,
 }
 
 impl ContextMessage {
@@ -38,6 +40,8 @@ impl ContextMessage {
             message_time: None,
             sampled_time: None,
             time_reminder: false,
+            exchange_id: None,
+            evidence_dependencies: Vec::new(),
         }
     }
 

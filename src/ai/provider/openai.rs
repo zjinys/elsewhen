@@ -26,10 +26,24 @@ impl Default for OpenAiCompatibleConfig {
     }
 }
 
+impl OpenAiCompatibleConfig {
+    pub(crate) fn from_saved(config: &crate::storage::AiProviderConfig) -> Result<Self> {
+        let capacity = crate::ai::capacity::RequestCapacity::for_config(config)?;
+        Ok(Self {
+            base_url: config.base_url.clone(),
+            api_key: config.api_key.clone(),
+            model: config.model.clone(),
+            temperature: config.temperature as f32,
+            max_tokens: capacity.output_limit.map(|limit| limit as u32),
+            context_window: config.context_window.map(|window| window as u32),
+        })
+    }
+}
+
 /// OpenAI-compatible provider (OpenAI, DeepSeek, vLLM, etc.)
 pub struct OpenAiCompatibleProvider {
     config: OpenAiCompatibleConfig,
-    client: reqwest::blocking::Client,
+    capacity: crate::ai::capacity::RequestCapacity,
     /// 运行时输出档位覆盖：None = 生成档（`default_output`）；聊天/摘要路径
     /// 构造后调用 [`Self::with_output_reserve`] 切到低预留档，给输入预算让位。
     /// 显式构造期传递而非全局变量：前台聊天与后台任务可能并发，全局档位会互相污染。
@@ -37,12 +51,20 @@ pub struct OpenAiCompatibleProvider {
 }
 
 impl OpenAiCompatibleProvider {
+    pub(crate) fn with_capacity(mut self, capacity: crate::ai::capacity::RequestCapacity) -> Self {
+        self.capacity = capacity;
+        self
+    }
     pub fn new(config: OpenAiCompatibleConfig) -> Result<Self> {
-        let client = shared_blocking_client(60)?;
+        let capacity = crate::ai::capacity::RequestCapacity::resolve(
+            &config.model,
+            config.context_window.map(i64::from),
+            config.max_tokens.map(i64::from),
+        )?;
 
         Ok(Self {
             config,
-            client,
+            capacity,
             output_reserve_override: None,
         })
     }
@@ -53,10 +75,11 @@ impl OpenAiCompatibleProvider {
         self
     }
 
-    /// 运行时输出预留：provider 配置不再提供输出上限，按模型族系统默认。
     fn output_reserve(&self) -> usize {
-        self.output_reserve_override
-            .unwrap_or_else(|| crate::ai::budget::default_output(&self.config.model))
+        let target = self
+            .output_reserve_override
+            .unwrap_or_else(|| crate::ai::budget::default_output(&self.config.model));
+        self.capacity.output(target)
     }
 }
 
@@ -242,6 +265,50 @@ pub(crate) fn response_message_tool_calls(message: &OpenAiMessageResponse) -> Ve
 }
 
 impl AiProvider for OpenAiCompatibleProvider {
+    fn request_budget_report(
+        &self,
+        messages: &[ContextMessage],
+        tools: Option<&[ToolSpec]>,
+    ) -> Result<Option<crate::ai::budget::BudgetReport>> {
+        let (mut payload, mut policies) = self.request_parts(messages.to_vec(), tools)?;
+        payload["stream"] = Value::Bool(true);
+        payload["stream_options"] = serde_json::json!({"include_usage":true});
+        let (_, mut report) = policies.fit_reported(
+            &self.config.model,
+            &mut payload,
+            self.capacity.window,
+            self.output_reserve(),
+        );
+        self.capacity.annotate(&mut report);
+        Ok(Some(report))
+    }
+
+    fn reserve_tool_results(
+        &self,
+        messages: &mut Vec<ContextMessage>,
+        tools: Option<&[ToolSpec]>,
+        reserve: usize,
+    ) -> Result<()> {
+        let mut enriched = crate::ai::time_context::enrich_history(
+            messages.clone(),
+            &crate::ai::time_context::SystemClock,
+        );
+        let (mut payload, policies) = self.request_parts(enriched.clone(), tools)?;
+        payload["stream"] = Value::Bool(true);
+        payload["stream_options"] = serde_json::json!({"include_usage":true});
+        let window = self.capacity.window;
+        policies.reserve_tool_results(
+            &self.config.model,
+            &payload,
+            &mut enriched,
+            window,
+            self.output_reserve(),
+            reserve,
+        )?;
+        *messages = enriched;
+        Ok(())
+    }
+
     fn visit_request_budgets(
         &self,
         visitor: &mut dyn FnMut(&RequestFit<'_>) -> Result<()>,
@@ -252,12 +319,8 @@ impl AiProvider for OpenAiCompatibleProvider {
     fn fits_request(&self, messages: &[ContextMessage]) -> Result<bool> {
         crate::ai::budget::validate_context_exchanges(messages)?;
         let (payload, _) = self.request_parts(messages.to_vec(), None)?;
-        let window = self
-            .config
-            .context_window
-            .map(|v| v as usize)
-            .unwrap_or_else(|| crate::ai::budget::default_window(&self.config.model));
-        let limit = crate::ai::budget::input_limit(window, self.output_reserve())?;
+        let window = self.capacity.window;
+        let limit = self.capacity.input(window, self.output_reserve())?;
         Ok(
             crate::ai::budget::input_tokens(&self.config.model, &payload).saturating_add(512)
                 <= limit,
@@ -292,7 +355,7 @@ impl AiProvider for OpenAiCompatibleProvider {
         messages: Vec<ContextMessage>,
         tools: Option<&[ToolSpec]>,
     ) -> Result<AiReply> {
-        self.generate_impl(messages, tools, None)
+        self.generate_observed(messages, tools, &mut |_| Ok(()))
     }
 
     fn generate_observed(
@@ -301,7 +364,7 @@ impl AiProvider for OpenAiCompatibleProvider {
         tools: Option<&[ToolSpec]>,
         observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
     ) -> Result<AiReply> {
-        self.generate_impl(messages, tools, Some(observer))
+        self.generate_impl(messages, tools, observer)
             .map_err(|error| {
                 if error.downcast_ref::<NativeToolsUnsupported>().is_some() {
                     error
@@ -324,12 +387,8 @@ impl OpenAiCompatibleProvider {
         let (mut payload, _) = self.request_parts(messages.to_vec(), tools)?;
         payload["stream"] = Value::Bool(true);
         payload["stream_options"] = serde_json::json!({"include_usage":true});
-        let window = self
-            .config
-            .context_window
-            .map(|v| v as usize)
-            .unwrap_or_else(|| crate::ai::budget::default_window(&self.config.model));
-        let limit = crate::ai::budget::input_limit(window, self.output_reserve())?;
+        let window = self.capacity.window;
+        let limit = self.capacity.input(window, self.output_reserve())?;
         Ok((
             crate::ai::budget::input_tokens(&self.config.model, &payload),
             limit,
@@ -345,7 +404,9 @@ impl OpenAiCompatibleProvider {
             messages,
             &crate::ai::time_context::SystemClock,
         );
-        let policies = crate::ai::budget::RequestPolicies::from_context(&messages);
+        let mut policies = crate::ai::budget::RequestPolicies::from_context(&messages);
+        policies.input_cap = self.capacity.input_limit;
+        policies.set_readonly_tools(tools.into_iter().flatten());
         let request = OpenAiRequest {
             model: self.config.model.clone(),
             messages: messages
@@ -359,8 +420,6 @@ impl OpenAiCompatibleProvider {
                 })
                 .collect(),
             temperature: self.config.temperature,
-            // 输出上限不再来自 provider 设置：配置里的 max_tokens 仅作为
-            // 兼容旧库的遗留字段，不再有设置入口；None 时按模型族系统默认。
             max_tokens: Some(self.output_reserve() as u32),
             tools: tools
                 .filter(|tools| !tools.is_empty())
@@ -376,9 +435,9 @@ impl OpenAiCompatibleProvider {
         &self,
         messages: Vec<ContextMessage>,
         tools: Option<&[ToolSpec]>,
-        observer: Option<&mut dyn FnMut(ProviderEvent<'_>) -> Result<()>>,
+        observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
     ) -> Result<AiReply> {
-        let (mut payload, mut policies) = self.request_parts(messages, tools)?;
+        let (payload, policies) = self.request_parts(messages, tools)?;
 
         let url = format!(
             "{}/chat/completions",
@@ -386,90 +445,16 @@ impl OpenAiCompatibleProvider {
         );
 
         let output = self.output_reserve();
-        let mut window = self
-            .config
-            .context_window
-            .map(|v| v as usize)
-            .unwrap_or_else(|| crate::ai::budget::default_window(&self.config.model));
-        if let Some(observer) = observer {
-            return streaming::generate(
-                &self.config,
-                &url,
-                payload,
-                policies,
-                window,
-                output,
-                observer,
-            );
-        }
-        let mut retry = false;
-        let response = loop {
-            policies.fit(&self.config.model, &mut payload, window, output)?;
-            let response = self
-                .client
-                .post(&url)
-                .header("Authorization", format!("Bearer {}", self.config.api_key))
-                .json(&payload)
-                .send()
-                .context("Failed to send request to AI provider")?;
-            if response.status().is_success() {
-                break response;
-            }
-            let status = response.status();
-            let body = response.text().unwrap_or_default();
-            let code = serde_json::from_str::<Value>(&body)
-                .ok()
-                .and_then(|v| v["error"]["code"].as_str().map(str::to_owned));
-            if !retry
-                && status.as_u16() == 400
-                && code.as_deref() == Some("context_length_exceeded")
-            {
-                let used = crate::ai::budget::input_tokens(&self.config.model, &payload);
-                window = (used + output).min(window) / 2;
-                retry = true;
-                continue;
-            }
-            anyhow::bail!(
-                "AI provider returned error {}",
-                provider_error_body(status, &body)
-            );
-        };
-
-        let ai_response: OpenAiResponse = response
-            .json()
-            .context("Failed to parse AI provider response")?;
-
-        let message = ai_response
-            .choices
-            .first()
-            .map(|c| &c.message)
-            .context("AI provider returned no choices")?;
-        let finish_reason = ai_response
-            .choices
-            .first()
-            .and_then(|c| c.finish_reason.clone());
-
-        let content = message.content.clone().unwrap_or_default();
-        let tool_calls = response_message_tool_calls(message);
-
-        let usage = ai_response.usage.map(|u| TokenUsage {
-            prompt_tokens: u.prompt_tokens.unwrap_or(0),
-            completion_tokens: u.completion_tokens.unwrap_or(0),
-            total_tokens: u
-                .total_tokens
-                .unwrap_or_else(|| u.prompt_tokens.unwrap_or(0) + u.completion_tokens.unwrap_or(0)),
-            prompt_cached_tokens: u
-                .prompt_cache_hit_tokens
-                .or_else(|| u.prompt_tokens_details.and_then(|d| d.cached_tokens)),
-        });
-
-        Ok(AiReply {
-            content,
-            tool_calls,
-            model: ai_response.model,
-            usage,
-            reasoning_content: message.reasoning_content.clone(),
-            finish_reason,
-        })
+        let window = self.capacity.window;
+        streaming::generate(
+            &self.config,
+            &url,
+            payload,
+            policies,
+            window,
+            output,
+            self.capacity,
+            observer,
+        )
     }
 }

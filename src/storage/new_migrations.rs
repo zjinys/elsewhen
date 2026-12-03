@@ -47,8 +47,7 @@ fn migrations() -> Result<Migrations<'static>> {
     Ok(Migrations::from_directory(&MIGRATION_DIR)?)
 }
 
-pub(crate) fn initialize(connection: &mut Connection) -> Result<()> {
-    crate::storage::knowledge_language::register_connection_capability(connection)?;
+pub(crate) fn repair_known_schema_drift(connection: &mut Connection) -> Result<()> {
     let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version == 74 {
         // An early v74 was already installed before its SQL gained this
@@ -63,6 +62,113 @@ pub(crate) fn initialize(connection: &mut Connection) -> Result<()> {
         }
         tx.commit()?;
     }
+    if version >= 97 {
+        // An early v97 was already applied before `attempts` and `error` were
+        // added to `knowledge_synthesis_checkpoints`. Repair that drift
+        // idempotently without touching existing checkpoint rows.
+        let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let has_attempts: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('knowledge_synthesis_checkpoints') WHERE name='attempts')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_attempts {
+            tx.execute_batch(
+                "ALTER TABLE knowledge_synthesis_checkpoints ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        }
+        let has_error: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('knowledge_synthesis_checkpoints') WHERE name='error')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_error {
+            tx.execute_batch("ALTER TABLE knowledge_synthesis_checkpoints ADD COLUMN error TEXT;")?;
+        }
+        tx.commit()?;
+    }
+    if version >= 108 {
+        let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let has_enabled: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('conversation_history_exclusions') WHERE name='enabled')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_enabled {
+            tx.execute_batch(
+                "ALTER TABLE conversation_history_exclusions ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1));",
+            )?;
+        }
+        tx.commit()?;
+    }
+    if version >= 109 {
+        let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let has_glossary: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('translation_artifacts') WHERE name='glossary_json')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !has_glossary {
+            tx.execute_batch(
+                "ALTER TABLE translation_artifacts ADD COLUMN glossary_json TEXT NOT NULL DEFAULT '[]';",
+            )?;
+        }
+        tx.commit()?;
+    }
+    if version >= 111 {
+        let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        for (name, definition) in [
+            ("owner", "TEXT"),
+            ("provider_basis", "TEXT"),
+            ("physical_requests", "INTEGER NOT NULL DEFAULT 0"),
+            ("reserved_tokens", "INTEGER NOT NULL DEFAULT 0"),
+            ("prompt_tokens", "INTEGER"),
+            ("completion_tokens", "INTEGER"),
+            ("cached_tokens", "INTEGER"),
+            ("metrics_json", "TEXT"),
+        ] {
+            let present: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info('chat_compaction_attempts') WHERE name=?1)",
+                [name],
+                |row| row.get(0),
+            )?;
+            if !present {
+                tx.execute_batch(&format!(
+                    "ALTER TABLE chat_compaction_attempts ADD COLUMN {name} {definition};"
+                ))?;
+            }
+        }
+        for (table, name, definition) in [
+            (
+                "conversation_page_marks",
+                "revoked",
+                "INTEGER NOT NULL DEFAULT 0 CHECK(revoked IN (0,1))",
+            ),
+            (
+                "chat_summary_nodes",
+                "protected_json",
+                "TEXT NOT NULL DEFAULT '[]'",
+            ),
+        ] {
+            let present: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name=?2)",
+                [table, name],
+                |row| row.get(0),
+            )?;
+            if !present {
+                tx.execute_batch(&format!(
+                    "ALTER TABLE {table} ADD COLUMN {name} {definition};"
+                ))?;
+            }
+        }
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+pub(crate) fn initialize(connection: &mut Connection) -> Result<()> {
+    crate::storage::knowledge_language::register_connection_capability(connection)?;
+    repair_known_schema_drift(connection)?;
     migrations()?.to_latest(connection)?;
     Ok(())
 }

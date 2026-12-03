@@ -23,6 +23,41 @@ class AcceptanceGateTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 2)
         connect.assert_not_called()
 
+    def test_sealed_named_credential_stops_before_network_or_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "synthetic.db"
+            database.touch()
+            connection = MagicMock()
+            connection.__enter__.return_value.execute.return_value.fetchone.side_effect = [
+                ("openai-compatible", "https://synthetic.invalid/v1", "synthetic-model",
+                 "", 0.2, 1024, 32768, "named_secret:synthetic"),
+                (None, b"sealed"),
+            ]
+            argv = [str(SCRIPT), "--provider-db", str(database), "--allow-live-model"]
+            with patch("sys.argv", argv), patch("sqlite3.connect", return_value=connection), \
+                    patch("http.server.ThreadingHTTPServer") as server, \
+                    patch("urllib.request.urlopen") as upstream, patch("subprocess.run") as run:
+                with self.assertRaises(SystemExit) as raised:
+                    runpy.run_path(str(SCRIPT), run_name="__main__")
+            self.assertIn("sealed", str(raised.exception))
+            server.assert_not_called()
+            upstream.assert_not_called()
+            run.assert_not_called()
+
+    def test_existing_evaluation_artifact_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "previous.jsonl"
+            output.write_text("saved response\n")
+            argv = [str(SCRIPT), "--provider-db", "unused.db", "--allow-live-model",
+                    "--memory-eval-output", str(output)]
+            with patch("sys.argv", argv), patch("sqlite3.connect") as connect, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as raised:
+                    runpy.run_path(str(SCRIPT), run_name="__main__")
+            self.assertEqual(raised.exception.code, 2)
+            connect.assert_not_called()
+            self.assertEqual(output.read_text(), "saved response\n")
+
     def test_filters_share_one_cap_and_report_local_rejections(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "synthetic.db"
@@ -30,7 +65,7 @@ class AcceptanceGateTests(unittest.TestCase):
             connection = MagicMock()
             connection.__enter__.return_value.execute.return_value.fetchone.return_value = (
                 "openai-compatible", "https://synthetic.invalid/v1", "synthetic-model",
-                "synthetic-key", 0.2, 8192, 65536,
+                "synthetic-key", 0.2, 8192, 65536, "database",
             )
             handlers = []
             invocations = []

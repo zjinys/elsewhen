@@ -10,6 +10,50 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `dto_from_active`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
 
+Future<void> saveProviderCapabilities({
+  required String providerId,
+  ProviderCapabilitiesDto? capabilities,
+  required String revisionToken,
+}) => RustLib.instance.api.crateApiProviderConfigSaveProviderCapabilities(
+  providerId: providerId,
+  capabilities: capabilities,
+  revisionToken: revisionToken,
+);
+
+Future<ProviderCapabilitiesDto?> getProviderCapabilities({
+  required String providerId,
+}) => RustLib.instance.api.crateApiProviderConfigGetProviderCapabilities(
+  providerId: providerId,
+);
+
+Future<List<ProviderRequestDiagnosticDto>> listProviderRequestDiagnostics({
+  required String providerId,
+}) => RustLib.instance.api.crateApiProviderConfigListProviderRequestDiagnostics(
+  providerId: providerId,
+);
+
+Future<ContextBudgetPreferencesDto> getContextBudgetPreferences() =>
+    RustLib.instance.api.crateApiProviderConfigGetContextBudgetPreferences();
+
+Future<void> saveContextBudgetPreferences({
+  required ContextBudgetPreferencesDto preferences,
+}) => RustLib.instance.api.crateApiProviderConfigSaveContextBudgetPreferences(
+  preferences: preferences,
+);
+
+Future<String?> localCredentialInstallation() =>
+    RustLib.instance.api.crateApiProviderConfigLocalCredentialInstallation();
+
+Future<void> restoreLocalCredentials({
+  required String installation,
+  required PlatformInt64 protectedRevision,
+  required List<int> key,
+}) => RustLib.instance.api.crateApiProviderConfigRestoreLocalCredentials(
+  installation: installation,
+  protectedRevision: protectedRevision,
+  key: key,
+);
+
 /// Get active AI provider info
 Future<String?> getAiProvider() =>
     RustLib.instance.api.crateApiProviderConfigGetAiProvider();
@@ -138,4 +182,145 @@ class AiProviderConfigDto {
           maxTokens == other.maxTokens &&
           contextWindow == other.contextWindow &&
           revisionToken == other.revisionToken;
+}
+
+class ContextBudgetPreferencesDto {
+  final PlatformInt64? triggerPercent;
+  final PlatformInt64? historyTarget;
+  final PlatformInt64? toolResultLimit;
+
+  const ContextBudgetPreferencesDto({
+    this.triggerPercent,
+    this.historyTarget,
+    this.toolResultLimit,
+  });
+
+  @override
+  int get hashCode =>
+      triggerPercent.hashCode ^
+      historyTarget.hashCode ^
+      toolResultLimit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ContextBudgetPreferencesDto &&
+          runtimeType == other.runtimeType &&
+          triggerPercent == other.triggerPercent &&
+          historyTarget == other.historyTarget &&
+          toolResultLimit == other.toolResultLimit;
+}
+
+class ProviderCapabilitiesDto {
+  final PlatformInt64? contextWindow;
+  final PlatformInt64? inputLimit;
+  final PlatformInt64? outputLimit;
+  final bool? reasoningInOutput;
+  final String source;
+  final String reference;
+  final String verifiedAt;
+  final String expiresAt;
+
+  const ProviderCapabilitiesDto({
+    this.contextWindow,
+    this.inputLimit,
+    this.outputLimit,
+    this.reasoningInOutput,
+    required this.source,
+    required this.reference,
+    required this.verifiedAt,
+    required this.expiresAt,
+  });
+
+  @override
+  int get hashCode =>
+      contextWindow.hashCode ^
+      inputLimit.hashCode ^
+      outputLimit.hashCode ^
+      reasoningInOutput.hashCode ^
+      source.hashCode ^
+      reference.hashCode ^
+      verifiedAt.hashCode ^
+      expiresAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderCapabilitiesDto &&
+          runtimeType == other.runtimeType &&
+          contextWindow == other.contextWindow &&
+          inputLimit == other.inputLimit &&
+          outputLimit == other.outputLimit &&
+          reasoningInOutput == other.reasoningInOutput &&
+          source == other.source &&
+          reference == other.reference &&
+          verifiedAt == other.verifiedAt &&
+          expiresAt == other.expiresAt;
+}
+
+class ProviderRequestDiagnosticDto {
+  final String requestId;
+  final String executionId;
+  final String? runId;
+  final String providerId;
+  final String model;
+  final String status;
+  final String? errorKind;
+  final PlatformInt64 startedAt;
+  final PlatformInt64? attempt;
+  final String? attemptStatus;
+  final String? trigger;
+  final String? budgetJson;
+  final String? usageJson;
+
+  const ProviderRequestDiagnosticDto({
+    required this.requestId,
+    required this.executionId,
+    this.runId,
+    required this.providerId,
+    required this.model,
+    required this.status,
+    this.errorKind,
+    required this.startedAt,
+    this.attempt,
+    this.attemptStatus,
+    this.trigger,
+    this.budgetJson,
+    this.usageJson,
+  });
+
+  @override
+  int get hashCode =>
+      requestId.hashCode ^
+      executionId.hashCode ^
+      runId.hashCode ^
+      providerId.hashCode ^
+      model.hashCode ^
+      status.hashCode ^
+      errorKind.hashCode ^
+      startedAt.hashCode ^
+      attempt.hashCode ^
+      attemptStatus.hashCode ^
+      trigger.hashCode ^
+      budgetJson.hashCode ^
+      usageJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderRequestDiagnosticDto &&
+          runtimeType == other.runtimeType &&
+          requestId == other.requestId &&
+          executionId == other.executionId &&
+          runId == other.runId &&
+          providerId == other.providerId &&
+          model == other.model &&
+          status == other.status &&
+          errorKind == other.errorKind &&
+          startedAt == other.startedAt &&
+          attempt == other.attempt &&
+          attemptStatus == other.attemptStatus &&
+          trigger == other.trigger &&
+          budgetJson == other.budgetJson &&
+          usageJson == other.usageJson;
 }

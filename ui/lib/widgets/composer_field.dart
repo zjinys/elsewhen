@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/content_font.dart';
+import '../theme/design_tokens.dart';
 import 'app_pressable.dart';
 
 /// 统一输入条（胶囊形 composer）：左侧语境图标、中间输入框、右侧发送键。
@@ -94,12 +95,18 @@ class _ComposerFieldState extends State<ComposerField> {
           end: 6,
         ),
         decoration: BoxDecoration(
-          // 对话主场的锚点：常态比周围面板亮一档（surface2），聚焦时再抬升
-          // 一档到 surface3，配合主题强调色聚焦环把视线钉在输入区。
-          color: _focused ? AppTheme.surface3 : AppTheme.surface2,
+          // 深色下常态 surface2、聚焦抬升到 surface3；浅色下保持纯白 surface1
+          // 与清晰边界，避免聚焦时底色反倒变灰暗。
+          color: AppTheme.brightness == Brightness.dark
+              ? (_focused ? AppTheme.surface3 : AppTheme.surface2)
+              : AppTheme.surface1,
           borderRadius: BorderRadius.circular(ComposerField.radius),
           border: Border.all(
-            color: _focused ? AppTheme.accentPrimary : AppTheme.surface3,
+            color: _focused
+                ? AppTheme.accentPrimary
+                : (AppTheme.brightness == Brightness.dark
+                      ? AppTheme.surface3
+                      : AppTheme.boundaryColor),
             width: _focused ? 1.5 : 1,
           ),
           boxShadow: _focused
@@ -111,13 +118,7 @@ class _ComposerFieldState extends State<ComposerField> {
                     spreadRadius: 1.5,
                   ),
                 ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.10),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+              : ShadowTokens.level1(AppTheme.brightness == Brightness.dark),
         ),
         child: ValueListenableBuilder<TextEditingValue>(
           valueListenable: widget.controller,
@@ -151,6 +152,11 @@ class _ComposerFieldState extends State<ComposerField> {
                       hintText: widget.hintText,
                       hintStyle: effectiveHintStyle,
                       border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      filled: false,
                       contentPadding: const EdgeInsetsDirectional.only(
                         start: 2,
                         end: 6,
@@ -202,9 +208,7 @@ class ComposerSendButton extends StatelessWidget {
     final enabled = onPressed != null;
     // 空文本（dimmed）保持透明内嵌在胶囊内部，不画突兀的深色圆形底；
     // 有文字时点亮为醒目的品牌强调色实心圆，发送引导极度清晰。
-    final bg = !enabled || dimmed
-        ? Colors.transparent
-        : AppTheme.accentPrimary;
+    final bg = !enabled || dimmed ? Colors.transparent : AppTheme.accentPrimary;
     // 转圈时把前景提亮一档：禁用态的中性底上，textTertiary 的弧线几乎看不见。
     final fg = !enabled || dimmed
         ? (spinning ? AppTheme.textSecondary : AppTheme.textTertiary)

@@ -54,7 +54,7 @@ impl Fixture {
             std::env::temp_dir().join(format!("elsewhen-provider-sealed-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let master = ContentKey::generate().unwrap().to_bytes();
-        let store = Store::open(&dir.join("test.db"))
+        let store = Store::open(&dir.join("elsewhen.db"))
             .unwrap()
             .with_provider_master(master);
         let vault = store
@@ -560,6 +560,121 @@ fn unconfigured_master_key_read_reports_a_domain_error_not_rusqlite_text() {
         text.contains("sync_not_configured"),
         "同步未配置时应返回领域错误 sync_not_configured，实际漏出：{text}"
     );
+}
+
+#[test]
+fn inactive_peers_do_not_lock_local_ai_or_authorize_sync() {
+    let _guard = crate::config::test_env_guard();
+    crate::config::unpin();
+    let fixture = Fixture::new(true);
+    let config = crate::config::AppConfig::pin(fixture.dir.to_str()).unwrap();
+    fixture.save("profile", "synthetic");
+    let vault = fixture
+        .store
+        .load_sync_vault("installation", &fixture.master, 1)
+        .unwrap();
+    let signed = fixture
+        .store
+        .initialize_sync_authority(vault.device(), vault.identity())
+        .unwrap();
+    let locked = Store::open(&fixture.store.path).unwrap();
+    assert!(
+        locked
+            .list_ai_provider_configs_for_runtime()
+            .unwrap_err()
+            .to_string()
+            .starts_with("provider_key_locked")
+    );
+    let mut roster = signed.roster;
+    roster.revision += 1;
+    for index in 0..6 {
+        let mut member = roster.members[0].clone();
+        member.active = false;
+        member.device.device_id = format!("retired-device-{index}");
+        member.device.stream_id = format!("retired-stream-{index}");
+        member.device.signing_key = DeviceIdentity::generate().unwrap().public_key();
+        roster.members.push(member);
+    }
+    roster
+        .members
+        .sort_by(|left, right| left.device.device_id.cmp(&right.device.device_id));
+    let signature = vault
+        .identity()
+        .sign_membership(&serde_json::to_vec(&roster).unwrap())
+        .unwrap();
+    let historical = serde_json::json!({"roster": roster, "signature": signature});
+    fixture
+        .store
+        .connection
+        .execute(
+            "UPDATE sync_authority SET signed_roster=?1 WHERE singleton=1",
+            [serde_json::to_vec(&historical).unwrap()],
+        )
+        .unwrap();
+    assert_eq!(
+        locked
+            .current_signed_roster()
+            .unwrap()
+            .unwrap()
+            .roster
+            .members
+            .len(),
+        7
+    );
+    assert!(
+        locked
+            .restore_local_credentials("other", 1, fixture.master)
+            .is_err()
+    );
+    assert!(
+        locked
+            .restore_local_credentials("installation", 2, fixture.master)
+            .is_err()
+    );
+    assert!(
+        locked
+            .restore_local_credentials("installation", 1, [0; 32])
+            .is_err()
+    );
+    assert!(locked.list_ai_provider_configs_for_runtime().is_err());
+    locked
+        .restore_local_credentials("installation", 1, fixture.master)
+        .unwrap();
+    crate::sync::runtime::lock(&config);
+    let reopened = Store::open(&config.database_path).unwrap();
+    assert_eq!(
+        reopened.list_ai_provider_configs_for_runtime().unwrap()[0].api_key,
+        "synthetic"
+    );
+    assert!(!crate::sync::runtime::unlocked(&config, 1));
+    assert!(
+        crate::sync::runtime::background_guard(&config, &reopened)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        crate::sync::runtime::network::tick(&config)
+            .unwrap()
+            .is_none()
+    );
+    let processing = crate::sync::runtime::local_processing_guard(&config, &reopened)
+        .unwrap()
+        .unwrap();
+    assert!(
+        crate::sync::runtime::local_processing_guard(&config, &reopened)
+            .unwrap()
+            .is_none()
+    );
+    drop(processing);
+    assert_eq!(
+        reopened
+            .export_provider_bundle("revision", None)
+            .unwrap_err()
+            .to_string(),
+        "sync_runtime_locked"
+    );
+    crate::config::unpin();
+    assert!(reopened.list_ai_provider_configs_for_runtime().is_err());
 }
 
 /// C12 后续（卡片「未配置 Key」警告）：`list_ai_provider_configs` 的

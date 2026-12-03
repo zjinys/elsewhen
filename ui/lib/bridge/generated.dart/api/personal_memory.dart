@@ -4,60 +4,42 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
-import 'chat_proposals.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `store`
 
-Future<String> listPersonalMemories({
-  required String filterJson,
-  required int offset,
-  required int limit,
-}) => RustLib.instance.api.crateApiPersonalMemoryListPersonalMemories(
-  filterJson: filterJson,
-  offset: offset,
-  limit: limit,
-);
-
-Future<String> getPersonalMemoryDetail({required String claimId}) => RustLib
-    .instance
-    .api
-    .crateApiPersonalMemoryGetPersonalMemoryDetail(claimId: claimId);
+Future<String> getPersonalMemory() =>
+    RustLib.instance.api.crateApiPersonalMemoryGetPersonalMemory();
 
 Future<void> editPersonalMemory({
-  required String claimId,
-  required PlatformInt64 expectedVersion,
+  required String expectedRevision,
   required String content,
 }) => RustLib.instance.api.crateApiPersonalMemoryEditPersonalMemory(
-  claimId: claimId,
-  expectedVersion: expectedVersion,
+  expectedRevision: expectedRevision,
   content: content,
 );
 
-Future<ChatProposalDto> preparePersonalMemoryAction({
-  required String claimId,
-  required PlatformInt64 expectedVersion,
-  required String detailToken,
-  required String argsJson,
-}) => RustLib.instance.api.crateApiPersonalMemoryPreparePersonalMemoryAction(
-  claimId: claimId,
-  expectedVersion: expectedVersion,
-  detailToken: detailToken,
-  argsJson: argsJson,
+Future<void> forgetPersonalMemory({
+  required String expectedRevision,
+  required String paragraphId,
+}) => RustLib.instance.api.crateApiPersonalMemoryForgetPersonalMemory(
+  expectedRevision: expectedRevision,
+  paragraphId: paragraphId,
 );
 
-Future<ChatDecisionDto> decidePersonalMemoryAction({
-  required ChatReviewRequest request,
-  required bool accept,
-}) => RustLib.instance.api.crateApiPersonalMemoryDecidePersonalMemoryAction(
-  request: request,
-  accept: accept,
+Future<void> restorePersonalMemory({
+  required String expectedRevision,
+  required String paragraphId,
+}) => RustLib.instance.api.crateApiPersonalMemoryRestorePersonalMemory(
+  expectedRevision: expectedRevision,
+  paragraphId: paragraphId,
 );
 
-Future<String> inspectPersonalMemoryMaintenance({
+Future<String> getMessageMemoryUsage({
   required String conversationId,
-}) =>
-    RustLib.instance.api.crateApiPersonalMemoryInspectPersonalMemoryMaintenance(
-      conversationId: conversationId,
-    );
+  required String messageId,
+}) => RustLib.instance.api.crateApiPersonalMemoryGetMessageMemoryUsage(
+  conversationId: conversationId,
+  messageId: messageId,
+);

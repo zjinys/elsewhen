@@ -351,9 +351,9 @@ fn english_fixed_contract_retains_machine_protocol_and_approval_boundaries() {
         "[工具调用]",
         "[规则提议]",
         "[规则本质]",
-        "[事件 #123]",
-        "[知识页 slug]",
-        "[工具:xxx]",
+        "short original excerpt",
+        "[knowledge-page slug]",
+        "[tool:xxx]",
         "save_wiki_revision",
         "save_as=derivative",
     ] {

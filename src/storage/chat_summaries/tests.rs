@@ -26,10 +26,12 @@ fn node(store: &Store, conversation: &str) -> SummaryNode {
     let spans: Vec<_> = messages
         .iter()
         .map(|message| HistorySpan {
+            source: HistorySource::Message,
             message_id: message.id.clone(),
             start_char: 0,
             end_char: message.content.chars().count(),
             message_basis: message_basis(message),
+            gap: None,
         })
         .collect();
     SummaryNode {
@@ -38,6 +40,7 @@ fn node(store: &Store, conversation: &str) -> SummaryNode {
         basis_hash: content_hash(&serde_json::to_string(&spans).unwrap()),
         spans,
         children: vec![],
+        protected: vec![],
         strategy: "test-v1".into(),
         provider_basis: "provider-v1".into(),
         model: Some("fixture-model".into()),
@@ -52,6 +55,82 @@ fn node(store: &Store, conversation: &str) -> SummaryNode {
         completion_tokens: None,
         elapsed_ms: 2,
     }
+}
+
+#[test]
+fn summary_rejects_revoked_evidence_without_changing_message() {
+    let (_temp, store, conversation) = fixture();
+    let message = store
+        .send_message(&conversation, "assistant", "历史结论", None)
+        .unwrap();
+    store
+        .upsert_wiki_page(
+            &crate::storage::WikiPageDraft {
+                slug: "source/checkpoint".into(),
+                kind: "source".into(),
+                title: "source".into(),
+                summary: String::new(),
+                content_md: "原始依据".into(),
+                tags: Vec::new(),
+                source_event_ids: Vec::new(),
+                status: "active".into(),
+                reason: "test".into(),
+                source_url: Some("https://example.com/source".into()),
+            },
+            crate::storage::ContentPolicy::Always,
+        )
+        .unwrap();
+    let page = store.get_wiki_page("source/checkpoint").unwrap().unwrap();
+    let citation =
+        crate::knowledge::select::citation_for_page_explicit(&store, &page, "test".into(), 100)
+            .unwrap()
+            .unwrap();
+    let dependencies = store.capture_context_evidence(&[citation]).unwrap();
+    let transaction = store.begin_write_transaction().unwrap();
+    store
+        .bind_context_evidence("message", &message, &dependencies)
+        .unwrap();
+    transaction.unwrap().commit().unwrap();
+    let summary = node(&store, &conversation);
+    store.commit_summary_node(&summary).unwrap();
+    let context = crate::ai::memory::prepare_uncompressed_context(&conversation, &store).unwrap();
+    assert_eq!(
+        context
+            .iter()
+            .find(|entry| entry.content == "历史结论")
+            .unwrap()
+            .evidence_dependencies,
+        dependencies
+    );
+    assert!(
+        store
+            .summary_node_by_id(&conversation, &summary.id)
+            .unwrap()
+            .is_some()
+    );
+    store
+        .connection
+        .execute(
+            "UPDATE wiki_pages SET opinion='reject' WHERE id=?1",
+            [&page.id],
+        )
+        .unwrap();
+    assert!(
+        store
+            .summary_node_by_id(&conversation, &summary.id)
+            .is_err()
+    );
+    assert_eq!(
+        store.message_content(&message).unwrap().as_deref(),
+        Some("历史结论")
+    );
+    let context = crate::ai::memory::prepare_uncompressed_context(&conversation, &store).unwrap();
+    assert!(!context.iter().any(|entry| entry.content == "历史结论"));
+    assert!(
+        context
+            .iter()
+            .any(|entry| entry.content.contains("来源已失效"))
+    );
 }
 
 #[test]

@@ -414,8 +414,6 @@ pub fn get_message_chain(message_id: String) -> Result<Vec<MessageDto>> {
 pub fn generate_reply(
     conversation_id: String,
     provider_type: Option<String>,
-    memory_type: Option<String>,
-    memory_window_size: Option<u32>,
 ) -> Result<String> {
     let config = crate::config::AppConfig::load()?;
     let store = Store::open(&config.database_path)?;
@@ -426,19 +424,9 @@ pub fn generate_reply(
         _ => anyhow::bail!("Unsupported provider type"),
     };
 
-    let memory = match memory_type.as_deref().unwrap_or("sliding_window") {
-        "simple" => crate::ai::MemoryType::Simple {
-            max_messages: memory_window_size.unwrap_or(10) as usize,
-        },
-        "sliding_window" => crate::ai::MemoryType::SlidingWindow {
-            max_tokens: memory_window_size.unwrap_or(0) as usize,
-        },
-        _ => anyhow::bail!("Unsupported memory type"),
-    };
-
     let conv_config = crate::ai::ConversationConfig {
         provider_type: provider,
-        memory_type: memory,
+        memory_type: crate::ai::MemoryType::SlidingWindow,
     };
 
     crate::ai::generate_conversation_reply(&conversation_id, &store, Some(conv_config))
@@ -470,4 +458,16 @@ pub fn get_daily_token_usage(days: u32) -> Result<Vec<DailyTokenUsageDto>> {
             call_count: d.call_count,
         })
         .collect())
+}
+
+/// Read-only, version-bound original evidence for an in-app history citation.
+pub fn read_episodic_history(
+    target_conversation_id: String,
+    conversation_id: String,
+    anchor_message_id: String,
+    expected_source_version: String,
+    start_char: u32,
+) -> Result<String> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    Ok(crate::ai::memory::episodic::read(&store,&target_conversation_id,&serde_json::json!({"conversation_id":conversation_id,"anchor_message_id":anchor_message_id,"expected_source_version":expected_source_version,"start_char":start_char,"max_chars":2400,"before":1,"after":1}))?.to_string())
 }

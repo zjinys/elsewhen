@@ -40,7 +40,12 @@ fn system_prompt_no_longer_carries_rule_corpus() {
     let (store, conversation_id, path) = setup_store();
     let rule_text = "和大型企业的人沟通重要事项必须留痕";
     store
-        .add_rule(rule_text, crate::storage::RuleStatus::Active, None)
+        .add_rule_with_essence(
+            rule_text,
+            crate::storage::RuleStatus::Active,
+            None,
+            Some("独有语义标签"),
+        )
         .unwrap();
     let prompt = system_prompt_of(&store, &conversation_id);
     // 规则库解耦瘦身：基座只播报规模与查询入口，规则原文不随对话注入
@@ -49,6 +54,7 @@ fn system_prompt_no_longer_carries_rule_corpus() {
         prompt.contains("个人规则库现有 1 条生效规则"),
         "实际:\n{prompt}"
     );
+    assert!(!prompt.contains("独有语义标签"));
     assert!(prompt.contains("list_rules"), "应指名查询工具");
     assert!(
         !prompt.contains(rule_text),

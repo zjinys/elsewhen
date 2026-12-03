@@ -65,9 +65,28 @@ impl Store {
         if let Some(key) = self.provider_master {
             return Ok(key);
         }
-        let revision = self.local_vault_revision()?;
-        crate::sync::runtime::provider_master(&self.path, revision)
-            .context("provider_key_locked（请先在设置→数据中解锁本机同步密钥）")
+        let (installation, revision) = self.local_vault_basis()?;
+        crate::config::local_credentials(&self.path, &installation, revision)
+            .or_else(|| crate::sync::runtime::provider_master(&self.path, revision))
+            .context("provider_key_locked（请检查本机系统密钥库）")
+    }
+
+    pub(crate) fn restore_local_credentials(
+        &self,
+        installation: &str,
+        revision: i64,
+        master: [u8; 32],
+    ) -> Result<()> {
+        let vault = self.load_sync_vault(installation, &master, revision)?;
+        ensure!(
+            vault.revision == revision,
+            "local_credentials_revision_changed"
+        );
+        ensure!(
+            crate::config::remember_local_credentials(&self.path, installation, revision, master),
+            "local_credentials_database_changed"
+        );
+        Ok(())
     }
     fn provider_key_context(&self, id: &str) -> Result<Vec<u8>> {
         let (url, kind): (String, String) = self.connection.query_row(

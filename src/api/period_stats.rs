@@ -288,15 +288,8 @@ pub fn generate_daily_review(date: String) -> Result<DailyReviewResult> {
     let Some(provider_config) = store.active_ai_provider_config()? else {
         return Ok(DailyReviewResult::NoProvider);
     };
-    let provider = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
-        base_url: provider_config.base_url,
-        api_key: provider_config.api_key,
-        model: provider_config.model,
-        temperature: provider_config.temperature as f32,
-        max_tokens: None,
-        context_window: None,
-    })?;
-    generate_daily_review_with_provider(&store, date, &provider)
+    let provider = crate::ai::provider::configured_provider(&store, &provider_config, None)?;
+    generate_daily_review_with_provider(&store, date, provider.as_ref())
 }
 
 pub(crate) fn generate_daily_review_with_provider(

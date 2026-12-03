@@ -64,21 +64,12 @@ pub fn create_page_mark(conversation_id: String, boundary_message_id: String) ->
         "{}|{}|{}|{}",
         config.id, config.base_url, config.model, config.temperature
     ));
-    let provider = crate::ai::provider::OpenAiCompatibleProvider::new(
-        crate::ai::provider::OpenAiCompatibleConfig {
-            base_url: config.base_url.clone(),
-            api_key: config.api_key.clone(),
-            model: config.model.clone(),
-            temperature: config.temperature as f32,
-            max_tokens: None,
-            context_window: None,
-        },
-    )?;
+    let provider = crate::ai::provider::configured_provider(&store, &config, None)?;
     crate::ai::summary::generate_page_mark(
         &store,
         &conversation_id,
         &boundary_message_id,
-        &provider,
+        provider.as_ref(),
         &config.name,
         &provider_basis,
         &config.model,

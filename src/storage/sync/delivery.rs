@@ -80,6 +80,13 @@ impl Store {
             "sync_snapshot_key_version_invalid"
         );
         let tx = self.begin_write_transaction()?;
+        loop {
+            self.flush_reading_artifact_sync()?;
+            let pending:bool=self.connection.query_row("SELECT EXISTS(SELECT 1 FROM memory_sync_dirty UNION ALL SELECT 1 FROM translation_sync_dirty)",[],|r|r.get(0))?;
+            if !pending {
+                break;
+            }
+        }
         let identity = self.sync_identity()?.context("sync_not_initialized")?;
         let active: bool = self.connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM sync_members WHERE device_id=?1 AND active=1)",
@@ -90,6 +97,13 @@ impl Store {
             active && recipient != identity.device_id,
             "sync_snapshot_recipient_not_authorized"
         );
+        let current: Option<String> = self.connection.query_row(
+            "SELECT id FROM sync_snapshot_exports WHERE recipient_device_id=?1 AND recovery_pending=1",
+            [recipient], |r|r.get(0),
+        ).optional()?;
+        if let Some(current) = current {
+            ensure!(current == id, "sync_snapshot_recovery_transfer_mismatch");
+        }
         // Complete encrypted caches are independent of newer source writes.
         // Legacy uncached exports still need the clock fence: reconstructing
         // them from a newer view would splice two different snapshot versions.
@@ -169,20 +183,6 @@ impl Store {
                 blob_index: blob_index.max(0) as u64,
                 blob_id,
             });
-        }
-        // A claimed re-snapshot (v30) may only be built under the request's
-        // current id: an id rotated after re-flagging can never be satisfied
-        // by an export built for the older request.
-        let expected_request: Option<String> = self
-            .connection
-            .query_row(
-                "SELECT snapshot_id FROM sync_resnapshot_requests WHERE device_id=?1",
-                [recipient],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if let Some(expected) = expected_request {
-            ensure!(expected == id, "sync_snapshot_resnapshot_request_mismatch");
         }
         // Pin the recipient's starting application watermark to the LOCAL
         // stream frontier at snapshot-build time. The exported snapshot contains
@@ -377,7 +377,20 @@ impl Store {
         let identity = self.sync_identity()?.context("sync_not_initialized")?;
         let mut frontiers = std::collections::BTreeMap::new();
         frontiers.insert(identity.stream_id.clone(), watermark);
-        self.mark_member_snapshotted(peer, &frontiers)?;
+        let current: Option<String> = self.connection.query_row(
+            "SELECT id FROM sync_snapshot_exports WHERE recipient_device_id=?1 AND recovery_pending=1", [peer], |r|r.get(0),
+        ).optional()?;
+        let flagged: bool = self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sync_member_state WHERE device_id=?1 AND needs_resnapshot=1)",
+            [peer], |r|r.get(0),
+        )?;
+        if current.as_deref() == Some(id) || (current.is_none() && !flagged) {
+            self.mark_member_snapshotted(peer, &frontiers)?;
+        }
+        self.connection.execute(
+            "UPDATE sync_snapshot_exports SET recovery_pending=0 WHERE id=?1",
+            [id],
+        )?;
         if let Some(tx) = tx {
             tx.commit()?;
         }

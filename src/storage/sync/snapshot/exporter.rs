@@ -22,6 +22,13 @@ impl SnapshotExporter {
             "sync_snapshot_key_version_invalid"
         );
         source.require_local_sync_membership()?;
+        loop {
+            source.flush_reading_artifact_sync()?;
+            let dirty:bool=source.connection.query_row("SELECT EXISTS(SELECT 1 FROM memory_sync_dirty UNION ALL SELECT 1 FROM translation_sync_dirty)",[],|r|r.get(0))?;
+            if !dirty {
+                break;
+            }
+        }
         source.ensure_sync_provider_baseline()?;
         let dirty: bool = source.connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM sync_provider_dirty)",
@@ -44,6 +51,8 @@ impl SnapshotExporter {
         view.connection.pragma_update(None, "query_only", true)?;
         view.connection.execute_batch("BEGIN DEFERRED")?;
         let identity = view.sync_identity()?.context("sync_not_initialized")?;
+        let artifacts_dirty:bool=view.connection.query_row("SELECT EXISTS(SELECT 1 FROM memory_sync_dirty UNION ALL SELECT 1 FROM translation_sync_dirty)",[],|r|r.get(0))?;
+        ensure!(!artifacts_dirty, "sync_snapshot_artifact_capture_pending");
         // The dirty check belongs to the same pinned read view as the provider
         // rows. A settings edit may commit between opening the view and pinning it.
         let dirty: bool = view.connection.query_row(
@@ -117,8 +126,12 @@ impl SnapshotExporter {
                 );
                 // Validate the typed schema at the source too. Never forward SQL
                 // names or arbitrary object structures from a source database.
-                let _: Record = serde_json::from_str(&json)
-                    .map_err(|_| anyhow::anyhow!("sync_snapshot_source_record_invalid"))?;
+                let _: Record = serde_json::from_str(&json).map_err(|error| {
+                    anyhow::anyhow!(
+                        "sync_snapshot_source_record_invalid table={} error={error}",
+                        self.table
+                    )
+                })?;
                 self.cursor = cursor;
                 return Ok(Some(json.into_bytes()));
             }

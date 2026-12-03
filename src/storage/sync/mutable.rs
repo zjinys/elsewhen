@@ -28,6 +28,7 @@ fn todo_record_from_row(
     note: Option<String>,
     created_at: String,
     updated_at: String,
+    discussion_page_id: Option<String>,
 ) -> TodoRecord {
     TodoRecord {
         id,
@@ -38,6 +39,7 @@ fn todo_record_from_row(
         reminder: reminder != 0,
         related_event_id,
         related_wiki_slug,
+        discussion_page_id,
         note,
         created_at,
         updated_at,
@@ -101,7 +103,7 @@ impl Store {
     fn sync_todo_record(&self, id: &str) -> Result<Option<TodoRecord>> {
         self.connection
             .query_row(
-                "SELECT id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at \
+                "SELECT id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at,discussion_page_id \
                  FROM todos WHERE id=?1",
                 [id],
                 |r| {
@@ -117,6 +119,7 @@ impl Store {
                         r.get(8)?,
                         r.get(9)?,
                         r.get(10)?,
+                        r.get(11)?,
                     ))
                 },
             )
@@ -177,11 +180,14 @@ impl Store {
     fn sync_rule_record(&self, id: &str) -> Result<Option<RuleRecord>> {
         self.connection
             .query_row(
-                "SELECT id,content,status,conversation_id,essence,created_at,updated_at \
+                "SELECT id,content,status,conversation_id,essence,created_at,updated_at,check_scope='always',trigger_scene,trigger_keywords \
                  FROM rules WHERE id=?1",
                 [id],
                 |r| {
                     Ok(RuleRecord {
+                        always_check: r.get(7)?,
+                        trigger_scene: r.get(8)?,
+                        trigger_keywords: r.get(9)?,
                         id: r.get(0)?,
                         content: r.get(1)?,
                         status: r.get(2)?,
@@ -453,11 +459,11 @@ impl Store {
             return Ok(Apply::Applied);
         }
         let changed = self.connection.execute(
-            "INSERT INTO todos(id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at) \
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) \
+            "INSERT INTO todos(id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at,discussion_page_id) \
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) \
              ON CONFLICT(id) DO UPDATE SET title=excluded.title,status=excluded.status,priority=excluded.priority, \
              due_at=excluded.due_at,reminder=excluded.reminder,related_event_id=excluded.related_event_id,related_wiki_slug=excluded.related_wiki_slug, \
-             note=excluded.note,updated_at=excluded.updated_at",
+             note=excluded.note,updated_at=excluded.updated_at,discussion_page_id=excluded.discussion_page_id",
             params![
                 todo.id,
                 todo.title,
@@ -469,7 +475,8 @@ impl Store {
                 todo.related_wiki_slug,
                 todo.note,
                 todo.created_at,
-                todo.updated_at
+                todo.updated_at,
+                todo.discussion_page_id
             ],
         )?;
         ensure!(changed == 1, "sync_todo_apply_failed");
@@ -712,11 +719,18 @@ impl Store {
             self.sync_set_head("rule", &rule.id, &op.op_id, true)?;
             return Ok(Apply::Applied);
         }
+        self.upsert_synced_rule(rule)?;
+        self.sync_set_head("rule", &rule.id, &op.op_id, false)?;
+        Ok(Apply::Applied)
+    }
+
+    pub(super) fn upsert_synced_rule(&self, rule: &RuleRecord) -> Result<()> {
         self.connection.execute(
-            "INSERT INTO rules(id,content,status,conversation_id,essence,created_at,updated_at) \
-             VALUES(?1,?2,?3,?4,?5,?6,?7) \
+            "INSERT INTO rules(id,content,status,conversation_id,essence,created_at,updated_at,check_scope,trigger_scene,trigger_keywords) \
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) \
              ON CONFLICT(id) DO UPDATE SET content=excluded.content,status=excluded.status, \
-             conversation_id=excluded.conversation_id,essence=excluded.essence,updated_at=excluded.updated_at",
+             conversation_id=excluded.conversation_id,essence=excluded.essence,updated_at=excluded.updated_at, \
+             check_scope=excluded.check_scope,trigger_scene=excluded.trigger_scene,trigger_keywords=excluded.trigger_keywords",
             params![
                 rule.id,
                 rule.content,
@@ -724,11 +738,10 @@ impl Store {
                 rule.conversation_id,
                 rule.essence,
                 rule.created_at,
-                rule.updated_at
+                rule.updated_at, if rule.always_check { "always" } else { "contextual" }, rule.trigger_scene, rule.trigger_keywords
             ],
         )?;
-        self.sync_set_head("rule", &rule.id, &op.op_id, false)?;
-        Ok(Apply::Applied)
+        Ok(())
     }
 }
 

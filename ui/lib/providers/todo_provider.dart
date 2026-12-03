@@ -8,3 +8,18 @@ final todosProvider = FutureProvider<List<Todo>>((ref) async {
   final bridge = ref.read(storageRepositoryProvider) as RustBridgeRepository;
   return await bridge.listTodos();
 });
+
+final discussionTodoProvider = FutureProvider.family<Todo?, String>((
+  ref,
+  id,
+) async {
+  ref.watch(todosProvider);
+  final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+  return repo.getDiscussionTodo(id);
+});
+
+final taskDiscussionHistoryProvider = FutureProvider((ref) async {
+  ref.watch(todosProvider);
+  final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+  return repo.listWikiPages(kind: 'work_item');
+});

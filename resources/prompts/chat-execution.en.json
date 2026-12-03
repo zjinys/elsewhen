@@ -24,7 +24,7 @@
     "variables": []
   },
   "search_deferred": {
-    "text": "The current user explicitly requested web search. Search is configured, but web_search is not yet loaded. First call enable_tools with skills=[\"web_search\"], then call web_search on the next round and cite the actual sources.",
+    "text": "Web search is enabled in this application. Its tools load on demand; absence from the current tool list does not mean no internet capability. When external facts need verification, call enable_tools with skills=[\"web-search\"], then web_search and fetch_page as needed. Do not claim search is unavailable without checking tool results. Configuration does not guarantee connectivity: distinguish disabled, missing credentials, request failure and no results. Respect explicit requests not to search; local records and ordinary conversation do not require web searches.",
     "variables": []
   },
   "search_timely": {

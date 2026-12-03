@@ -15,21 +15,83 @@ impl Tool for ListRulesTool {
         "list_rules"
     }
     fn description(&self) -> &'static str {
-        "列出个人规则库中已生效的全部经验规则。在用户分享踩坑/教训/心得类经历、或回复需要对照既有经验规范时调用；规则库原文不随对话注入，需要时再查。"
+        "分页读取生效规则。每次返回一条规则的原文或片段；next_cursor 非空时将其原样传入 cursor 续读。"
     }
     fn parameters_schema(&self) -> Value {
-        json!({"type":"object","properties":{},"additionalProperties":false})
+        json!({"type":"object","properties":{"cursor":{"type":"string"}},"additionalProperties":false})
     }
-    fn run(&self, _args: &Value, ctx: &ToolContext) -> Result<String> {
-        let rules = ctx.store.list_active_rules()?;
-        if rules.is_empty() {
-            return Ok("规则库为空".to_string());
+    fn minimum_result_tokens(&self) -> usize {
+        512
+    }
+    fn run(&self, args: &Value, ctx: &ToolContext) -> Result<String> {
+        let entries = ctx
+            .store
+            .list_active_rules()?
+            .into_iter()
+            .map(|rule| (rule.id, rule.content))
+            .collect();
+        list_fragment("active_rules", "active", entries, args, ctx)
+    }
+}
+
+/// Return a version-bound character range of one entry within the serialized result budget.
+pub(super) fn list_fragment(
+    field: &str,
+    scope: &str,
+    mut entries: Vec<(String, String)>,
+    args: &Value,
+    ctx: &ToolContext,
+) -> Result<String> {
+    use crate::storage::knowledge::content_hash;
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let versions: Vec<_> = entries
+        .iter()
+        .map(|(id, text)| (id, content_hash(text)))
+        .collect();
+    let snapshot = content_hash(&serde_json::to_string(&(field, scope, &versions))?);
+    let (index, start) = match args.get("cursor") {
+        None => (0, 0),
+        Some(cursor) => {
+            let (version, index, start): (String, usize, usize) =
+                serde_json::from_str(cursor.as_str().context("invalid list cursor")?)
+                    .context("invalid list cursor")?;
+            anyhow::ensure!(
+                version == snapshot,
+                "stale cursor: list changed; restart without cursor"
+            );
+            anyhow::ensure!(index < entries.len(), "invalid list cursor index");
+            (index, start)
         }
-        let mut out = String::from("已生效的个人规则：\n");
-        for r in rules {
-            out.push_str(&format!("- {}\n", r.content));
+    };
+    let Some((id, text)) = entries.get(index) else {
+        return Ok(json!({(field):[],"entry_count":0,"next_cursor":null}).to_string());
+    };
+    let total = text.chars().count();
+    anyhow::ensure!(
+        start < total || (total == 0 && start == 0),
+        "invalid list cursor offset"
+    );
+    let (budget, model) = ctx.runtime.result_budget.unwrap_or((1260, "unknown"));
+    let mut count = (total - start).min(budget.saturating_mul(4).max(1));
+    loop {
+        let end = start + count;
+        let next = if end < total {
+            Some((index, end))
+        } else if index + 1 < entries.len() {
+            Some((index + 1, 0))
+        } else {
+            None
+        };
+        let cursor = next.map(|(i, pos)| json!([snapshot, i, pos]).to_string());
+        let content: String = text.chars().skip(start).take(count).collect();
+        let out = json!({(field):[{"id":id,"body_hash":versions[index].1,
+                "start":start,"end":end,"total":total,"content":content}],"entry_count":entries.len(),"next_cursor":cursor})
+        .to_string();
+        if crate::ai::budget::text_tokens(model, &json!(out).to_string()) <= budget {
+            return Ok(out);
         }
-        Ok(out)
+        anyhow::ensure!(count > 1, "list fragment cannot fit result budget");
+        count /= 2;
     }
 }
 
@@ -48,7 +110,8 @@ impl Tool for ListWikiPagesTool {
             "properties":{
                 "kind":{"type":"string","description":"页面类型，可选。已知类型：topic/source/insight/principle/method/case/relationship/decision/habit/project/asset/constraint"},
                 "limit":{"type":"integer","minimum":1,"maximum":20,"description":"本批条数，默认 10，最多 20"},
-                "offset":{"type":"integer","minimum":0,"description":"跳过的匹配页面数，默认 0；续读用返回的 next_offset"}
+                "offset":{"type":"integer","minimum":0,"description":"跳过的匹配页面数，默认 0；续读用返回的 next_offset"},
+                "cursor":{"type":"string","description":"版本化续读位置，原样传入返回的 cursor"}
             },
             "additionalProperties":false
         })
@@ -56,45 +119,90 @@ impl Tool for ListWikiPagesTool {
     fn run(&self, args: &Value, ctx: &ToolContext) -> Result<String> {
         let kind = arg_str_opt(args, "kind");
         let limit = arg_i64(args, "limit", 10).clamp(1, 20);
-        let offset = arg_i64(args, "offset", 0).max(0);
-        let (total, pages) = ctx
-            .store
-            .list_wiki_directory(kind.as_deref(), limit, offset)?;
-        if total == 0 {
-            return Ok("知识库暂无页面".to_string());
+        let cursor: Option<(i64, Option<String>, i64)> = args
+            .get("cursor")
+            .map(|v| {
+                serde_json::from_str(v.as_str().context("invalid wiki directory cursor")?)
+                    .map_err(anyhow::Error::from)
+            })
+            .transpose()?;
+        let offset = cursor
+            .as_ref()
+            .map_or_else(|| arg_i64(args, "offset", 0).max(0), |v| v.2);
+        let (version, total, pages) =
+            ctx.store
+                .list_wiki_directory(kind.as_deref(), limit, offset)?;
+        if let Some((expected, filter, _)) = cursor {
+            anyhow::ensure!(
+                expected == version && filter == kind && offset >= 0,
+                "stale wiki directory cursor"
+            );
         }
-        let next_offset = offset.saturating_add(pages.len() as i64);
-        let mut out = format!(
-            "知识库共 {total} 页匹配，本批 {} 页（offset={offset}）：\n",
-            pages.len()
-        );
-        for p in pages {
-            let status = if p.status == "active" {
-                ""
+        let render = |count: usize| {
+            if total == 0 {
+                return "知识库暂无页面".to_string();
+            }
+            let next_offset = offset.saturating_add(count as i64);
+            let mut out = format!(
+                "知识库共 {total} 页匹配，本批 {} 页（offset={offset}）：\n",
+                count
+            );
+            for p in pages.iter().take(count) {
+                let status = if p.status == "active" {
+                    ""
+                } else {
+                    "（非 active）"
+                };
+                out.push_str(&format!(
+                    "- {}（{}，slug: {}）{status}：{}\n",
+                    directory_excerpt(&p.title, 100),
+                    p.kind,
+                    p.slug,
+                    directory_excerpt(&p.summary, 80)
+                ));
+            }
+            if next_offset < total && next_offset > offset {
+                let cursor = json!([version, kind, next_offset]);
+                out.push_str(&format!("目录尚未列完；继续调用 list_wiki_pages，保持 kind 过滤，传入 cursor={cursor} 和 limit={limit}（next_offset={next_offset}）。\n"));
             } else {
-                "（非 active）"
-            };
-            out.push_str(&format!(
-                "- {}（{}，slug: {}）{status}：{}\n",
-                directory_excerpt(&p.title, 100),
-                p.kind,
-                p.slug,
-                directory_excerpt(&p.summary, 80)
-            ));
-        }
-        if next_offset < total && next_offset > offset {
-            out.push_str(&format!("目录尚未列完；继续调用 list_wiki_pages，保持 kind 过滤，传入 next_offset 对应的 offset={next_offset} 和 limit={limit}。\n"));
-        } else {
-            out.push_str("目录已到末尾。\n");
-        }
-        out.push_str("以上仅为目录摘要截选，不是页面全文；按主题查找请用 search_knowledge_base，读取全文片段请用 get_wiki_page。\n");
-        // 预防：模型常拿本列表的 slug 直接当 save_knowledge_draft 的来源，
-        // 被证据校验拒绝后又圆谎说已保存。在此提前声明限制。
-        out.push_str(
-            "（注意：以上 slug 仅供查看页面用；要作为 save_knowledge_draft 的 source_slugs，\n\
+                out.push_str("目录已到末尾。\n");
+            }
+            out.push_str("以上仅为目录摘要截选，不是页面全文；按主题查找请用 search_knowledge_base，读取全文片段请用 get_wiki_page。\n");
+            // 预防：模型常拿本列表的 slug 直接当 save_knowledge_draft 的来源，
+            // 被证据校验拒绝后又圆谎说已保存。在此提前声明限制。
+            out.push_str(
+                "（注意：以上 slug 仅供查看页面用；要作为 save_knowledge_draft 的 source_slugs，\n\
              必须先 search_knowledge_base 或 get_wiki_page 把该页提供给当前对话。）",
-        );
-        Ok(out)
+            );
+            out
+        };
+        let mut count = pages.len();
+        loop {
+            let out = render(count);
+            let fits = ctx.runtime.result_budget.is_none_or(|(tokens, model)| {
+                crate::ai::budget::text_tokens(model, &Value::String(out.clone()).to_string())
+                    <= tokens
+            });
+            if fits {
+                return Ok(out);
+            }
+            if count <= 1 {
+                let receipt = format!(
+                    "Directory omitted: result budget. No pages read. offset={offset}, total={total}"
+                );
+                anyhow::ensure!(
+                    ctx.runtime.result_budget.is_none_or(|(tokens, model)| {
+                        crate::ai::budget::text_tokens(
+                            model,
+                            &Value::String(receipt.clone()).to_string(),
+                        ) <= tokens
+                    }),
+                    "wiki_directory_result_budget_insufficient"
+                );
+                return Ok(receipt);
+            }
+            count -= 1;
+        }
     }
 }
 
@@ -281,7 +389,7 @@ impl Tool for SearchKnowledgeBaseTool {
         "search_knowledge_base"
     }
     fn description(&self) -> &'static str {
-        "在知识库页面、个人事件记录与当前会话历史讨论中按关键词搜索，返回相关片段；shared_history 仅来自已明确批准给当前会话的有向源快照，不含未来消息。按 history_instructions 核对范围、来源角色与有效性（知识页带 slug，用户记录带日期和原文片段；不要展示 event_id、snapshot_id 等内部 ID）。\
+        "在知识库页面、个人事件记录与当前会话历史讨论中按关键词搜索，返回相关片段；跨会话讨论请用 search_conversations 和 read_conversation_turns。按 history_instructions 核对范围、来源角色与有效性（知识页带 slug，用户记录带日期和原文片段；不要展示 event_id、snapshot_id 等内部 ID）。\
          涉及用户过往细节或约定时先检索，闲聊不必检索。"
     }
     fn parameters_schema(&self) -> Value {
@@ -289,6 +397,7 @@ impl Tool for SearchKnowledgeBaseTool {
             "type":"object",
             "properties":{
                 "query":{"type":"string","description":"搜索关键词，必填"},
+                "cursor":{"type":"string","description":"Pass next_cursor to continue the ranked page matches."},
                 "alternate_queries":{"type":"array","maxItems":3,"items":{"type":"string"},"description":"可选的最多3种同义／概念改写或跨语言关键词，保持同一问题，扩大召回后核对适用条件"},
                 "limit":{"type":"integer","description":"最多返回条数，默认 5"}
             },
@@ -305,9 +414,37 @@ impl Tool for SearchKnowledgeBaseTool {
             anyhow::ensure!(alternates.len() <= 3, "knowledge_query_limit");
             queries.extend(alternates);
         }
-        let mut hits =
-            crate::knowledge::select::select_knowledge_variants(ctx.store, &queries, 4000)?;
-        hits.truncate(limit);
+        let ranked =
+            crate::knowledge::select::select_knowledge_variants(ctx.store, &queries, 12000)?;
+        let version = crate::storage::knowledge::content_hash(
+            &json!([
+                queries,
+                ranked
+                    .iter()
+                    .map(|hit| (
+                        &hit.citation.page_slug,
+                        &hit.citation.content_hash,
+                        &hit.generated_summary,
+                        hit.hit_offset
+                    ))
+                    .collect::<Vec<_>>()
+            ])
+            .to_string(),
+        );
+        let offset = match args.get("cursor") {
+            None => 0,
+            Some(raw) => {
+                let (basis, offset): (String, usize) =
+                    serde_json::from_str(raw.as_str().context("invalid search cursor")?)?;
+                anyhow::ensure!(
+                    basis == version && offset < ranked.len(),
+                    "stale search cursor"
+                );
+                offset
+            }
+        };
+        let total = ranked.len();
+        let hits: Vec<_> = ranked.into_iter().skip(offset).take(limit).collect();
         let warnings = crate::knowledge::negative::select_warnings(ctx.store, &queries, 1600)?;
         let events = crate::knowledge::recall::event_excerpts(ctx.store, &queries, limit, None)?;
         // 命中页的篇幅超过本轮读得完的量时给一个确定性的指路（只看结果数据，
@@ -338,17 +475,24 @@ impl Tool for SearchKnowledgeBaseTool {
             crate::ai::memory::history::search(ctx.store, ctx.conversation_id, &queries, &[])
                 .ok()
                 .flatten();
-        let shared_history =
-            crate::ai::memory::history::search_shared(ctx.store, ctx.conversation_id, &queries)
-                .unwrap_or_default();
-        let history_instructions = if history.is_some() || !shared_history.is_empty() {
+        let history_instructions = if history.is_some() {
             ctx.store
                 .render_context_instruction("history_recall", &[])
                 .ok()
         } else {
             None
         };
-        let mut result = json!({"knowledge_candidates":candidates,"knowledge_reading":reading,"knowledge_warnings":warnings,"events":events,"conversation_history":history,"shared_history":shared_history,"history_instructions":history_instructions});
+        let mut result = json!({"knowledge_candidates":candidates,"knowledge_reading":reading,"knowledge_warnings":warnings,"events":events,"conversation_history":history,"history_instructions":history_instructions});
+        let continuation = |returned: usize| {
+            (offset + returned < total).then(|| json!([version, offset + returned]).to_string())
+        };
+        result["candidate_start"] = offset.into();
+        result["candidate_count"] = total.into();
+        result["next_cursor"] = json!(continuation(
+            result["knowledge_candidates"]
+                .as_array()
+                .map_or(0, Vec::len)
+        ));
         if heavy {
             result["suggest"] = "synthesize_knowledge".into();
         }
@@ -358,19 +502,55 @@ impl Tool for SearchKnowledgeBaseTool {
                 &Value::String(result.to_string()).to_string(),
             ) > tokens
             {
-                if result["shared_history"]
-                    .as_array_mut()
-                    .and_then(|items| items.pop())
-                    .is_some()
-                {
-                    result["history_omitted_by_budget"] = true.into();
-                } else if !result["conversation_history"].is_null() {
+                if !result["conversation_history"].is_null() {
                     result["conversation_history"] = Value::Null;
                     result["history_omitted_by_budget"] = true.into();
                 } else if !result["history_instructions"].is_null() {
                     result["history_instructions"] = Value::Null;
                 } else {
-                    break;
+                    // Remove complete records, never truncate serialized JSON. Keep
+                    // reading metadata paired with the candidates that survive.
+                    let mut removed = false;
+                    for key in ["events", "knowledge_warnings", "knowledge_candidates"] {
+                        if key == "knowledge_candidates"
+                            && result[key].as_array().is_some_and(|a| a.len() == 1)
+                        {
+                            let item = &mut result[key][0];
+                            let text = item["excerpt"].as_str().unwrap_or("");
+                            if text.chars().count() > 1 {
+                                let shorter =
+                                    crate::knowledge::shorten(text, text.chars().count() / 2);
+                                let slug =
+                                    item["page_slug"].as_str().unwrap_or_default().to_owned();
+                                item["excerpt"] = shorter.into();
+                                result["knowledge_reading"][&slug]["coverage"] = "excerpt".into();
+                                result["omitted_by_budget"] = true.into();
+                                removed = true;
+                                break;
+                            }
+                        }
+                        if let Some(item) = result[key].as_array_mut().and_then(|items| items.pop())
+                        {
+                            if key == "knowledge_candidates" {
+                                result["next_cursor"] = json!(continuation(
+                                    result["knowledge_candidates"]
+                                        .as_array()
+                                        .map_or(0, Vec::len)
+                                ));
+                                if let Some(slug) = item["page_slug"].as_str() {
+                                    if let Some(reading) =
+                                        result["knowledge_reading"].as_object_mut()
+                                    {
+                                        reading.remove(slug);
+                                    }
+                                }
+                            }
+                            removed = true;
+                            result["omitted_by_budget"] = true.into();
+                            break;
+                        }
+                    }
+                    anyhow::ensure!(removed, "knowledge_result_budget_insufficient");
                 }
             }
         }
@@ -381,19 +561,23 @@ impl Tool for SearchKnowledgeBaseTool {
 /// 跨页综合 / 通读长页：工具内部分批阅读原文，只返回校验过的逐字证据。
 pub(super) struct SynthesizeKnowledgeTool;
 impl Tool for SynthesizeKnowledgeTool {
+    fn minimum_result_tokens(&self) -> usize {
+        crate::knowledge::synthesis::MIN_RESULT_TOKENS
+    }
     fn name(&self) -> &'static str {
         "synthesize_knowledge"
     }
     fn description(&self) -> &'static str {
-        "跨多篇知识页比较、归纳，或通读长页时用：工具内部分批读原文，只返回逐字证据（带页面和字符位置）和未读范围，原文不占对话上下文。会另发最多 6 次模型请求、较慢；简单查找用 search_knowledge_base 和 get_wiki_page。"
+        "跨多篇知识页比较或归纳：默认复用通用页摘要，缺失或过期时先生成并保存，再返回摘要与版本化来源。reading_mode=verify/full 时先补摘要再核对原文。子请求有界并记账；具体原句可用 get_wiki_page 按范围补读。"
     }
     fn parameters_schema(&self) -> Value {
         json!({
             "type":"object",
             "properties":{
                 "question":{"type":"string","description":"要回答的问题，完整复述，必填"},
+                "reading_mode":{"type":"string","enum":["summary","verify","full"],"description":"默认 summary：摘要优先。verify：以 sub_questions 明确具体缺口，每项按相关度定位最多四个来源，每来源最多三个原文窗口、各最多 1200 字符，超额来源和后续命中明确标未读取；未定位则返回未完成。full：用户明确要求通读。缺失/过期摘要均先生成保存。"},
                 "sub_questions":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"string"},"description":"1 至 6 个分析维度或子问题；证据按它们分别提取，写出关键术语"},
-                "page_slugs":{"type":"array","maxItems":8,"items":{"type":"string"},"description":"已知要读的页面 slug，最多 8 个；指定后这些页通读"},
+                "page_slugs":{"type":"array","maxItems":32,"items":{"type":"string"},"description":"已知相关页面 slug，最多 32 个；默认仍先复用摘要，指定 slug 不等于要求通读"},
                 "queries":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"用于找页的检索词，最多 4 条；不给且未指定页面时用 sub_questions 检索"}
             },
             "required":["question","sub_questions"],
@@ -412,7 +596,7 @@ impl Tool for SynthesizeKnowledgeTool {
             .runtime
             .provider
             .context("synthesis_provider_unavailable")?;
-        crate::knowledge::synthesis::synthesize(
+        crate::knowledge::synthesis::summarize_query(
             ctx.store,
             ctx.conversation_id,
             &crate::knowledge::synthesis::Channel {
@@ -426,6 +610,9 @@ impl Tool for SynthesizeKnowledgeTool {
                 page_slugs: strings("page_slugs")?,
                 queries: strings("queries")?,
             },
+            args.get("reading_mode")
+                .and_then(Value::as_str)
+                .unwrap_or("summary"),
         )
     }
 }
@@ -516,17 +703,11 @@ impl Tool for WebSearchTool {
         if hits.is_empty() {
             return Ok(format!("关于「{query}」未检索到结果。"));
         }
-        // 总量封顶，防止超长上下文。
+        // Persist every fetched candidate in the exchange. The shared result
+        // contract projects a bounded receipt when the complete body cannot fit.
         let mut out = format!("关于「{query}」的外网检索结果（{} 条）：\n", hits.len());
-        let mut budget = 3000usize;
         for (i, h) in hits.iter().enumerate() {
-            let entry = format!("{}. {}\n   {}\n   {}\n", i + 1, h.title, h.url, h.snippet);
-            if entry.len() > budget {
-                out.push_str("（结果过多，其余略）\n");
-                break;
-            }
-            budget -= entry.len();
-            out.push_str(&entry);
+            out.push_str(&format!("{}. {}\n   {}\n   {}\n", i + 1, h.title, h.url, h.snippet));
         }
         Ok(out)
     }
@@ -538,7 +719,7 @@ impl Tool for FetchPageTool {
         "fetch_page"
     }
     fn description(&self) -> &'static str {
-        "抓取任意网页/文章 URL 并提取纯文本内容（去除页面噪声），返回前 4000 字。只读取，不写入任何库。"
+        "读取网页正文，保留来源版本；结果过长时按持久回执分页回读，不写入知识库。"
     }
     fn parameters_schema(&self) -> Value {
         json!({
@@ -573,17 +754,17 @@ pub(super) fn fetch_page_plain_text(url: &str) -> Result<String> {
     let html = resp.text().context("读取页面内容失败")?;
     let text = html_to_text(&html);
     let text = text.trim();
-    let chars: Vec<char> = text.chars().collect();
-    let truncated = chars.len() > 4000;
-    let body: String = chars.iter().take(4000).collect();
-    if body.is_empty() {
-        anyhow::bail!("页面没有可读文本内容");
-    }
-    let mut out = format!("页面地址：{url}\n正文：\n{body}");
-    if truncated {
-        out.push_str("\n…（内容过长已截断）");
-    }
-    Ok(out)
+    render_fetched_page(url, text)
+}
+
+fn render_fetched_page(url: &str, text: &str) -> Result<String> {
+    anyhow::ensure!(!text.is_empty(), "页面没有可读文本内容");
+    Ok(json!({
+        "url":url,
+        "content_hash":crate::storage::knowledge::content_hash(text),
+        "total_chars":text.chars().count(),
+        "text":text
+    }).to_string())
 }
 
 /// 极简 HTML → 纯文本：去掉 script/style 与标签，压缩空白
@@ -684,4 +865,13 @@ fn find_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
         }
     }
     None
+}
+
+#[test]
+fn fetched_page_keeps_exact_tail_and_version_for_receipt_readback() {
+    let body = format!("{}末尾例外", "正文".repeat(5000));
+    let value: Value = serde_json::from_str(&render_fetched_page("https://example.test/article", &body).unwrap()).unwrap();
+    assert_eq!(value["text"], body);
+    assert_eq!(value["total_chars"], body.chars().count());
+    assert_eq!(value["content_hash"], crate::storage::knowledge::content_hash(&body));
 }

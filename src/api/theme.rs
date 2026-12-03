@@ -7,7 +7,7 @@ use anyhow::Result;
 /// 后三项为编辑器内容区覆盖层，None = 跟随全局，见两层覆盖模型）
 #[derive(Clone, Debug)]
 pub struct ThemePrefsDto {
-    /// "light" | "dark" | "system"
+    /// "light" | "softDark" | "dark" | "system"
     pub mode: String,
     /// 预设名，如 "amber" | "indigo" | "aqua" | "violet"
     pub preset: String,

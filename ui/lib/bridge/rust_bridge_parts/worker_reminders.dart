@@ -66,6 +66,10 @@ extension RepoWorkerReminders on RustBridgeRepository {
             AiActivity.periodReport,
             () => api.tickPeriodicReports(),
           );
+          if (!_disposed &&
+              reportTick is api.PeriodReportTickResult_CardDelivered) {
+            periodReviewRevision.value++;
+          }
           final String? eventful = switch (reportTick) {
             api.PeriodReportTickResult_Idle() ||
             api.PeriodReportTickResult_NoProvider() => null,
@@ -280,8 +284,11 @@ extension RepoWorkerReminders on RustBridgeRepository {
       }
     } catch (e) {
       if (_disposed) return;
-      lastSyncTickError.value = e.toString();
-      debugPrint('network sync tick failed: $e');
+      final error = e.toString();
+      if (lastSyncTickError.value != error) {
+        debugPrint('network sync tick failed: $error');
+      }
+      lastSyncTickError.value = error;
     }
   }
 
@@ -364,6 +371,7 @@ extension RepoWorkerReminders on RustBridgeRepository {
             status: dto.status,
             createdAt: DateTime.parse(dto.createdAt).toLocal(),
             triggerScene: dto.triggerScene,
+            alwaysCheck: dto.alwaysCheck,
             triggerKeywords: dto.triggerKeywords,
           ),
         )
@@ -379,10 +387,12 @@ extension RepoWorkerReminders on RustBridgeRepository {
     String ruleId, {
     required String triggerScene,
     required List<String> triggerKeywords,
+    required bool alwaysCheck,
   }) => api.setRuleTrigger(
     ruleId: ruleId,
     triggerScene: triggerScene,
     triggerKeywords: triggerKeywords,
+    alwaysCheck: alwaysCheck,
   );
 
   /// 提醒偏好：instant / review_only / off。

@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/analysis_schema.dart';
+import 'api/chat_background_tasks.dart';
 import 'api/chat_proposals.dart';
 import 'api/chat_runs.dart';
 import 'api/companion_flow.dart';
@@ -34,6 +35,7 @@ import 'api/records.dart';
 import 'api/relations.dart';
 import 'api/review_flow.dart';
 import 'api/review_report/detect.dart';
+import 'api/review_report/settings.dart';
 import 'api/review_report/store.dart';
 import 'api/rules.dart';
 import 'api/scout.dart';
@@ -44,6 +46,7 @@ import 'api/sync/join.dart';
 import 'api/sync/repair.dart';
 import 'api/theme.dart';
 import 'api/todos.dart';
+import 'api/translation.dart';
 import 'api/tweet.dart';
 import 'api/user_skills.dart';
 import 'api/web_search.dart';
@@ -120,6 +123,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CompanionRevisitDto dco_decode_box_autoadd_companion_revisit_dto(dynamic raw);
 
   @protected
+  ContextBudgetPreferencesDto
+  dco_decode_box_autoadd_context_budget_preferences_dto(dynamic raw);
+
+  @protected
   ConversationDto dco_decode_box_autoadd_conversation_dto(dynamic raw);
 
   @protected
@@ -188,7 +195,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanningProfileDto dco_decode_box_autoadd_planning_profile_dto(dynamic raw);
 
   @protected
-  ProcessingYieldProofDto dco_decode_box_autoadd_processing_yield_proof_dto(
+  ProviderCapabilitiesDto dco_decode_box_autoadd_provider_capabilities_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ReviewScheduleSettingsDto dco_decode_box_autoadd_review_schedule_settings_dto(
     dynamic raw,
   );
 
@@ -207,7 +219,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int dco_decode_box_autoadd_u_32(dynamic raw);
+  TodoDto dco_decode_box_autoadd_todo_dto(dynamic raw);
 
   @protected
   WikiPageConflictSideDto dco_decode_box_autoadd_wiki_page_conflict_side_dto(
@@ -216,6 +228,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiPageDto dco_decode_box_autoadd_wiki_page_dto(dynamic raw);
+
+  @protected
+  ChatBackgroundTaskDto dco_decode_chat_background_task_dto(dynamic raw);
 
   @protected
   ChatDecisionDto dco_decode_chat_decision_dto(dynamic raw);
@@ -252,6 +267,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContentChatMessageDto dco_decode_content_chat_message_dto(dynamic raw);
+
+  @protected
+  ContextBudgetPreferencesDto dco_decode_context_budget_preferences_dto(
+    dynamic raw,
+  );
 
   @protected
   ConversationDto dco_decode_conversation_dto(dynamic raw);
@@ -469,6 +489,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BatchReviewResult> dco_decode_list_batch_review_result(dynamic raw);
 
   @protected
+  List<ChatBackgroundTaskDto> dco_decode_list_chat_background_task_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<ChatDecisionDto> dco_decode_list_chat_decision_dto(dynamic raw);
 
   @protected
@@ -664,6 +689,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_list_provider_conflict_profile_dto(dynamic raw);
 
   @protected
+  List<ProviderRequestDiagnosticDto>
+  dco_decode_list_provider_request_diagnostic_dto(dynamic raw);
+
+  @protected
   List<ProviderSyncConflictDto> dco_decode_list_provider_sync_conflict_dto(
     dynamic raw,
   );
@@ -752,6 +781,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UserSkillDto> dco_decode_list_user_skill_dto(dynamic raw);
+
+  @protected
+  List<WikiKindCountDto> dco_decode_list_wiki_kind_count_dto(dynamic raw);
 
   @protected
   List<WikiPageConflictDto> dco_decode_list_wiki_page_conflict_dto(dynamic raw);
@@ -872,6 +904,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanDto? dco_decode_opt_box_autoadd_plan_dto(dynamic raw);
 
   @protected
+  ProviderCapabilitiesDto? dco_decode_opt_box_autoadd_provider_capabilities_dto(
+    dynamic raw,
+  );
+
+  @protected
   ScoutSettingsDto? dco_decode_opt_box_autoadd_scout_settings_dto(dynamic raw);
 
   @protected
@@ -887,7 +924,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_sync_invitation_preview_dto(dynamic raw);
 
   @protected
-  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+  TodoDto? dco_decode_opt_box_autoadd_todo_dto(dynamic raw);
 
   @protected
   WikiPageConflictSideDto?
@@ -927,12 +964,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanningProfileDto dco_decode_planning_profile_dto(dynamic raw);
 
   @protected
-  ProcessingYieldProofDto dco_decode_processing_yield_proof_dto(dynamic raw);
-
-  @protected
-  ProcessorHandoffStateDto dco_decode_processor_handoff_state_dto(dynamic raw);
-
-  @protected
   PromptBundleDto dco_decode_prompt_bundle_dto(dynamic raw);
 
   @protected
@@ -947,7 +978,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PromptRevisionDto dco_decode_prompt_revision_dto(dynamic raw);
 
   @protected
+  ProviderCapabilitiesDto dco_decode_provider_capabilities_dto(dynamic raw);
+
+  @protected
   ProviderConflictProfileDto dco_decode_provider_conflict_profile_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ProviderRequestDiagnosticDto dco_decode_provider_request_diagnostic_dto(
     dynamic raw,
   );
 
@@ -969,6 +1008,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RelationDto dco_decode_relation_dto(dynamic raw);
+
+  @protected
+  ReviewScheduleSettingsDto dco_decode_review_schedule_settings_dto(
+    dynamic raw,
+  );
 
   @protected
   RuleDto dco_decode_rule_dto(dynamic raw);
@@ -1097,6 +1141,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WikiExportResultDto dco_decode_wiki_export_result_dto(dynamic raw);
 
   @protected
+  WikiKindCountDto dco_decode_wiki_kind_count_dto(dynamic raw);
+
+  @protected
+  WikiLibraryStatsDto dco_decode_wiki_library_stats_dto(dynamic raw);
+
+  @protected
   WikiPageConflictDto dco_decode_wiki_page_conflict_dto(dynamic raw);
 
   @protected
@@ -1164,6 +1214,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CompanionRevisitDto sse_decode_box_autoadd_companion_revisit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContextBudgetPreferencesDto
+  sse_decode_box_autoadd_context_budget_preferences_dto(
     SseDeserializer deserializer,
   );
 
@@ -1248,7 +1304,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ProcessingYieldProofDto sse_decode_box_autoadd_processing_yield_proof_dto(
+  ProviderCapabilitiesDto sse_decode_box_autoadd_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReviewScheduleSettingsDto sse_decode_box_autoadd_review_schedule_settings_dto(
     SseDeserializer deserializer,
   );
 
@@ -1273,7 +1334,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+  TodoDto sse_decode_box_autoadd_todo_dto(SseDeserializer deserializer);
 
   @protected
   WikiPageConflictSideDto sse_decode_box_autoadd_wiki_page_conflict_side_dto(
@@ -1282,6 +1343,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiPageDto sse_decode_box_autoadd_wiki_page_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChatBackgroundTaskDto sse_decode_chat_background_task_dto(
     SseDeserializer deserializer,
   );
 
@@ -1332,6 +1398,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContentChatMessageDto sse_decode_content_chat_message_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContextBudgetPreferencesDto sse_decode_context_budget_preferences_dto(
     SseDeserializer deserializer,
   );
 
@@ -1617,6 +1688,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ChatBackgroundTaskDto> sse_decode_list_chat_background_task_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ChatDecisionDto> sse_decode_list_chat_decision_dto(
     SseDeserializer deserializer,
   );
@@ -1884,6 +1960,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_list_provider_conflict_profile_dto(SseDeserializer deserializer);
 
   @protected
+  List<ProviderRequestDiagnosticDto>
+  sse_decode_list_provider_request_diagnostic_dto(SseDeserializer deserializer);
+
+  @protected
   List<ProviderSyncConflictDto> sse_decode_list_provider_sync_conflict_dto(
     SseDeserializer deserializer,
   );
@@ -1992,6 +2072,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UserSkillDto> sse_decode_list_user_skill_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WikiKindCountDto> sse_decode_list_wiki_kind_count_dto(
     SseDeserializer deserializer,
   );
 
@@ -2140,6 +2225,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanDto? sse_decode_opt_box_autoadd_plan_dto(SseDeserializer deserializer);
 
   @protected
+  ProviderCapabilitiesDto? sse_decode_opt_box_autoadd_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ScoutSettingsDto? sse_decode_opt_box_autoadd_scout_settings_dto(
     SseDeserializer deserializer,
   );
@@ -2161,7 +2251,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+  TodoDto? sse_decode_opt_box_autoadd_todo_dto(SseDeserializer deserializer);
 
   @protected
   WikiPageConflictSideDto?
@@ -2213,16 +2303,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ProcessingYieldProofDto sse_decode_processing_yield_proof_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  ProcessorHandoffStateDto sse_decode_processor_handoff_state_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   PromptBundleDto sse_decode_prompt_bundle_dto(SseDeserializer deserializer);
 
   @protected
@@ -2241,7 +2321,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ProviderCapabilitiesDto sse_decode_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProviderConflictProfileDto sse_decode_provider_conflict_profile_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderRequestDiagnosticDto sse_decode_provider_request_diagnostic_dto(
     SseDeserializer deserializer,
   );
 
@@ -2271,6 +2361,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RelationDto sse_decode_relation_dto(SseDeserializer deserializer);
+
+  @protected
+  ReviewScheduleSettingsDto sse_decode_review_schedule_settings_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RuleDto sse_decode_rule_dto(SseDeserializer deserializer);
@@ -2439,6 +2534,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WikiKindCountDto sse_decode_wiki_kind_count_dto(SseDeserializer deserializer);
+
+  @protected
+  WikiLibraryStatsDto sse_decode_wiki_library_stats_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WikiPageConflictDto sse_decode_wiki_page_conflict_dto(
     SseDeserializer deserializer,
   );
@@ -2511,6 +2614,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     // Codec=Cst (C-struct based), see doc to use other codecs
     final ptr = wire.cst_new_box_autoadd_companion_revisit_dto();
     cst_api_fill_to_wire_companion_revisit_dto(raw, ptr.ref);
+    return ptr;
+  }
+
+  @protected
+  ffi.Pointer<wire_cst_context_budget_preferences_dto>
+  cst_encode_box_autoadd_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ptr = wire.cst_new_box_autoadd_context_budget_preferences_dto();
+    cst_api_fill_to_wire_context_budget_preferences_dto(raw, ptr.ref);
     return ptr;
   }
 
@@ -2678,13 +2792,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  ffi.Pointer<wire_cst_processing_yield_proof_dto>
-  cst_encode_box_autoadd_processing_yield_proof_dto(
-    ProcessingYieldProofDto raw,
+  ffi.Pointer<wire_cst_provider_capabilities_dto>
+  cst_encode_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto raw,
   ) {
     // Codec=Cst (C-struct based), see doc to use other codecs
-    final ptr = wire.cst_new_box_autoadd_processing_yield_proof_dto();
-    cst_api_fill_to_wire_processing_yield_proof_dto(raw, ptr.ref);
+    final ptr = wire.cst_new_box_autoadd_provider_capabilities_dto();
+    cst_api_fill_to_wire_provider_capabilities_dto(raw, ptr.ref);
+    return ptr;
+  }
+
+  @protected
+  ffi.Pointer<wire_cst_review_schedule_settings_dto>
+  cst_encode_box_autoadd_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ptr = wire.cst_new_box_autoadd_review_schedule_settings_dto();
+    cst_api_fill_to_wire_review_schedule_settings_dto(raw, ptr.ref);
     return ptr;
   }
 
@@ -2728,9 +2853,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  ffi.Pointer<ffi.Uint32> cst_encode_box_autoadd_u_32(int raw) {
+  ffi.Pointer<wire_cst_todo_dto> cst_encode_box_autoadd_todo_dto(TodoDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
-    return wire.cst_new_box_autoadd_u_32(cst_encode_u_32(raw));
+    final ptr = wire.cst_new_box_autoadd_todo_dto();
+    cst_api_fill_to_wire_todo_dto(raw, ptr.ref);
+    return ptr;
   }
 
   @protected
@@ -2812,6 +2939,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     final ans = wire.cst_new_list_batch_review_result(raw.length);
     for (var i = 0; i < raw.length; ++i) {
       cst_api_fill_to_wire_batch_review_result(raw[i], ans.ref.ptr[i]);
+    }
+    return ans;
+  }
+
+  @protected
+  ffi.Pointer<wire_cst_list_chat_background_task_dto>
+  cst_encode_list_chat_background_task_dto(List<ChatBackgroundTaskDto> raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ans = wire.cst_new_list_chat_background_task_dto(raw.length);
+    for (var i = 0; i < raw.length; ++i) {
+      cst_api_fill_to_wire_chat_background_task_dto(raw[i], ans.ref.ptr[i]);
     }
     return ans;
   }
@@ -3482,6 +3620,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  ffi.Pointer<wire_cst_list_provider_request_diagnostic_dto>
+  cst_encode_list_provider_request_diagnostic_dto(
+    List<ProviderRequestDiagnosticDto> raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ans = wire.cst_new_list_provider_request_diagnostic_dto(raw.length);
+    for (var i = 0; i < raw.length; ++i) {
+      cst_api_fill_to_wire_provider_request_diagnostic_dto(
+        raw[i],
+        ans.ref.ptr[i],
+      );
+    }
+    return ans;
+  }
+
+  @protected
   ffi.Pointer<wire_cst_list_provider_sync_conflict_dto>
   cst_encode_list_provider_sync_conflict_dto(
     List<ProviderSyncConflictDto> raw,
@@ -3761,6 +3915,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  ffi.Pointer<wire_cst_list_wiki_kind_count_dto>
+  cst_encode_list_wiki_kind_count_dto(List<WikiKindCountDto> raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ans = wire.cst_new_list_wiki_kind_count_dto(raw.length);
+    for (var i = 0; i < raw.length; ++i) {
+      cst_api_fill_to_wire_wiki_kind_count_dto(raw[i], ans.ref.ptr[i]);
+    }
+    return ans;
+  }
+
+  @protected
   ffi.Pointer<wire_cst_list_wiki_page_conflict_dto>
   cst_encode_list_wiki_page_conflict_dto(List<WikiPageConflictDto> raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
@@ -3985,6 +4150,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  ffi.Pointer<wire_cst_provider_capabilities_dto>
+  cst_encode_opt_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto? raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw == null
+        ? ffi.nullptr
+        : cst_encode_box_autoadd_provider_capabilities_dto(raw);
+  }
+
+  @protected
   ffi.Pointer<wire_cst_scout_settings_dto>
   cst_encode_opt_box_autoadd_scout_settings_dto(ScoutSettingsDto? raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
@@ -4023,9 +4199,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  ffi.Pointer<ffi.Uint32> cst_encode_opt_box_autoadd_u_32(int? raw) {
+  ffi.Pointer<wire_cst_todo_dto> cst_encode_opt_box_autoadd_todo_dto(
+    TodoDto? raw,
+  ) {
     // Codec=Cst (C-struct based), see doc to use other codecs
-    return raw == null ? ffi.nullptr : cst_encode_box_autoadd_u_32(raw);
+    return raw == null ? ffi.nullptr : cst_encode_box_autoadd_todo_dto(raw);
   }
 
   @protected
@@ -4124,8 +4302,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     }
     if (apiObj is AnalysisTriggerResult_Processed) {
       var pre_count = cst_encode_i_64(apiObj.count);
+      var pre_rule_review_changed = cst_encode_bool(apiObj.ruleReviewChanged);
       wireObj.tag = 1;
       wireObj.kind.Processed.count = pre_count;
+      wireObj.kind.Processed.rule_review_changed = pre_rule_review_changed;
       return;
     }
   }
@@ -4187,6 +4367,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ffi.Pointer<wire_cst_companion_revisit_dto> wireObj,
   ) {
     cst_api_fill_to_wire_companion_revisit_dto(apiObj, wireObj.ref);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_box_autoadd_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto apiObj,
+    ffi.Pointer<wire_cst_context_budget_preferences_dto> wireObj,
+  ) {
+    cst_api_fill_to_wire_context_budget_preferences_dto(apiObj, wireObj.ref);
   }
 
   @protected
@@ -4318,11 +4506,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  void cst_api_fill_to_wire_box_autoadd_processing_yield_proof_dto(
-    ProcessingYieldProofDto apiObj,
-    ffi.Pointer<wire_cst_processing_yield_proof_dto> wireObj,
+  void cst_api_fill_to_wire_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto apiObj,
+    ffi.Pointer<wire_cst_provider_capabilities_dto> wireObj,
   ) {
-    cst_api_fill_to_wire_processing_yield_proof_dto(apiObj, wireObj.ref);
+    cst_api_fill_to_wire_provider_capabilities_dto(apiObj, wireObj.ref);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_box_autoadd_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto apiObj,
+    ffi.Pointer<wire_cst_review_schedule_settings_dto> wireObj,
+  ) {
+    cst_api_fill_to_wire_review_schedule_settings_dto(apiObj, wireObj.ref);
   }
 
   @protected
@@ -4358,6 +4554,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_box_autoadd_todo_dto(
+    TodoDto apiObj,
+    ffi.Pointer<wire_cst_todo_dto> wireObj,
+  ) {
+    cst_api_fill_to_wire_todo_dto(apiObj, wireObj.ref);
+  }
+
+  @protected
   void cst_api_fill_to_wire_box_autoadd_wiki_page_conflict_side_dto(
     WikiPageConflictSideDto apiObj,
     ffi.Pointer<wire_cst_wiki_page_conflict_side_dto> wireObj,
@@ -4371,6 +4575,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ffi.Pointer<wire_cst_wiki_page_dto> wireObj,
   ) {
     cst_api_fill_to_wire_wiki_page_dto(apiObj, wireObj.ref);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_chat_background_task_dto(
+    ChatBackgroundTaskDto apiObj,
+    wire_cst_chat_background_task_dto wireObj,
+  ) {
+    wireObj.id = cst_encode_String(apiObj.id);
+    wireObj.conversation_id = cst_encode_String(apiObj.conversationId);
+    wireObj.conversation_title = cst_encode_String(apiObj.conversationTitle);
+    wireObj.trigger_message_id = cst_encode_String(apiObj.triggerMessageId);
+    wireObj.title = cst_encode_String(apiObj.title);
+    wireObj.status = cst_encode_String(apiObj.status);
+    wireObj.phase = cst_encode_String(apiObj.phase);
+    wireObj.progress_json = cst_encode_String(apiObj.progressJson);
+    wireObj.result_page_slug = cst_encode_opt_String(apiObj.resultPageSlug);
+    wireObj.result_message_id = cst_encode_opt_String(apiObj.resultMessageId);
+    wireObj.error_text = cst_encode_opt_String(apiObj.errorText);
+    wireObj.created_at = cst_encode_String(apiObj.createdAt);
+    wireObj.started_at = cst_encode_opt_String(apiObj.startedAt);
+    wireObj.finished_at = cst_encode_opt_String(apiObj.finishedAt);
+    wireObj.unread = cst_encode_bool(apiObj.unread);
   }
 
   @protected
@@ -4529,6 +4755,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ) {
     wireObj.role = cst_encode_String(apiObj.role);
     wireObj.content = cst_encode_String(apiObj.content);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto apiObj,
+    wire_cst_context_budget_preferences_dto wireObj,
+  ) {
+    wireObj.trigger_percent = cst_encode_opt_box_autoadd_i_64(
+      apiObj.triggerPercent,
+    );
+    wireObj.history_target = cst_encode_opt_box_autoadd_i_64(
+      apiObj.historyTarget,
+    );
+    wireObj.tool_result_limit = cst_encode_opt_box_autoadd_i_64(
+      apiObj.toolResultLimit,
+    );
   }
 
   @protected
@@ -5736,10 +5978,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       wireObj.kind.Detected.deviations = pre_deviations;
       return;
     }
+    if (apiObj is PeriodReportTickResult_CardDelivered) {
+      var pre_period = cst_encode_String(apiObj.period);
+      var pre_period_type = cst_encode_String(apiObj.periodType);
+      var pre_message_id = cst_encode_String(apiObj.messageId);
+      wireObj.tag = 4;
+      wireObj.kind.CardDelivered.period = pre_period;
+      wireObj.kind.CardDelivered.period_type = pre_period_type;
+      wireObj.kind.CardDelivered.message_id = pre_message_id;
+      return;
+    }
     if (apiObj is PeriodReportTickResult_DetectFailed) {
       var pre_report_id = cst_encode_String(apiObj.reportId);
       var pre_error = cst_encode_String(apiObj.error);
-      wireObj.tag = 4;
+      wireObj.tag = 5;
       wireObj.kind.DetectFailed.report_id = pre_report_id;
       wireObj.kind.DetectFailed.error = pre_error;
       return;
@@ -5787,33 +6039,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     wireObj.limits = cst_encode_String(apiObj.limits);
     wireObj.preferences = cst_encode_String(apiObj.preferences);
     wireObj.updated_at = cst_encode_opt_String(apiObj.updatedAt);
-  }
-
-  @protected
-  void cst_api_fill_to_wire_processing_yield_proof_dto(
-    ProcessingYieldProofDto apiObj,
-    wire_cst_processing_yield_proof_dto wireObj,
-  ) {
-    wireObj.dataset_id = cst_encode_String(apiObj.datasetId);
-    wireObj.from_device_id = cst_encode_String(apiObj.fromDeviceId);
-    wireObj.to_device_id = cst_encode_String(apiObj.toDeviceId);
-    wireObj.roster_revision = cst_encode_i_64(apiObj.rosterRevision);
-    wireObj.final_sequence = cst_encode_i_64(apiObj.finalSequence);
-    wireObj.signature = cst_encode_list_prim_u_8_strict(apiObj.signature);
-  }
-
-  @protected
-  void cst_api_fill_to_wire_processor_handoff_state_dto(
-    ProcessorHandoffStateDto apiObj,
-    wire_cst_processor_handoff_state_dto wireObj,
-  ) {
-    wireObj.state = cst_encode_String(apiObj.state);
-    wireObj.from_device_id = cst_encode_opt_String(apiObj.fromDeviceId);
-    wireObj.to_device_id = cst_encode_opt_String(apiObj.toDeviceId);
-    wireObj.final_sequence = cst_encode_opt_box_autoadd_i_64(
-      apiObj.finalSequence,
-    );
-    wireObj.can_confirm = cst_encode_bool(apiObj.canConfirm);
   }
 
   @protected
@@ -5886,6 +6111,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_provider_capabilities_dto(
+    ProviderCapabilitiesDto apiObj,
+    wire_cst_provider_capabilities_dto wireObj,
+  ) {
+    wireObj.context_window = cst_encode_opt_box_autoadd_i_64(
+      apiObj.contextWindow,
+    );
+    wireObj.input_limit = cst_encode_opt_box_autoadd_i_64(apiObj.inputLimit);
+    wireObj.output_limit = cst_encode_opt_box_autoadd_i_64(apiObj.outputLimit);
+    wireObj.reasoning_in_output = cst_encode_opt_box_autoadd_bool(
+      apiObj.reasoningInOutput,
+    );
+    wireObj.source = cst_encode_String(apiObj.source);
+    wireObj.reference = cst_encode_String(apiObj.reference);
+    wireObj.verified_at = cst_encode_String(apiObj.verifiedAt);
+    wireObj.expires_at = cst_encode_String(apiObj.expiresAt);
+  }
+
+  @protected
   void cst_api_fill_to_wire_provider_conflict_profile_dto(
     ProviderConflictProfileDto apiObj,
     wire_cst_provider_conflict_profile_dto wireObj,
@@ -5907,6 +6151,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     wireObj.reachability_hints = cst_encode_list_reachability_hint(
       apiObj.reachabilityHints,
     );
+  }
+
+  @protected
+  void cst_api_fill_to_wire_provider_request_diagnostic_dto(
+    ProviderRequestDiagnosticDto apiObj,
+    wire_cst_provider_request_diagnostic_dto wireObj,
+  ) {
+    wireObj.request_id = cst_encode_String(apiObj.requestId);
+    wireObj.execution_id = cst_encode_String(apiObj.executionId);
+    wireObj.run_id = cst_encode_opt_String(apiObj.runId);
+    wireObj.provider_id = cst_encode_String(apiObj.providerId);
+    wireObj.model = cst_encode_String(apiObj.model);
+    wireObj.status = cst_encode_String(apiObj.status);
+    wireObj.error_kind = cst_encode_opt_String(apiObj.errorKind);
+    wireObj.started_at = cst_encode_i_64(apiObj.startedAt);
+    wireObj.attempt = cst_encode_opt_box_autoadd_i_64(apiObj.attempt);
+    wireObj.attempt_status = cst_encode_opt_String(apiObj.attemptStatus);
+    wireObj.trigger = cst_encode_opt_String(apiObj.trigger);
+    wireObj.budget_json = cst_encode_opt_String(apiObj.budgetJson);
+    wireObj.usage_json = cst_encode_opt_String(apiObj.usageJson);
   }
 
   @protected
@@ -5997,10 +6261,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto apiObj,
+    wire_cst_review_schedule_settings_dto wireObj,
+  ) {
+    wireObj.daily_enabled = cst_encode_bool(apiObj.dailyEnabled);
+    wireObj.daily_hour = cst_encode_u_8(apiObj.dailyHour);
+    wireObj.daily_minute = cst_encode_u_8(apiObj.dailyMinute);
+    wireObj.weekly_enabled = cst_encode_bool(apiObj.weeklyEnabled);
+    wireObj.weekly_weekday = cst_encode_u_8(apiObj.weeklyWeekday);
+    wireObj.weekly_hour = cst_encode_u_8(apiObj.weeklyHour);
+    wireObj.weekly_minute = cst_encode_u_8(apiObj.weeklyMinute);
+    wireObj.monthly_enabled = cst_encode_bool(apiObj.monthlyEnabled);
+    wireObj.monthly_day = cst_encode_u_8(apiObj.monthlyDay);
+    wireObj.monthly_hour = cst_encode_u_8(apiObj.monthlyHour);
+    wireObj.monthly_minute = cst_encode_u_8(apiObj.monthlyMinute);
+  }
+
+  @protected
   void cst_api_fill_to_wire_rule_dto(
     RuleDto apiObj,
     wire_cst_rule_dto wireObj,
   ) {
+    wireObj.always_check = cst_encode_bool(apiObj.alwaysCheck);
     wireObj.id = cst_encode_String(apiObj.id);
     wireObj.content = cst_encode_String(apiObj.content);
     wireObj.status = cst_encode_String(apiObj.status);
@@ -6381,6 +6664,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     wireObj.reminder = cst_encode_bool(apiObj.reminder);
     wireObj.related_event_id = cst_encode_opt_String(apiObj.relatedEventId);
     wireObj.related_wiki_slug = cst_encode_opt_String(apiObj.relatedWikiSlug);
+    wireObj.discussion_page_id = cst_encode_opt_String(apiObj.discussionPageId);
     wireObj.note = cst_encode_opt_String(apiObj.note);
     wireObj.created_at = cst_encode_String(apiObj.createdAt);
     wireObj.updated_at = cst_encode_String(apiObj.updatedAt);
@@ -6482,6 +6766,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ) {
     wireObj.out_dir = cst_encode_String(apiObj.outDir);
     wireObj.exported = cst_encode_i_64(apiObj.exported);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_wiki_kind_count_dto(
+    WikiKindCountDto apiObj,
+    wire_cst_wiki_kind_count_dto wireObj,
+  ) {
+    wireObj.kind = cst_encode_String(apiObj.kind);
+    wireObj.count = cst_encode_i_64(apiObj.count);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_wiki_library_stats_dto(
+    WikiLibraryStatsDto apiObj,
+    wire_cst_wiki_library_stats_dto wireObj,
+  ) {
+    wireObj.active_pages = cst_encode_i_64(apiObj.activePages);
+    wireObj.imported_pages = cst_encode_i_64(apiObj.importedPages);
+    wireObj.insight_pages = cst_encode_i_64(apiObj.insightPages);
+    wireObj.network_pages = cst_encode_i_64(apiObj.networkPages);
+    wireObj.derivative_pages = cst_encode_i_64(apiObj.derivativePages);
+    wireObj.archived_pages = cst_encode_i_64(apiObj.archivedPages);
+    wireObj.incubating_pages = cst_encode_i_64(apiObj.incubatingPages);
+    wireObj.total_chars = cst_encode_i_64(apiObj.totalChars);
+    wireObj.kind_counts = cst_encode_list_wiki_kind_count_dto(
+      apiObj.kindCounts,
+    );
   }
 
   @protected
@@ -6671,6 +6982,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_conversation_dto(
     ConversationDto self,
     SseSerializer serializer,
@@ -6770,8 +7087,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_processing_yield_proof_dto(
-    ProcessingYieldProofDto self,
+  void sse_encode_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto self,
     SseSerializer serializer,
   );
 
@@ -6800,7 +7123,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+  void sse_encode_box_autoadd_todo_dto(TodoDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_wiki_page_conflict_side_dto(
@@ -6811,6 +7134,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_wiki_page_dto(
     WikiPageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chat_background_task_dto(
+    ChatBackgroundTaskDto self,
     SseSerializer serializer,
   );
 
@@ -6880,6 +7209,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_content_chat_message_dto(
     ContentChatMessageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto self,
     SseSerializer serializer,
   );
 
@@ -7253,6 +7588,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_chat_background_task_dto(
+    List<ChatBackgroundTaskDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_chat_decision_dto(
     List<ChatDecisionDto> self,
     SseSerializer serializer,
@@ -7589,6 +7930,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_provider_request_diagnostic_dto(
+    List<ProviderRequestDiagnosticDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_provider_sync_conflict_dto(
     List<ProviderSyncConflictDto> self,
     SseSerializer serializer,
@@ -7723,6 +8070,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_user_skill_dto(
     List<UserSkillDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wiki_kind_count_dto(
+    List<WikiKindCountDto> self,
     SseSerializer serializer,
   );
 
@@ -7907,6 +8260,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_scout_settings_dto(
     ScoutSettingsDto? self,
     SseSerializer serializer,
@@ -7931,7 +8290,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_todo_dto(
+    TodoDto? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_wiki_page_conflict_side_dto(
@@ -8000,18 +8362,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_processing_yield_proof_dto(
-    ProcessingYieldProofDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_processor_handoff_state_dto(
-    ProcessorHandoffStateDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_prompt_bundle_dto(
     PromptBundleDto self,
     SseSerializer serializer,
@@ -8036,8 +8386,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_provider_capabilities_dto(
+    ProviderCapabilitiesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_provider_conflict_profile_dto(
     ProviderConflictProfileDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_request_diagnostic_dto(
+    ProviderRequestDiagnosticDto self,
     SseSerializer serializer,
   );
 
@@ -8073,6 +8435,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_relation_dto(RelationDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_rule_dto(RuleDto self, SseSerializer serializer);
@@ -8291,6 +8659,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_wiki_kind_count_dto(
+    WikiKindCountDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wiki_library_stats_dto(
+    WikiLibraryStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wiki_page_conflict_dto(
     WikiPageConflictDto self,
     SseSerializer serializer,
@@ -8431,6 +8811,25 @@ class RustLibWire implements BaseWire {
   late final _cst_new_box_autoadd_companion_revisit_dto =
       _cst_new_box_autoadd_companion_revisit_dtoPtr
           .asFunction<ffi.Pointer<wire_cst_companion_revisit_dto> Function()>();
+
+  ffi.Pointer<wire_cst_context_budget_preferences_dto>
+  cst_new_box_autoadd_context_budget_preferences_dto() {
+    return _cst_new_box_autoadd_context_budget_preferences_dto();
+  }
+
+  late final _cst_new_box_autoadd_context_budget_preferences_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_context_budget_preferences_dto> Function()
+        >
+      >(
+        'frbgen_elsewhen_ui_cst_new_box_autoadd_context_budget_preferences_dto',
+      );
+  late final _cst_new_box_autoadd_context_budget_preferences_dto =
+      _cst_new_box_autoadd_context_budget_preferences_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_context_budget_preferences_dto> Function()
+          >();
 
   ffi.Pointer<wire_cst_conversation_dto>
   cst_new_box_autoadd_conversation_dto() {
@@ -8687,21 +9086,38 @@ class RustLibWire implements BaseWire {
       _cst_new_box_autoadd_planning_profile_dtoPtr
           .asFunction<ffi.Pointer<wire_cst_planning_profile_dto> Function()>();
 
-  ffi.Pointer<wire_cst_processing_yield_proof_dto>
-  cst_new_box_autoadd_processing_yield_proof_dto() {
-    return _cst_new_box_autoadd_processing_yield_proof_dto();
+  ffi.Pointer<wire_cst_provider_capabilities_dto>
+  cst_new_box_autoadd_provider_capabilities_dto() {
+    return _cst_new_box_autoadd_provider_capabilities_dto();
   }
 
-  late final _cst_new_box_autoadd_processing_yield_proof_dtoPtr =
+  late final _cst_new_box_autoadd_provider_capabilities_dtoPtr =
       _lookup<
         ffi.NativeFunction<
-          ffi.Pointer<wire_cst_processing_yield_proof_dto> Function()
+          ffi.Pointer<wire_cst_provider_capabilities_dto> Function()
         >
-      >('frbgen_elsewhen_ui_cst_new_box_autoadd_processing_yield_proof_dto');
-  late final _cst_new_box_autoadd_processing_yield_proof_dto =
-      _cst_new_box_autoadd_processing_yield_proof_dtoPtr
+      >('frbgen_elsewhen_ui_cst_new_box_autoadd_provider_capabilities_dto');
+  late final _cst_new_box_autoadd_provider_capabilities_dto =
+      _cst_new_box_autoadd_provider_capabilities_dtoPtr
           .asFunction<
-            ffi.Pointer<wire_cst_processing_yield_proof_dto> Function()
+            ffi.Pointer<wire_cst_provider_capabilities_dto> Function()
+          >();
+
+  ffi.Pointer<wire_cst_review_schedule_settings_dto>
+  cst_new_box_autoadd_review_schedule_settings_dto() {
+    return _cst_new_box_autoadd_review_schedule_settings_dto();
+  }
+
+  late final _cst_new_box_autoadd_review_schedule_settings_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_review_schedule_settings_dto> Function()
+        >
+      >('frbgen_elsewhen_ui_cst_new_box_autoadd_review_schedule_settings_dto');
+  late final _cst_new_box_autoadd_review_schedule_settings_dto =
+      _cst_new_box_autoadd_review_schedule_settings_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_review_schedule_settings_dto> Function()
           >();
 
   ffi.Pointer<wire_cst_scout_settings_dto>
@@ -8759,16 +9175,16 @@ class RustLibWire implements BaseWire {
             ffi.Pointer<wire_cst_sync_invitation_preview_dto> Function()
           >();
 
-  ffi.Pointer<ffi.Uint32> cst_new_box_autoadd_u_32(int value) {
-    return _cst_new_box_autoadd_u_32(value);
+  ffi.Pointer<wire_cst_todo_dto> cst_new_box_autoadd_todo_dto() {
+    return _cst_new_box_autoadd_todo_dto();
   }
 
-  late final _cst_new_box_autoadd_u_32Ptr =
-      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Uint32> Function(ffi.Uint32)>>(
-        'frbgen_elsewhen_ui_cst_new_box_autoadd_u_32',
+  late final _cst_new_box_autoadd_todo_dtoPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<wire_cst_todo_dto> Function()>>(
+        'frbgen_elsewhen_ui_cst_new_box_autoadd_todo_dto',
       );
-  late final _cst_new_box_autoadd_u_32 = _cst_new_box_autoadd_u_32Ptr
-      .asFunction<ffi.Pointer<ffi.Uint32> Function(int)>();
+  late final _cst_new_box_autoadd_todo_dto = _cst_new_box_autoadd_todo_dtoPtr
+      .asFunction<ffi.Pointer<wire_cst_todo_dto> Function()>();
 
   ffi.Pointer<wire_cst_wiki_page_conflict_side_dto>
   cst_new_box_autoadd_wiki_page_conflict_side_dto() {
@@ -8872,6 +9288,25 @@ class RustLibWire implements BaseWire {
       _cst_new_list_batch_review_resultPtr
           .asFunction<
             ffi.Pointer<wire_cst_list_batch_review_result> Function(int)
+          >();
+
+  ffi.Pointer<wire_cst_list_chat_background_task_dto>
+  cst_new_list_chat_background_task_dto(int len) {
+    return _cst_new_list_chat_background_task_dto(len);
+  }
+
+  late final _cst_new_list_chat_background_task_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_list_chat_background_task_dto> Function(
+            ffi.Int32,
+          )
+        >
+      >('frbgen_elsewhen_ui_cst_new_list_chat_background_task_dto');
+  late final _cst_new_list_chat_background_task_dto =
+      _cst_new_list_chat_background_task_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_list_chat_background_task_dto> Function(int)
           >();
 
   ffi.Pointer<wire_cst_list_chat_decision_dto> cst_new_list_chat_decision_dto(
@@ -9827,6 +10262,27 @@ class RustLibWire implements BaseWire {
             )
           >();
 
+  ffi.Pointer<wire_cst_list_provider_request_diagnostic_dto>
+  cst_new_list_provider_request_diagnostic_dto(int len) {
+    return _cst_new_list_provider_request_diagnostic_dto(len);
+  }
+
+  late final _cst_new_list_provider_request_diagnostic_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_list_provider_request_diagnostic_dto> Function(
+            ffi.Int32,
+          )
+        >
+      >('frbgen_elsewhen_ui_cst_new_list_provider_request_diagnostic_dto');
+  late final _cst_new_list_provider_request_diagnostic_dto =
+      _cst_new_list_provider_request_diagnostic_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_list_provider_request_diagnostic_dto> Function(
+              int,
+            )
+          >();
+
   ffi.Pointer<wire_cst_list_provider_sync_conflict_dto>
   cst_new_list_provider_sync_conflict_dto(int len) {
     return _cst_new_list_provider_sync_conflict_dto(len);
@@ -10225,6 +10681,23 @@ class RustLibWire implements BaseWire {
   late final _cst_new_list_user_skill_dto = _cst_new_list_user_skill_dtoPtr
       .asFunction<ffi.Pointer<wire_cst_list_user_skill_dto> Function(int)>();
 
+  ffi.Pointer<wire_cst_list_wiki_kind_count_dto>
+  cst_new_list_wiki_kind_count_dto(int len) {
+    return _cst_new_list_wiki_kind_count_dto(len);
+  }
+
+  late final _cst_new_list_wiki_kind_count_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_list_wiki_kind_count_dto> Function(ffi.Int32)
+        >
+      >('frbgen_elsewhen_ui_cst_new_list_wiki_kind_count_dto');
+  late final _cst_new_list_wiki_kind_count_dto =
+      _cst_new_list_wiki_kind_count_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_list_wiki_kind_count_dto> Function(int)
+          >();
+
   ffi.Pointer<wire_cst_list_wiki_page_conflict_dto>
   cst_new_list_wiki_page_conflict_dto(int len) {
     return _cst_new_list_wiki_page_conflict_dto(len);
@@ -10307,6 +10780,104 @@ class RustLibWire implements BaseWire {
       );
   late final _store_dart_post_cobject = _store_dart_post_cobjectPtr
       .asFunction<void Function(DartPostCObjectFnType)>();
+
+  void
+  wire__crate__api__chat_background_tasks__acknowledge_chat_background_task(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> task_id,
+  ) {
+    return _wire__crate__api__chat_background_tasks__acknowledge_chat_background_task(
+      port_,
+      task_id,
+    );
+  }
+
+  late final _wire__crate__api__chat_background_tasks__acknowledge_chat_background_taskPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__chat_background_tasks__acknowledge_chat_background_task',
+      );
+  late final _wire__crate__api__chat_background_tasks__acknowledge_chat_background_task =
+      _wire__crate__api__chat_background_tasks__acknowledge_chat_background_taskPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__chat_background_tasks__cancel_chat_background_task(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> task_id,
+  ) {
+    return _wire__crate__api__chat_background_tasks__cancel_chat_background_task(
+      port_,
+      task_id,
+    );
+  }
+
+  late final _wire__crate__api__chat_background_tasks__cancel_chat_background_taskPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__chat_background_tasks__cancel_chat_background_task',
+      );
+  late final _wire__crate__api__chat_background_tasks__cancel_chat_background_task =
+      _wire__crate__api__chat_background_tasks__cancel_chat_background_taskPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__chat_background_tasks__list_chat_background_tasks(
+    int port_,
+  ) {
+    return _wire__crate__api__chat_background_tasks__list_chat_background_tasks(
+      port_,
+    );
+  }
+
+  late final _wire__crate__api__chat_background_tasks__list_chat_background_tasksPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__chat_background_tasks__list_chat_background_tasks',
+      );
+  late final _wire__crate__api__chat_background_tasks__list_chat_background_tasks =
+      _wire__crate__api__chat_background_tasks__list_chat_background_tasksPtr
+          .asFunction<void Function(int)>();
+
+  void wire__crate__api__chat_background_tasks__retry_chat_background_task(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> task_id,
+  ) {
+    return _wire__crate__api__chat_background_tasks__retry_chat_background_task(
+      port_,
+      task_id,
+    );
+  }
+
+  late final _wire__crate__api__chat_background_tasks__retry_chat_background_taskPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__chat_background_tasks__retry_chat_background_task',
+      );
+  late final _wire__crate__api__chat_background_tasks__retry_chat_background_task =
+      _wire__crate__api__chat_background_tasks__retry_chat_background_taskPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
 
   void wire__crate__api__chat_proposals__decide_chat_proposal(
     int port_,
@@ -11261,15 +11832,11 @@ class RustLibWire implements BaseWire {
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_id,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> provider_type,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> memory_type,
-    ffi.Pointer<ffi.Uint32> memory_window_size,
   ) {
     return _wire__crate__api__conversations__generate_reply(
       port_,
       conversation_id,
       provider_type,
-      memory_type,
-      memory_window_size,
     );
   }
 
@@ -11280,8 +11847,6 @@ class RustLibWire implements BaseWire {
             ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-            ffi.Pointer<ffi.Uint32>,
           )
         >
       >('frbgen_elsewhen_ui_wire__crate__api__conversations__generate_reply');
@@ -11292,8 +11857,6 @@ class RustLibWire implements BaseWire {
               int,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-              ffi.Pointer<ffi.Uint32>,
             )
           >();
 
@@ -11495,6 +12058,52 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__conversations__list_recent_chat_messagesPtr
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>, int)
+          >();
+
+  void wire__crate__api__conversations__read_episodic_history(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> target_conversation_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> anchor_message_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> expected_source_version,
+    int start_char,
+  ) {
+    return _wire__crate__api__conversations__read_episodic_history(
+      port_,
+      target_conversation_id,
+      conversation_id,
+      anchor_message_id,
+      expected_source_version,
+      start_char,
+    );
+  }
+
+  late final _wire__crate__api__conversations__read_episodic_historyPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Uint32,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__conversations__read_episodic_history',
+      );
+  late final _wire__crate__api__conversations__read_episodic_history =
+      _wire__crate__api__conversations__read_episodic_historyPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              int,
+            )
           >();
 
   void wire__crate__api__conversations__rename_conversation(
@@ -15119,46 +15728,14 @@ class RustLibWire implements BaseWire {
             )
           >();
 
-  void wire__crate__api__personal_memory__decide_personal_memory_action(
-    int port_,
-    ffi.Pointer<wire_cst_chat_review_request> request,
-    bool accept,
-  ) {
-    return _wire__crate__api__personal_memory__decide_personal_memory_action(
-      port_,
-      request,
-      accept,
-    );
-  }
-
-  late final _wire__crate__api__personal_memory__decide_personal_memory_actionPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Int64,
-            ffi.Pointer<wire_cst_chat_review_request>,
-            ffi.Bool,
-          )
-        >
-      >(
-        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__decide_personal_memory_action',
-      );
-  late final _wire__crate__api__personal_memory__decide_personal_memory_action =
-      _wire__crate__api__personal_memory__decide_personal_memory_actionPtr
-          .asFunction<
-            void Function(int, ffi.Pointer<wire_cst_chat_review_request>, bool)
-          >();
-
   void wire__crate__api__personal_memory__edit_personal_memory(
     int port_,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> claim_id,
-    int expected_version,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> expected_revision,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> content,
   ) {
     return _wire__crate__api__personal_memory__edit_personal_memory(
       port_,
-      claim_id,
-      expected_version,
+      expected_revision,
       content,
     );
   }
@@ -15169,7 +15746,6 @@ class RustLibWire implements BaseWire {
           ffi.Void Function(
             ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-            ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
           )
         >
@@ -15182,139 +15758,118 @@ class RustLibWire implements BaseWire {
             void Function(
               int,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-              int,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             )
           >();
 
-  void wire__crate__api__personal_memory__get_personal_memory_detail(
+  void wire__crate__api__personal_memory__forget_personal_memory(
     int port_,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> claim_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> expected_revision,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> paragraph_id,
   ) {
-    return _wire__crate__api__personal_memory__get_personal_memory_detail(
+    return _wire__crate__api__personal_memory__forget_personal_memory(
       port_,
-      claim_id,
+      expected_revision,
+      paragraph_id,
     );
   }
 
-  late final _wire__crate__api__personal_memory__get_personal_memory_detailPtr =
+  late final _wire__crate__api__personal_memory__forget_personal_memoryPtr =
       _lookup<
         ffi.NativeFunction<
           ffi.Void Function(
             ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
           )
         >
       >(
-        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__get_personal_memory_detail',
+        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__forget_personal_memory',
       );
-  late final _wire__crate__api__personal_memory__get_personal_memory_detail =
-      _wire__crate__api__personal_memory__get_personal_memory_detailPtr
+  late final _wire__crate__api__personal_memory__forget_personal_memory =
+      _wire__crate__api__personal_memory__forget_personal_memoryPtr
           .asFunction<
-            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
           >();
 
-  void wire__crate__api__personal_memory__inspect_personal_memory_maintenance(
+  void wire__crate__api__personal_memory__get_message_memory_usage(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> message_id,
   ) {
-    return _wire__crate__api__personal_memory__inspect_personal_memory_maintenance(
+    return _wire__crate__api__personal_memory__get_message_memory_usage(
       port_,
       conversation_id,
+      message_id,
     );
   }
 
-  late final _wire__crate__api__personal_memory__inspect_personal_memory_maintenancePtr =
+  late final _wire__crate__api__personal_memory__get_message_memory_usagePtr =
       _lookup<
         ffi.NativeFunction<
           ffi.Void Function(
             ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-          )
-        >
-      >(
-        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__inspect_personal_memory_maintenance',
-      );
-  late final _wire__crate__api__personal_memory__inspect_personal_memory_maintenance =
-      _wire__crate__api__personal_memory__inspect_personal_memory_maintenancePtr
-          .asFunction<
-            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
-          >();
-
-  void wire__crate__api__personal_memory__list_personal_memories(
-    int port_,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> filter_json,
-    int offset,
-    int limit,
-  ) {
-    return _wire__crate__api__personal_memory__list_personal_memories(
-      port_,
-      filter_json,
-      offset,
-      limit,
-    );
-  }
-
-  late final _wire__crate__api__personal_memory__list_personal_memoriesPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-            ffi.Uint32,
-            ffi.Uint32,
           )
         >
       >(
-        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__list_personal_memories',
+        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__get_message_memory_usage',
       );
-  late final _wire__crate__api__personal_memory__list_personal_memories =
-      _wire__crate__api__personal_memory__list_personal_memoriesPtr
+  late final _wire__crate__api__personal_memory__get_message_memory_usage =
+      _wire__crate__api__personal_memory__get_message_memory_usagePtr
           .asFunction<
             void Function(
               int,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-              int,
-              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             )
           >();
 
-  void wire__crate__api__personal_memory__prepare_personal_memory_action(
+  void wire__crate__api__personal_memory__get_personal_memory(int port_) {
+    return _wire__crate__api__personal_memory__get_personal_memory(port_);
+  }
+
+  late final _wire__crate__api__personal_memory__get_personal_memoryPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__get_personal_memory',
+      );
+  late final _wire__crate__api__personal_memory__get_personal_memory =
+      _wire__crate__api__personal_memory__get_personal_memoryPtr
+          .asFunction<void Function(int)>();
+
+  void wire__crate__api__personal_memory__restore_personal_memory(
     int port_,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> claim_id,
-    int expected_version,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> detail_token,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> args_json,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> expected_revision,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> paragraph_id,
   ) {
-    return _wire__crate__api__personal_memory__prepare_personal_memory_action(
+    return _wire__crate__api__personal_memory__restore_personal_memory(
       port_,
-      claim_id,
-      expected_version,
-      detail_token,
-      args_json,
+      expected_revision,
+      paragraph_id,
     );
   }
 
-  late final _wire__crate__api__personal_memory__prepare_personal_memory_actionPtr =
+  late final _wire__crate__api__personal_memory__restore_personal_memoryPtr =
       _lookup<
         ffi.NativeFunction<
           ffi.Void Function(
-            ffi.Int64,
-            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             ffi.Int64,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
           )
         >
       >(
-        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__prepare_personal_memory_action',
+        'frbgen_elsewhen_ui_wire__crate__api__personal_memory__restore_personal_memory',
       );
-  late final _wire__crate__api__personal_memory__prepare_personal_memory_action =
-      _wire__crate__api__personal_memory__prepare_personal_memory_actionPtr
+  late final _wire__crate__api__personal_memory__restore_personal_memory =
+      _wire__crate__api__personal_memory__restore_personal_memoryPtr
           .asFunction<
             void Function(
-              int,
-              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               int,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
@@ -15821,6 +16376,49 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__provider_config__get_ai_provider_configPtr
           .asFunction<void Function(int)>();
 
+  void wire__crate__api__provider_config__get_context_budget_preferences(
+    int port_,
+  ) {
+    return _wire__crate__api__provider_config__get_context_budget_preferences(
+      port_,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__get_context_budget_preferencesPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__get_context_budget_preferences',
+      );
+  late final _wire__crate__api__provider_config__get_context_budget_preferences =
+      _wire__crate__api__provider_config__get_context_budget_preferencesPtr
+          .asFunction<void Function(int)>();
+
+  void wire__crate__api__provider_config__get_provider_capabilities(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> provider_id,
+  ) {
+    return _wire__crate__api__provider_config__get_provider_capabilities(
+      port_,
+      provider_id,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__get_provider_capabilitiesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__get_provider_capabilities',
+      );
+  late final _wire__crate__api__provider_config__get_provider_capabilities =
+      _wire__crate__api__provider_config__get_provider_capabilitiesPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
   void wire__crate__api__provider_config__list_ai_provider_configs(int port_) {
     return _wire__crate__api__provider_config__list_ai_provider_configs(port_);
   }
@@ -15832,6 +16430,87 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__provider_config__list_ai_provider_configs =
       _wire__crate__api__provider_config__list_ai_provider_configsPtr
           .asFunction<void Function(int)>();
+
+  void wire__crate__api__provider_config__list_provider_request_diagnostics(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> provider_id,
+  ) {
+    return _wire__crate__api__provider_config__list_provider_request_diagnostics(
+      port_,
+      provider_id,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__list_provider_request_diagnosticsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__list_provider_request_diagnostics',
+      );
+  late final _wire__crate__api__provider_config__list_provider_request_diagnostics =
+      _wire__crate__api__provider_config__list_provider_request_diagnosticsPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__provider_config__local_credential_installation(
+    int port_,
+  ) {
+    return _wire__crate__api__provider_config__local_credential_installation(
+      port_,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__local_credential_installationPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__local_credential_installation',
+      );
+  late final _wire__crate__api__provider_config__local_credential_installation =
+      _wire__crate__api__provider_config__local_credential_installationPtr
+          .asFunction<void Function(int)>();
+
+  void wire__crate__api__provider_config__restore_local_credentials(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> installation,
+    int protected_revision,
+    ffi.Pointer<wire_cst_list_prim_u_8_loose> key,
+  ) {
+    return _wire__crate__api__provider_config__restore_local_credentials(
+      port_,
+      installation,
+      protected_revision,
+      key,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__restore_local_credentialsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_loose>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__restore_local_credentials',
+      );
+  late final _wire__crate__api__provider_config__restore_local_credentials =
+      _wire__crate__api__provider_config__restore_local_credentialsPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_loose>,
+            )
+          >();
 
   void wire__crate__api__provider_config__save_ai_provider_config(
     int port_,
@@ -15858,6 +16537,74 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__provider_config__save_ai_provider_configPtr
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_ai_provider_config_dto>)
+          >();
+
+  void wire__crate__api__provider_config__save_context_budget_preferences(
+    int port_,
+    ffi.Pointer<wire_cst_context_budget_preferences_dto> preferences,
+  ) {
+    return _wire__crate__api__provider_config__save_context_budget_preferences(
+      port_,
+      preferences,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__save_context_budget_preferencesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_context_budget_preferences_dto>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__save_context_budget_preferences',
+      );
+  late final _wire__crate__api__provider_config__save_context_budget_preferences =
+      _wire__crate__api__provider_config__save_context_budget_preferencesPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_context_budget_preferences_dto>,
+            )
+          >();
+
+  void wire__crate__api__provider_config__save_provider_capabilities(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> provider_id,
+    ffi.Pointer<wire_cst_provider_capabilities_dto> capabilities,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> revision_token,
+  ) {
+    return _wire__crate__api__provider_config__save_provider_capabilities(
+      port_,
+      provider_id,
+      capabilities,
+      revision_token,
+    );
+  }
+
+  late final _wire__crate__api__provider_config__save_provider_capabilitiesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_provider_capabilities_dto>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__provider_config__save_provider_capabilities',
+      );
+  late final _wire__crate__api__provider_config__save_provider_capabilities =
+      _wire__crate__api__provider_config__save_provider_capabilitiesPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_provider_capabilities_dto>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
           >();
 
   void wire__crate__api__provider_config__set_active_ai_provider_config(
@@ -16467,6 +17214,69 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__review_report__detect__tick_periodic_reportsPtr
           .asFunction<void Function(int)>();
 
+  void wire__crate__api__review_report__settings__get_review_schedule_settings(
+    int port_,
+  ) {
+    return _wire__crate__api__review_report__settings__get_review_schedule_settings(
+      port_,
+    );
+  }
+
+  late final _wire__crate__api__review_report__settings__get_review_schedule_settingsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__review_report__settings__get_review_schedule_settings',
+      );
+  late final _wire__crate__api__review_report__settings__get_review_schedule_settings =
+      _wire__crate__api__review_report__settings__get_review_schedule_settingsPtr
+          .asFunction<void Function(int)>();
+
+  void
+  wire__crate__api__review_report__settings__review_schedule_settings_dto_default(
+    int port_,
+  ) {
+    return _wire__crate__api__review_report__settings__review_schedule_settings_dto_default(
+      port_,
+    );
+  }
+
+  late final _wire__crate__api__review_report__settings__review_schedule_settings_dto_defaultPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__review_report__settings__review_schedule_settings_dto_default',
+      );
+  late final _wire__crate__api__review_report__settings__review_schedule_settings_dto_default =
+      _wire__crate__api__review_report__settings__review_schedule_settings_dto_defaultPtr
+          .asFunction<void Function(int)>();
+
+  void wire__crate__api__review_report__settings__set_review_schedule_settings(
+    int port_,
+    ffi.Pointer<wire_cst_review_schedule_settings_dto> settings,
+  ) {
+    return _wire__crate__api__review_report__settings__set_review_schedule_settings(
+      port_,
+      settings,
+    );
+  }
+
+  late final _wire__crate__api__review_report__settings__set_review_schedule_settingsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_review_schedule_settings_dto>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__review_report__settings__set_review_schedule_settings',
+      );
+  late final _wire__crate__api__review_report__settings__set_review_schedule_settings =
+      _wire__crate__api__review_report__settings__set_review_schedule_settingsPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_review_schedule_settings_dto>,
+            )
+          >();
+
   void wire__crate__api__review_report__store__dismiss_deviation(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> report_id,
@@ -16715,12 +17525,14 @@ class RustLibWire implements BaseWire {
     ffi.Pointer<wire_cst_list_prim_u_8_strict> rule_id,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> trigger_scene,
     ffi.Pointer<wire_cst_list_String> trigger_keywords,
+    bool always_check,
   ) {
     return _wire__crate__api__rules__set_rule_trigger(
       port_,
       rule_id,
       trigger_scene,
       trigger_keywords,
+      always_check,
     );
   }
 
@@ -16732,6 +17544,7 @@ class RustLibWire implements BaseWire {
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             ffi.Pointer<wire_cst_list_String>,
+            ffi.Bool,
           )
         >
       >('frbgen_elsewhen_ui_wire__crate__api__rules__set_rule_trigger');
@@ -16743,6 +17556,7 @@ class RustLibWire implements BaseWire {
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               ffi.Pointer<wire_cst_list_String>,
+              bool,
             )
           >();
 
@@ -16811,6 +17625,82 @@ class RustLibWire implements BaseWire {
   late final _wire__crate__api__scout__clear_scout_mirror =
       _wire__crate__api__scout__clear_scout_mirrorPtr
           .asFunction<void Function(int)>();
+
+  void wire__crate__api__scout__collect_scout_evidence(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> instance_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> product_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> url,
+  ) {
+    return _wire__crate__api__scout__collect_scout_evidence(
+      port_,
+      instance_id,
+      product_id,
+      url,
+    );
+  }
+
+  late final _wire__crate__api__scout__collect_scout_evidencePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__scout__collect_scout_evidence');
+  late final _wire__crate__api__scout__collect_scout_evidence =
+      _wire__crate__api__scout__collect_scout_evidencePtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__scout__collect_scout_reviews(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> instance_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> product_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> country,
+    int page,
+  ) {
+    return _wire__crate__api__scout__collect_scout_reviews(
+      port_,
+      instance_id,
+      product_id,
+      country,
+      page,
+    );
+  }
+
+  late final _wire__crate__api__scout__collect_scout_reviewsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Uint8,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__scout__collect_scout_reviews');
+  late final _wire__crate__api__scout__collect_scout_reviews =
+      _wire__crate__api__scout__collect_scout_reviewsPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              int,
+            )
+          >();
 
   void wire__crate__api__scout__delete_scout_research_draft(
     int port_,
@@ -17091,6 +17981,38 @@ class RustLibWire implements BaseWire {
             )
           >();
 
+  void wire__crate__api__scout__scout_evidence_coverage(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> instance_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> product_id,
+  ) {
+    return _wire__crate__api__scout__scout_evidence_coverage(
+      port_,
+      instance_id,
+      product_id,
+    );
+  }
+
+  late final _wire__crate__api__scout__scout_evidence_coveragePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__scout__scout_evidence_coverage');
+  late final _wire__crate__api__scout__scout_evidence_coverage =
+      _wire__crate__api__scout__scout_evidence_coveragePtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
   void wire__crate__api__scout__scout_finding_detail(int port_, int id) {
     return _wire__crate__api__scout__scout_finding_detail(port_, id);
   }
@@ -17147,6 +18069,40 @@ class RustLibWire implements BaseWire {
             )
           >();
 
+  void wire__crate__api__scout__scout_product_detail_cached(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> product_id,
+    ffi.Pointer<ffi.Int64> before,
+  ) {
+    return _wire__crate__api__scout__scout_product_detail_cached(
+      port_,
+      product_id,
+      before,
+    );
+  }
+
+  late final _wire__crate__api__scout__scout_product_detail_cachedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<ffi.Int64>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__scout__scout_product_detail_cached',
+      );
+  late final _wire__crate__api__scout__scout_product_detail_cached =
+      _wire__crate__api__scout__scout_product_detail_cachedPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<ffi.Int64>,
+            )
+          >();
+
   void wire__crate__api__scout__scout_products(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> query,
@@ -17180,6 +18136,50 @@ class RustLibWire implements BaseWire {
       >('frbgen_elsewhen_ui_wire__crate__api__scout__scout_products');
   late final _wire__crate__api__scout__scout_products =
       _wire__crate__api__scout__scout_productsPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__scout__scout_products_cached(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> query,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> source,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> cursor,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> as_of,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> view,
+  ) {
+    return _wire__crate__api__scout__scout_products_cached(
+      port_,
+      query,
+      source,
+      cursor,
+      as_of,
+      view,
+    );
+  }
+
+  late final _wire__crate__api__scout__scout_products_cachedPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__scout__scout_products_cached');
+  late final _wire__crate__api__scout__scout_products_cached =
+      _wire__crate__api__scout__scout_products_cachedPtr
           .asFunction<
             void Function(
               int,
@@ -17293,6 +18293,18 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__scout__scout_unread_countPtr
           .asFunction<void Function(int)>();
 
+  void wire__crate__api__scout__scout_weekly_reports(int port_) {
+    return _wire__crate__api__scout__scout_weekly_reports(port_);
+  }
+
+  late final _wire__crate__api__scout__scout_weekly_reportsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__scout__scout_weekly_reports',
+      );
+  late final _wire__crate__api__scout__scout_weekly_reports =
+      _wire__crate__api__scout__scout_weekly_reportsPtr
+          .asFunction<void Function(int)>();
+
   void wire__crate__api__scout__test_scout_connection(int port_) {
     return _wire__crate__api__scout__test_scout_connection(port_);
   }
@@ -17315,6 +18327,18 @@ class RustLibWire implements BaseWire {
       );
   late final _wire__crate__api__scout__tick_scout_research =
       _wire__crate__api__scout__tick_scout_researchPtr
+          .asFunction<void Function(int)>();
+
+  void wire__crate__api__scout__tick_scout_weekly(int port_) {
+    return _wire__crate__api__scout__tick_scout_weekly(port_);
+  }
+
+  late final _wire__crate__api__scout__tick_scout_weeklyPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__scout__tick_scout_weekly',
+      );
+  late final _wire__crate__api__scout__tick_scout_weekly =
+      _wire__crate__api__scout__tick_scout_weeklyPtr
           .asFunction<void Function(int)>();
 
   void wire__crate__api__sync__conflicts__list_object_conflicts(int port_) {
@@ -17417,33 +18441,6 @@ class RustLibWire implements BaseWire {
             )
           >();
 
-  void wire__crate__api__sync__datasets__approve_processor_handoff(
-    int port_,
-    ffi.Pointer<wire_cst_processing_yield_proof_dto> proof,
-  ) {
-    return _wire__crate__api__sync__datasets__approve_processor_handoff(
-      port_,
-      proof,
-    );
-  }
-
-  late final _wire__crate__api__sync__datasets__approve_processor_handoffPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Int64,
-            ffi.Pointer<wire_cst_processing_yield_proof_dto>,
-          )
-        >
-      >(
-        'frbgen_elsewhen_ui_wire__crate__api__sync__datasets__approve_processor_handoff',
-      );
-  late final _wire__crate__api__sync__datasets__approve_processor_handoff =
-      _wire__crate__api__sync__datasets__approve_processor_handoffPtr
-          .asFunction<
-            void Function(int, ffi.Pointer<wire_cst_processing_yield_proof_dto>)
-          >();
-
   void wire__crate__api__sync__datasets__cleanup_sync_dataset_copy(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> entry_id,
@@ -17482,18 +18479,6 @@ class RustLibWire implements BaseWire {
             )
           >();
 
-  void wire__crate__api__sync__datasets__confirm_processor_takeover(int port_) {
-    return _wire__crate__api__sync__datasets__confirm_processor_takeover(port_);
-  }
-
-  late final _wire__crate__api__sync__datasets__confirm_processor_takeoverPtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
-        'frbgen_elsewhen_ui_wire__crate__api__sync__datasets__confirm_processor_takeover',
-      );
-  late final _wire__crate__api__sync__datasets__confirm_processor_takeover =
-      _wire__crate__api__sync__datasets__confirm_processor_takeoverPtr
-          .asFunction<void Function(int)>();
-
   void wire__crate__api__sync__datasets__finish_sync_dataset_cleanup(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> entry_id,
@@ -17520,22 +18505,6 @@ class RustLibWire implements BaseWire {
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
           >();
-
-  void wire__crate__api__sync__datasets__get_processor_handoff_state(
-    int port_,
-  ) {
-    return _wire__crate__api__sync__datasets__get_processor_handoff_state(
-      port_,
-    );
-  }
-
-  late final _wire__crate__api__sync__datasets__get_processor_handoff_statePtr =
-      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
-        'frbgen_elsewhen_ui_wire__crate__api__sync__datasets__get_processor_handoff_state',
-      );
-  late final _wire__crate__api__sync__datasets__get_processor_handoff_state =
-      _wire__crate__api__sync__datasets__get_processor_handoff_statePtr
-          .asFunction<void Function(int)>();
 
   void wire__crate__api__sync__datasets__get_sync_roster(int port_) {
     return _wire__crate__api__sync__datasets__get_sync_roster(port_);
@@ -17740,33 +18709,6 @@ class RustLibWire implements BaseWire {
       );
   late final _wire__crate__api__sync__datasets__select_sync_dataset =
       _wire__crate__api__sync__datasets__select_sync_datasetPtr
-          .asFunction<
-            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
-          >();
-
-  void wire__crate__api__sync__datasets__yield_sync_processor(
-    int port_,
-    ffi.Pointer<wire_cst_list_prim_u_8_strict> to_device_id,
-  ) {
-    return _wire__crate__api__sync__datasets__yield_sync_processor(
-      port_,
-      to_device_id,
-    );
-  }
-
-  late final _wire__crate__api__sync__datasets__yield_sync_processorPtr =
-      _lookup<
-        ffi.NativeFunction<
-          ffi.Void Function(
-            ffi.Int64,
-            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
-          )
-        >
-      >(
-        'frbgen_elsewhen_ui_wire__crate__api__sync__datasets__yield_sync_processor',
-      );
-  late final _wire__crate__api__sync__datasets__yield_sync_processor =
-      _wire__crate__api__sync__datasets__yield_sync_processorPtr
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
           >();
@@ -18715,6 +19657,50 @@ class RustLibWire implements BaseWire {
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
           >();
 
+  void wire__crate__api__todos__get_discussion_todo(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> page_id,
+  ) {
+    return _wire__crate__api__todos__get_discussion_todo(port_, page_id);
+  }
+
+  late final _wire__crate__api__todos__get_discussion_todoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__todos__get_discussion_todo');
+  late final _wire__crate__api__todos__get_discussion_todo =
+      _wire__crate__api__todos__get_discussion_todoPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__todos__get_todo_results(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> id,
+  ) {
+    return _wire__crate__api__todos__get_todo_results(port_, id);
+  }
+
+  late final _wire__crate__api__todos__get_todo_resultsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__todos__get_todo_results');
+  late final _wire__crate__api__todos__get_todo_results =
+      _wire__crate__api__todos__get_todo_resultsPtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
   void wire__crate__api__todos__list_todos(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> status,
@@ -18801,6 +19787,46 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__todos__pop_due_remindersPtr
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__todos__record_todo_result(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> text,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> idempotency_key,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> corrects_event_id,
+  ) {
+    return _wire__crate__api__todos__record_todo_result(
+      port_,
+      id,
+      text,
+      idempotency_key,
+      corrects_event_id,
+    );
+  }
+
+  late final _wire__crate__api__todos__record_todo_resultPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__todos__record_todo_result');
+  late final _wire__crate__api__todos__record_todo_result =
+      _wire__crate__api__todos__record_todo_resultPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
           >();
 
   void wire__crate__api__todos__set_todo_reminder(
@@ -18927,6 +19953,38 @@ class RustLibWire implements BaseWire {
       >('frbgen_elsewhen_ui_wire__crate__api__todos__update_todo_status');
   late final _wire__crate__api__todos__update_todo_status =
       _wire__crate__api__todos__update_todo_statusPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__translation__translate_text(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> text,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> target_locale,
+  ) {
+    return _wire__crate__api__translation__translate_text(
+      port_,
+      text,
+      target_locale,
+    );
+  }
+
+  late final _wire__crate__api__translation__translate_textPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__translation__translate_text');
+  late final _wire__crate__api__translation__translate_text =
+      _wire__crate__api__translation__translate_textPtr
           .asFunction<
             void Function(
               int,
@@ -19602,6 +20660,28 @@ class RustLibWire implements BaseWire {
             )
           >();
 
+  void wire__crate__api__wiki__archive_wiki_page(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> slug,
+  ) {
+    return _wire__crate__api__wiki__archive_wiki_page(port_, slug);
+  }
+
+  late final _wire__crate__api__wiki__archive_wiki_pagePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__wiki__archive_wiki_page');
+  late final _wire__crate__api__wiki__archive_wiki_page =
+      _wire__crate__api__wiki__archive_wiki_pagePtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
   void wire__crate__api__wiki__compose_page_reference_supplement(
     int port_,
     ffi.Pointer<wire_cst_list_String> slugs,
@@ -19756,6 +20836,18 @@ class RustLibWire implements BaseWire {
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
           >();
 
+  void wire__crate__api__wiki__get_wiki_library_stats(int port_) {
+    return _wire__crate__api__wiki__get_wiki_library_stats(port_);
+  }
+
+  late final _wire__crate__api__wiki__get_wiki_library_statsPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Int64)>>(
+        'frbgen_elsewhen_ui_wire__crate__api__wiki__get_wiki_library_stats',
+      );
+  late final _wire__crate__api__wiki__get_wiki_library_stats =
+      _wire__crate__api__wiki__get_wiki_library_statsPtr
+          .asFunction<void Function(int)>();
+
   void wire__crate__api__wiki__get_wiki_page(
     int port_,
     ffi.Pointer<wire_cst_list_prim_u_8_strict> slug,
@@ -19776,6 +20868,42 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__wiki__get_wiki_pagePtr
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__wiki__list_archived_wiki_pages(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> query,
+    ffi.Pointer<ffi.Int64> offset,
+    ffi.Pointer<ffi.Int64> limit,
+  ) {
+    return _wire__crate__api__wiki__list_archived_wiki_pages(
+      port_,
+      query,
+      offset,
+      limit,
+    );
+  }
+
+  late final _wire__crate__api__wiki__list_archived_wiki_pagesPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<ffi.Int64>,
+            ffi.Pointer<ffi.Int64>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__wiki__list_archived_wiki_pages');
+  late final _wire__crate__api__wiki__list_archived_wiki_pages =
+      _wire__crate__api__wiki__list_archived_wiki_pagesPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<ffi.Int64>,
+              ffi.Pointer<ffi.Int64>,
+            )
           >();
 
   void wire__crate__api__wiki__list_wiki_page_derivatives(
@@ -19945,6 +21073,28 @@ class RustLibWire implements BaseWire {
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
               ffi.Pointer<wire_cst_list_prim_u_8_strict>,
             )
+          >();
+
+  void wire__crate__api__wiki__unarchive_wiki_page(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> slug,
+  ) {
+    return _wire__crate__api__wiki__unarchive_wiki_page(port_, slug);
+  }
+
+  late final _wire__crate__api__wiki__unarchive_wiki_pagePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >('frbgen_elsewhen_ui_wire__crate__api__wiki__unarchive_wiki_page');
+  late final _wire__crate__api__wiki__unarchive_wiki_page =
+      _wire__crate__api__wiki__unarchive_wiki_pagePtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
           >();
 
   void wire__crate__api__wiki__update_project_path(
@@ -20208,6 +21358,8 @@ final class PeriodReportTickResultKind extends ffi.Union {
 
   external wire_cst_PeriodReportTickResult_Detected Detected;
 
+  external wire_cst_PeriodReportTickResult_CardDelivered CardDelivered;
+
   external wire_cst_PeriodReportTickResult_DetectFailed DetectFailed;
 }
 
@@ -20221,11 +21373,16 @@ final class wire_cst_AnalysisTriggerResult_Processed extends ffi.Struct {
   @ffi.Int64()
   external int count;
 
+  @ffi.Bool()
+  external bool rule_review_changed;
+
   static ffi.Pointer<wire_cst_AnalysisTriggerResult_Processed> $allocate(
     ffi.Allocator $allocator, {
     required int count,
-  }) =>
-      $allocator<wire_cst_AnalysisTriggerResult_Processed>()..ref.count = count;
+    required bool rule_review_changed,
+  }) => $allocator<wire_cst_AnalysisTriggerResult_Processed>()
+    ..ref.count = count
+    ..ref.rule_review_changed = rule_review_changed;
 }
 
 final class wire_cst_DailyReviewResult_Created extends ffi.Struct {
@@ -20291,6 +21448,24 @@ final class wire_cst_KnowledgeDigestTickResult_Reading extends ffi.Struct {
     ..ref.event_id = event_id
     ..ref.state = state
     ..ref.error = error;
+}
+
+final class wire_cst_PeriodReportTickResult_CardDelivered extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> period;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> period_type;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> message_id;
+
+  static ffi.Pointer<wire_cst_PeriodReportTickResult_CardDelivered> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> period,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> period_type,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> message_id,
+  }) => $allocator<wire_cst_PeriodReportTickResult_CardDelivered>()
+    ..ref.period = period
+    ..ref.period_type = period_type
+    ..ref.message_id = message_id;
 }
 
 final class wire_cst_PeriodReportTickResult_DetectFailed extends ffi.Struct {
@@ -20523,6 +21698,73 @@ final class wire_cst_batch_review_result extends ffi.Struct {
     ..ref.id = id
     ..ref.success = success
     ..ref.detail = detail;
+}
+
+final class wire_cst_chat_background_task_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_title;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> trigger_message_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> title;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> status;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> phase;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> progress_json;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> result_page_slug;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> result_message_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> error_text;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> created_at;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> started_at;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> finished_at;
+
+  @ffi.Bool()
+  external bool unread;
+
+  static ffi.Pointer<wire_cst_chat_background_task_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> conversation_title,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> trigger_message_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> title,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> status,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> phase,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> progress_json,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> result_page_slug,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> result_message_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> error_text,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> created_at,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> started_at,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> finished_at,
+    required bool unread,
+  }) => $allocator<wire_cst_chat_background_task_dto>()
+    ..ref.id = id
+    ..ref.conversation_id = conversation_id
+    ..ref.conversation_title = conversation_title
+    ..ref.trigger_message_id = trigger_message_id
+    ..ref.title = title
+    ..ref.status = status
+    ..ref.phase = phase
+    ..ref.progress_json = progress_json
+    ..ref.result_page_slug = result_page_slug
+    ..ref.result_message_id = result_message_id
+    ..ref.error_text = error_text
+    ..ref.created_at = created_at
+    ..ref.started_at = started_at
+    ..ref.finished_at = finished_at
+    ..ref.unread = unread;
 }
 
 final class wire_cst_chat_decision_dto extends ffi.Struct {
@@ -20895,6 +22137,24 @@ final class wire_cst_content_chat_message_dto extends ffi.Struct {
   }) => $allocator<wire_cst_content_chat_message_dto>()
     ..ref.role = role
     ..ref.content = content;
+}
+
+final class wire_cst_context_budget_preferences_dto extends ffi.Struct {
+  external ffi.Pointer<ffi.Int64> trigger_percent;
+
+  external ffi.Pointer<ffi.Int64> history_target;
+
+  external ffi.Pointer<ffi.Int64> tool_result_limit;
+
+  static ffi.Pointer<wire_cst_context_budget_preferences_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<ffi.Int64> trigger_percent,
+    required ffi.Pointer<ffi.Int64> history_target,
+    required ffi.Pointer<ffi.Int64> tool_result_limit,
+  }) => $allocator<wire_cst_context_budget_preferences_dto>()
+    ..ref.trigger_percent = trigger_percent
+    ..ref.history_target = history_target
+    ..ref.tool_result_limit = tool_result_limit;
 }
 
 final class wire_cst_conversation_dto extends ffi.Struct {
@@ -23157,6 +24417,21 @@ final class wire_cst_list_batch_review_result extends ffi.Struct {
     ..ref.len = len;
 }
 
+final class wire_cst_list_chat_background_task_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_chat_background_task_dto> ptr;
+
+  @ffi.Int32()
+  external int len;
+
+  static ffi.Pointer<wire_cst_list_chat_background_task_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_chat_background_task_dto> ptr,
+    required int len,
+  }) => $allocator<wire_cst_list_chat_background_task_dto>()
+    ..ref.ptr = ptr
+    ..ref.len = len;
+}
+
 final class wire_cst_list_chat_decision_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_chat_decision_dto> ptr;
 
@@ -24027,6 +25302,21 @@ final class wire_cst_list_provider_conflict_profile_dto extends ffi.Struct {
     ..ref.len = len;
 }
 
+final class wire_cst_list_provider_request_diagnostic_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_provider_request_diagnostic_dto> ptr;
+
+  @ffi.Int32()
+  external int len;
+
+  static ffi.Pointer<wire_cst_list_provider_request_diagnostic_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_provider_request_diagnostic_dto> ptr,
+    required int len,
+  }) => $allocator<wire_cst_list_provider_request_diagnostic_dto>()
+    ..ref.ptr = ptr
+    ..ref.len = len;
+}
+
 final class wire_cst_list_provider_sync_conflict_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_provider_sync_conflict_dto> ptr;
 
@@ -24383,6 +25673,21 @@ final class wire_cst_list_user_skill_dto extends ffi.Struct {
     required ffi.Pointer<wire_cst_user_skill_dto> ptr,
     required int len,
   }) => $allocator<wire_cst_list_user_skill_dto>()
+    ..ref.ptr = ptr
+    ..ref.len = len;
+}
+
+final class wire_cst_list_wiki_kind_count_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_wiki_kind_count_dto> ptr;
+
+  @ffi.Int32()
+  external int len;
+
+  static ffi.Pointer<wire_cst_list_wiki_kind_count_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_wiki_kind_count_dto> ptr,
+    required int len,
+  }) => $allocator<wire_cst_list_wiki_kind_count_dto>()
     ..ref.ptr = ptr
     ..ref.len = len;
 }
@@ -25085,65 +26390,6 @@ final class wire_cst_planning_profile_dto extends ffi.Struct {
     ..ref.updated_at = updated_at;
 }
 
-final class wire_cst_processing_yield_proof_dto extends ffi.Struct {
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> dataset_id;
-
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> from_device_id;
-
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> to_device_id;
-
-  @ffi.Int64()
-  external int roster_revision;
-
-  @ffi.Int64()
-  external int final_sequence;
-
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> signature;
-
-  static ffi.Pointer<wire_cst_processing_yield_proof_dto> $allocate(
-    ffi.Allocator $allocator, {
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> dataset_id,
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> from_device_id,
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> to_device_id,
-    required int roster_revision,
-    required int final_sequence,
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> signature,
-  }) => $allocator<wire_cst_processing_yield_proof_dto>()
-    ..ref.dataset_id = dataset_id
-    ..ref.from_device_id = from_device_id
-    ..ref.to_device_id = to_device_id
-    ..ref.roster_revision = roster_revision
-    ..ref.final_sequence = final_sequence
-    ..ref.signature = signature;
-}
-
-final class wire_cst_processor_handoff_state_dto extends ffi.Struct {
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> state;
-
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> from_device_id;
-
-  external ffi.Pointer<wire_cst_list_prim_u_8_strict> to_device_id;
-
-  external ffi.Pointer<ffi.Int64> final_sequence;
-
-  @ffi.Bool()
-  external bool can_confirm;
-
-  static ffi.Pointer<wire_cst_processor_handoff_state_dto> $allocate(
-    ffi.Allocator $allocator, {
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> state,
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> from_device_id,
-    required ffi.Pointer<wire_cst_list_prim_u_8_strict> to_device_id,
-    required ffi.Pointer<ffi.Int64> final_sequence,
-    required bool can_confirm,
-  }) => $allocator<wire_cst_processor_handoff_state_dto>()
-    ..ref.state = state
-    ..ref.from_device_id = from_device_id
-    ..ref.to_device_id = to_device_id
-    ..ref.final_sequence = final_sequence
-    ..ref.can_confirm = can_confirm;
-}
-
 final class wire_cst_prompt_bundle_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
 
@@ -25312,6 +26558,44 @@ final class wire_cst_prompt_revision_dto extends ffi.Struct {
     ..ref.created_at = created_at;
 }
 
+final class wire_cst_provider_capabilities_dto extends ffi.Struct {
+  external ffi.Pointer<ffi.Int64> context_window;
+
+  external ffi.Pointer<ffi.Int64> input_limit;
+
+  external ffi.Pointer<ffi.Int64> output_limit;
+
+  external ffi.Pointer<ffi.Bool> reasoning_in_output;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> source;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> reference;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> verified_at;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> expires_at;
+
+  static ffi.Pointer<wire_cst_provider_capabilities_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<ffi.Int64> context_window,
+    required ffi.Pointer<ffi.Int64> input_limit,
+    required ffi.Pointer<ffi.Int64> output_limit,
+    required ffi.Pointer<ffi.Bool> reasoning_in_output,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> source,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> reference,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> verified_at,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> expires_at,
+  }) => $allocator<wire_cst_provider_capabilities_dto>()
+    ..ref.context_window = context_window
+    ..ref.input_limit = input_limit
+    ..ref.output_limit = output_limit
+    ..ref.reasoning_in_output = reasoning_in_output
+    ..ref.source = source
+    ..ref.reference = reference
+    ..ref.verified_at = verified_at
+    ..ref.expires_at = expires_at;
+}
+
 final class wire_cst_provider_conflict_profile_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
 
@@ -25372,6 +26656,65 @@ final class wire_cst_provider_conflict_profile_dto extends ffi.Struct {
     ..ref.max_tokens = max_tokens
     ..ref.context_window = context_window
     ..ref.reachability_hints = reachability_hints;
+}
+
+final class wire_cst_provider_request_diagnostic_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> request_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> execution_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> run_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> provider_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> model;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> status;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> error_kind;
+
+  @ffi.Int64()
+  external int started_at;
+
+  external ffi.Pointer<ffi.Int64> attempt;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> attempt_status;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> trigger;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> budget_json;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> usage_json;
+
+  static ffi.Pointer<wire_cst_provider_request_diagnostic_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> request_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> execution_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> run_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> provider_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> model,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> status,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> error_kind,
+    required int started_at,
+    required ffi.Pointer<ffi.Int64> attempt,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> attempt_status,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> trigger,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> budget_json,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> usage_json,
+  }) => $allocator<wire_cst_provider_request_diagnostic_dto>()
+    ..ref.request_id = request_id
+    ..ref.execution_id = execution_id
+    ..ref.run_id = run_id
+    ..ref.provider_id = provider_id
+    ..ref.model = model
+    ..ref.status = status
+    ..ref.error_kind = error_kind
+    ..ref.started_at = started_at
+    ..ref.attempt = attempt
+    ..ref.attempt_status = attempt_status
+    ..ref.trigger = trigger
+    ..ref.budget_json = budget_json
+    ..ref.usage_json = usage_json;
 }
 
 final class wire_cst_provider_sync_conflict_dto extends ffi.Struct {
@@ -25575,7 +26918,71 @@ final class wire_cst_relation_dto extends ffi.Struct {
     ..ref.last_seen_at = last_seen_at;
 }
 
+final class wire_cst_review_schedule_settings_dto extends ffi.Struct {
+  @ffi.Bool()
+  external bool daily_enabled;
+
+  @ffi.Uint8()
+  external int daily_hour;
+
+  @ffi.Uint8()
+  external int daily_minute;
+
+  @ffi.Bool()
+  external bool weekly_enabled;
+
+  @ffi.Uint8()
+  external int weekly_weekday;
+
+  @ffi.Uint8()
+  external int weekly_hour;
+
+  @ffi.Uint8()
+  external int weekly_minute;
+
+  @ffi.Bool()
+  external bool monthly_enabled;
+
+  @ffi.Uint8()
+  external int monthly_day;
+
+  @ffi.Uint8()
+  external int monthly_hour;
+
+  @ffi.Uint8()
+  external int monthly_minute;
+
+  static ffi.Pointer<wire_cst_review_schedule_settings_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required bool daily_enabled,
+    required int daily_hour,
+    required int daily_minute,
+    required bool weekly_enabled,
+    required int weekly_weekday,
+    required int weekly_hour,
+    required int weekly_minute,
+    required bool monthly_enabled,
+    required int monthly_day,
+    required int monthly_hour,
+    required int monthly_minute,
+  }) => $allocator<wire_cst_review_schedule_settings_dto>()
+    ..ref.daily_enabled = daily_enabled
+    ..ref.daily_hour = daily_hour
+    ..ref.daily_minute = daily_minute
+    ..ref.weekly_enabled = weekly_enabled
+    ..ref.weekly_weekday = weekly_weekday
+    ..ref.weekly_hour = weekly_hour
+    ..ref.weekly_minute = weekly_minute
+    ..ref.monthly_enabled = monthly_enabled
+    ..ref.monthly_day = monthly_day
+    ..ref.monthly_hour = monthly_hour
+    ..ref.monthly_minute = monthly_minute;
+}
+
 final class wire_cst_rule_dto extends ffi.Struct {
+  @ffi.Bool()
+  external bool always_check;
+
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
 
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> content;
@@ -25592,6 +26999,7 @@ final class wire_cst_rule_dto extends ffi.Struct {
 
   static ffi.Pointer<wire_cst_rule_dto> $allocate(
     ffi.Allocator $allocator, {
+    required bool always_check,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> id,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> content,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> status,
@@ -25600,6 +27008,7 @@ final class wire_cst_rule_dto extends ffi.Struct {
     required ffi.Pointer<wire_cst_list_String> trigger_keywords,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> essence,
   }) => $allocator<wire_cst_rule_dto>()
+    ..ref.always_check = always_check
     ..ref.id = id
     ..ref.content = content
     ..ref.status = status
@@ -26489,6 +27898,8 @@ final class wire_cst_todo_dto extends ffi.Struct {
 
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> related_wiki_slug;
 
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> discussion_page_id;
+
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> note;
 
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> created_at;
@@ -26505,6 +27916,7 @@ final class wire_cst_todo_dto extends ffi.Struct {
     required bool reminder,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> related_event_id,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> related_wiki_slug,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> discussion_page_id,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> note,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> created_at,
     required ffi.Pointer<wire_cst_list_prim_u_8_strict> updated_at,
@@ -26517,6 +27929,7 @@ final class wire_cst_todo_dto extends ffi.Struct {
     ..ref.reminder = reminder
     ..ref.related_event_id = related_event_id
     ..ref.related_wiki_slug = related_wiki_slug
+    ..ref.discussion_page_id = discussion_page_id
     ..ref.note = note
     ..ref.created_at = created_at
     ..ref.updated_at = updated_at;
@@ -26722,6 +28135,71 @@ final class wire_cst_wiki_export_result_dto extends ffi.Struct {
   }) => $allocator<wire_cst_wiki_export_result_dto>()
     ..ref.out_dir = out_dir
     ..ref.exported = exported;
+}
+
+final class wire_cst_wiki_kind_count_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> kind;
+
+  @ffi.Int64()
+  external int count;
+
+  static ffi.Pointer<wire_cst_wiki_kind_count_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> kind,
+    required int count,
+  }) => $allocator<wire_cst_wiki_kind_count_dto>()
+    ..ref.kind = kind
+    ..ref.count = count;
+}
+
+final class wire_cst_wiki_library_stats_dto extends ffi.Struct {
+  @ffi.Int64()
+  external int active_pages;
+
+  @ffi.Int64()
+  external int imported_pages;
+
+  @ffi.Int64()
+  external int insight_pages;
+
+  @ffi.Int64()
+  external int network_pages;
+
+  @ffi.Int64()
+  external int derivative_pages;
+
+  @ffi.Int64()
+  external int archived_pages;
+
+  @ffi.Int64()
+  external int incubating_pages;
+
+  @ffi.Int64()
+  external int total_chars;
+
+  external ffi.Pointer<wire_cst_list_wiki_kind_count_dto> kind_counts;
+
+  static ffi.Pointer<wire_cst_wiki_library_stats_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required int active_pages,
+    required int imported_pages,
+    required int insight_pages,
+    required int network_pages,
+    required int derivative_pages,
+    required int archived_pages,
+    required int incubating_pages,
+    required int total_chars,
+    required ffi.Pointer<wire_cst_list_wiki_kind_count_dto> kind_counts,
+  }) => $allocator<wire_cst_wiki_library_stats_dto>()
+    ..ref.active_pages = active_pages
+    ..ref.imported_pages = imported_pages
+    ..ref.insight_pages = insight_pages
+    ..ref.network_pages = network_pages
+    ..ref.derivative_pages = derivative_pages
+    ..ref.archived_pages = archived_pages
+    ..ref.incubating_pages = incubating_pages
+    ..ref.total_chars = total_chars
+    ..ref.kind_counts = kind_counts;
 }
 
 final class wire_cst_wiki_page_conflict_dto extends ffi.Struct {

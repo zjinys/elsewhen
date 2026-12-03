@@ -623,6 +623,9 @@ impl AiProvider for CountingStub {
             .map(|m| m.content.clone())
             .collect::<Vec<_>>()
             .join("\n");
+        if self.reply == "structured-summary-fixture" {
+            return crate::knowledge::query_summary::fixture_reply(&messages).ok_or_else(|| anyhow::anyhow!("expected page summary input"));
+        }
         Ok(AiReply {
             content: self.reply.clone(),
             tool_calls: vec![],
@@ -675,7 +678,7 @@ fn page_tldr_backfill_only_reads_citable_long_pages_and_search_keeps_excerpts_ve
         .unwrap()
         .page;
 
-    let stub = CountingStub::new("这页讲 SQLite 事务的回滚要求。");
+    let stub = CountingStub::new("structured-summary-fixture");
     assert_eq!(run_page_tldr_backfill(s, &stub).unwrap(), 1);
     assert_eq!(stub.calls.get(), 1, "只有可引用的长页被送给模型");
     assert!(stub.last.borrow().contains("开头铺垫内容。"));
@@ -711,7 +714,7 @@ fn page_tldr_backfill_only_reads_citable_long_pages_and_search_keeps_excerpts_ve
     assert!(raw.chars().count() <= 240);
     let reading = &value["knowledge_reading"][&long.slug];
     assert_eq!(reading["coverage"], "excerpt");
-    assert_eq!(reading["generated_summary"], "这页讲 SQLite 事务的回滚要求。");
+    assert_eq!(reading["generated_summary"], s.page_tldr(&long.slug).unwrap().unwrap());
     let offset = reading["hit_offset"].as_u64().unwrap() as usize;
     assert!(body
         .chars()
@@ -731,7 +734,7 @@ fn page_tldr_backfill_only_reads_citable_long_pages_and_search_keeps_excerpts_ve
 }
 
 #[test]
-fn page_tldr_backfill_backs_off_after_failure_and_bounds_overlong_replies() {
+fn page_tldr_backfill_backs_off_after_failure_and_rejects_invalid_structure() {
     use crate::knowledge_background::run_page_tldr_backfill;
     let db = Db::new();
     let pages = [
@@ -763,11 +766,8 @@ fn page_tldr_backfill_backs_off_after_failure_and_bounds_overlong_replies() {
         &"SQLite 事务冗长内容。".repeat(200),
     );
     let verbose = CountingStub::new(&format!("{}。{}", "甲".repeat(400), "乙".repeat(400)));
-    assert_eq!(run_page_tldr_backfill(&other.store, &verbose).unwrap(), 1);
-    assert_eq!(
-        other.store.page_tldr(&page.slug).unwrap().unwrap(),
-        format!("{}。", "甲".repeat(400))
-    );
+    assert_eq!(run_page_tldr_backfill(&other.store, &verbose).unwrap(), 0);
+    assert!(other.store.page_tldr(&page.slug).unwrap().is_none());
 }
 
 #[test]
@@ -788,40 +788,27 @@ fn page_tldr_input_covers_long_pages_beyond_their_opening() {
         "尾部正文不应出现在输入里。".repeat(200)
     );
 
-    // 没有全文阅读缓存：开头原文加其余部分的标题骨架，并如实记为 head-outline。
     let db = Db::new();
     let page = source(&db.store, "https://example.com/tldr-outline", &body);
-    let stub = CountingStub::new("概括。");
+    db.store.commit_page_tldr(&page.slug, &crate::storage::knowledge::content_hash(&page.content_md),
+        "旧摘要仅覆盖开头", "head-outline", None).unwrap();
+    let stub = CountingStub::new("structured-summary-fixture");
     assert_eq!(run_page_tldr_backfill(&db.store, &stub).unwrap(), 1);
-    assert_eq!(basis(&db.store, &page.slug), "head-outline");
-    assert!(stub.last.borrow().contains("SQLite 事务开头内容。"));
-    assert!(stub.last.borrow().contains("## 尾部章节：回滚要求"));
-    assert!(!stub.last.borrow().contains("尾部正文不应出现在输入里"));
-
-    // 页面就是来源原文且后台已读完全文：用覆盖全文的阅读根归纳。
-    let db = Db::new();
-    let page = source(&db.store, "https://example.com/tldr-root", &body);
-    let snapshot = db
-        .store
-        .page_source_snapshots(&page.slug)
-        .unwrap()
-        .remove(0);
-    db.store
-        .connection
-        .execute(
-            "INSERT INTO knowledge_source_readings(snapshot_id,strategy_version,level,part,start_char,end_char,summary,quotes_json,is_root)
-             VALUES(?1,'test',0,0,0,1,'全文阅读根归纳：尾部要求整体回滚。','[]',1)",
-            [&snapshot.id],
-        )
-        .unwrap();
-    let stub = CountingStub::new("概括。");
-    assert_eq!(run_page_tldr_backfill(&db.store, &stub).unwrap(), 1);
-    assert_eq!(basis(&db.store, &page.slug), "reading-root");
-    assert!(stub
-        .last
-        .borrow()
-        .contains("全文阅读根归纳：尾部要求整体回滚。"));
-    assert!(!stub.last.borrow().contains("SQLite 事务开头内容。"));
+    assert_eq!(basis(&db.store, &page.slug), "full");
+    assert!(stub.calls.get() > 1, "long page must be chunked and merged");
+    assert_eq!(crate::knowledge::query_summary::resolve(&db.store, &page.slug).unwrap().generation, "ready");
+    let calls = stub.calls.get();
+    crate::knowledge::query_summary::ensure(&db.store,
+        &crate::knowledge::synthesis::Channel { provider: &stub, provider_name: "query", result_budget: None },
+        &page.slug, &mut crate::knowledge::query_summary::Allowance::default()).unwrap();
+    assert_eq!(stub.calls.get(), calls, "query must reuse background structured summary");
+    let payload: String = db.store.connection.query_row(
+        "SELECT payload FROM knowledge_synthesis_checkpoints WHERE node_type='knowledge-query'",
+        [], |row| row.get(0)).unwrap();
+    let task: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    assert_eq!(task["requests"].as_u64().unwrap(), calls as u64);
+    assert_eq!(task["status"], "summaries_ready");
+    assert_eq!(task["pages"][0]["summary_state"], "ready");
 }
 
 #[test]
@@ -857,4 +844,49 @@ fn search_budget_counts_generated_summaries() {
     assert!(hits
         .iter()
         .all(|hit| hit.citation.excerpt.chars().count() <= 240 && hit.hit_offset.is_some()));
+}
+
+#[test]
+fn page_summary_scan_cursor_survives_reopen_and_advances_past_ready_pages() {
+    use crate::knowledge_background::run_page_tldr_backfill;
+    let db = Db::new();
+    for index in 0..5 {
+        source(&db.store, &format!("https://example.com/cursor-{index}"), &format!("{}资料{index}", "SQLite运营条件：先验证受众。".repeat(100)));
+    }
+    let model = CountingStub::new("structured-summary-fixture");
+    assert_eq!(run_page_tldr_backfill(&db.store, &model).unwrap(), 2);
+    let cursor: String = db.store.connection.query_row("SELECT payload FROM knowledge_synthesis_checkpoints WHERE task_key='background-page-summary-scan'", [], |row| row.get(0)).unwrap();
+    assert_eq!(cursor, "2");
+    let reopened = Store::open(&db.path).unwrap();
+    assert_eq!(run_page_tldr_backfill(&reopened, &model).unwrap(), 2);
+    assert_eq!(run_page_tldr_backfill(&reopened, &model).unwrap(), 1);
+    assert_eq!(model.calls.get(), 5);
+    assert_eq!(run_page_tldr_backfill(&reopened, &model).unwrap(), 0);
+    assert_eq!(model.calls.get(), 5, "ready pages must not regenerate on wraparound");
+}
+
+#[test]
+fn page_summary_scan_advances_after_a_full_ready_prefix() {
+    use crate::knowledge_background::run_page_tldr_backfill;
+    let db = Db::new();
+    let model = CountingStub::new("structured-summary-fixture");
+    for index in 0..102 {
+        let page = source(&db.store, &format!("https://example.com/fair-scan-{index}"),
+            &format!("{}资料{index}", "SQLite运营条件：先验证受众。".repeat(100)));
+        db.store.connection.execute("UPDATE wiki_pages SET last_seen_at=?2 WHERE id=?1",
+            rusqlite::params![page.id, format!("2026-01-01T00:{:02}:{:02}Z", (102-index)/60, (102-index)%60)]).unwrap();
+        if index < 100 {
+            crate::knowledge::query_summary::ensure(&db.store,
+                &crate::knowledge::synthesis::Channel { provider: &model, provider_name: "fixture", result_budget: None },
+                &page.slug, &mut crate::knowledge::query_summary::Allowance::default()).unwrap();
+        }
+    }
+    let before = model.calls.get();
+    assert_eq!(run_page_tldr_backfill(&db.store, &model).unwrap(), 0);
+    assert_eq!(model.calls.get(), before);
+    let offset: String = db.store.connection.query_row("SELECT payload FROM knowledge_synthesis_checkpoints WHERE task_key='background-page-summary-scan'", [], |row| row.get(0)).unwrap();
+    assert_eq!(offset, "100");
+    let reopened = Store::open(&db.path).unwrap();
+    assert_eq!(run_page_tldr_backfill(&reopened, &model).unwrap(), 2);
+    assert_eq!(model.calls.get(), before + 2);
 }

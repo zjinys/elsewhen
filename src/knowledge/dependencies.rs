@@ -49,8 +49,39 @@ fn page_by_id(store: &Store, id: &str) -> Result<WikiPage> {
 
 pub(crate) fn stale(store: &Store, page_id: &str) -> Result<bool> {
     Ok(store.connection.query_row("WITH RECURSIVE parents(id) AS (SELECT ?1 UNION SELECT d.upstream_id FROM knowledge_dependencies d JOIN parents p ON d.page_id=p.id)
-        SELECT EXISTS(SELECT 1 FROM knowledge_dependencies d JOIN parents a ON a.id=d.page_id JOIN wiki_pages p ON p.id=d.upstream_id
-        WHERE d.basis_epoch IS NULL OR d.basis_epoch<>p.knowledge_epoch OR p.status='archived' OR (p.kind IN ('source','note') AND COALESCE(p.opinion,'')<>'endorse'))",[page_id],|r|r.get(0))?)
+        SELECT EXISTS(SELECT 1 FROM knowledge_dependencies d JOIN parents a ON a.id=d.page_id JOIN wiki_pages p ON p.id=d.upstream_id JOIN wiki_pages child ON child.id=d.page_id
+        WHERE d.basis_epoch IS NULL OR d.basis_epoch<>p.knowledge_epoch OR p.status='archived' OR p.opinion='reject' OR p.kind='work_item' OR EXISTS(SELECT 1 FROM json_each(p.source_event_ids) ev JOIN input_records c ON c.source='task_result' AND json_extract(c.todo_context,'$.corrects_event_id')=ev.value) OR (child.kind<>'query_result' AND p.kind IN ('source','note','query_result') AND COALESCE(p.opinion,'')<>'endorse'))",[page_id],|r|r.get(0))?)
+}
+
+/// Explicit query results retain version edges even for raw unendorsed pages.
+/// This exception belongs to that artifact, never automatic knowledge recall.
+pub(crate) fn bind_explicit_query(store: &Store, page_id: &str, slugs: &[String]) -> Result<()> {
+    ensure!(
+        !store.connection.is_autocommit(),
+        "query dependencies require transaction"
+    );
+    let kind: String =
+        store
+            .connection
+            .query_row("SELECT kind FROM wiki_pages WHERE id=?1", [page_id], |r| {
+                r.get(0)
+            })?;
+    ensure!(
+        kind == "query_result",
+        "explicit dependencies require query result"
+    );
+    for slug in slugs {
+        let page = store.get_wiki_page(slug)?.context("query source missing")?;
+        ensure!(
+            super::select::citation_for_page_explicit(store, &page, "query dependency".into(), 0)?
+                .is_some(),
+            "query source ineligible"
+        );
+        let cycle:bool=store.connection.query_row("WITH RECURSIVE parents(id) AS (SELECT ?1 UNION SELECT d.upstream_id FROM knowledge_dependencies d JOIN parents p ON d.page_id=p.id) SELECT EXISTS(SELECT 1 FROM parents WHERE id=?2)",params![page.id,page_id],|r|r.get(0))?;
+        ensure!(!cycle, "knowledge dependency cycle");
+        store.connection.execute("INSERT INTO knowledge_dependencies(page_id,upstream_id,basis,basis_epoch) VALUES(?1,?2,?3,(SELECT knowledge_epoch FROM wiki_pages WHERE id=?2))",params![page_id,page.id,basis(store,&page)?])?;
+    }
+    Ok(())
 }
 
 /// Upgrade known v8 hashes once. Unknown historical bases remain unknown.
@@ -73,6 +104,7 @@ pub(crate) fn capture(store: &Store, slugs: &[String]) -> Result<Vec<Basis>> {
     let mut out = Vec::new();
     for slug in slugs {
         let p = store.get_wiki_page(slug)?.context("上游知识页不存在")?;
+        ensure!(p.kind != "work_item", "任务过程不能作为知识依据");
         if !store.source_history(slug)?.is_empty() {
             continue;
         }
@@ -100,6 +132,7 @@ pub(crate) fn capture(store: &Store, slugs: &[String]) -> Result<Vec<Basis>> {
 /// 派生物自身也降为无核验依据（它本来就带 generation provenance + 用户审阅）。
 pub(crate) fn capture_for_derivative(store: &Store, slug: &str) -> Result<Vec<Basis>> {
     let p = store.get_wiki_page(slug)?.context("上游知识页不存在")?;
+    ensure!(p.kind != "work_item", "任务过程不能作为知识依据");
     if !store.source_history(slug)?.is_empty() {
         return Ok(Vec::new());
     }

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `open_store`, `resolve_token`, `scout_cached_get`
+// These functions are ignored because they are not marked as `pub`: `detail_path`, `lookup_cached_scout_json`, `open_store`, `products_fallback_path`, `products_path`, `resolve_token`, `scout_cached_get`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// 读取 scout 设置（未配置返回 None 形状的默认值标记 configured=false）。
@@ -84,6 +84,30 @@ Future<String> scoutFindingDetail({required PlatformInt64 id}) =>
 Future<void> clearScoutMirror() =>
     RustLib.instance.api.crateApiScoutClearScoutMirror();
 
+/// 纯本地读取产品发现缓存，不发网络请求（UI 首屏秒开用）。
+Future<String?> scoutProductsCached({
+  required String query,
+  String? source,
+  String? cursor,
+  String? asOf,
+  String? view,
+}) => RustLib.instance.api.crateApiScoutScoutProductsCached(
+  query: query,
+  source: source,
+  cursor: cursor,
+  asOf: asOf,
+  view: view,
+);
+
+/// 纯本地读取产品详情缓存，不发网络请求。
+Future<String?> scoutProductDetailCached({
+  required String productId,
+  PlatformInt64? before,
+}) => RustLib.instance.api.crateApiScoutScoutProductDetailCached(
+  productId: productId,
+  before: before,
+);
+
 /// Product discovery cache. Network failure returns the last successful local view with stale=true.
 Future<String> scoutProducts({
   required String query,
@@ -131,6 +155,15 @@ Future<String> scoutResearchAnalysis({required String studySlug}) => RustLib
     .api
     .crateApiScoutScoutResearchAnalysis(studySlug: studySlug);
 
+/// 周报后台一拍：为最近一个完整周建立分桶统计，并在有可用 AI 渠道时为
+/// 最新一份请求一次升温／降温判断。无新进展返回 false。
+Future<bool> tickScoutWeekly() =>
+    RustLib.instance.api.crateApiScoutTickScoutWeekly();
+
+/// 当前服务实例最近的周报（JSON 数组，新的在前）；统计不依赖模型判断。
+Future<String> scoutWeeklyReports() =>
+    RustLib.instance.api.crateApiScoutScoutWeeklyReports();
+
 /// Explicit personal criteria, held in synchronized human-authored knowledge.
 Future<String> scoutPreferences() =>
     RustLib.instance.api.crateApiScoutScoutPreferences();
@@ -167,6 +200,39 @@ Future<void> deleteScoutResearchDraft({
 }) => RustLib.instance.api.crateApiScoutDeleteScoutResearchDraft(
   instanceId: instanceId,
   productId: productId,
+);
+
+/// Fetch one explicitly requested source page under a durable per-product budget.
+Future<String> collectScoutEvidence({
+  required String instanceId,
+  required String productId,
+  required String url,
+}) => RustLib.instance.api.crateApiScoutCollectScoutEvidence(
+  instanceId: instanceId,
+  productId: productId,
+  url: url,
+);
+
+/// Local collection coverage and failures; selected excerpts travel with saved research.
+Future<String> scoutEvidenceCoverage({
+  required String instanceId,
+  required String productId,
+}) => RustLib.instance.api.crateApiScoutScoutEvidenceCoverage(
+  instanceId: instanceId,
+  productId: productId,
+);
+
+/// Collect one bounded page of recent public App Store reviews for explicit research.
+Future<String> collectScoutReviews({
+  required String instanceId,
+  required String productId,
+  required String country,
+  required int page,
+}) => RustLib.instance.api.crateApiScoutCollectScoutReviews(
+  instanceId: instanceId,
+  productId: productId,
+  country: country,
+  page: page,
 );
 
 /// 一条镜像 finding（payload 保持 JSON 字符串，Dart 侧按源解析）。

@@ -11,6 +11,10 @@ impl Store {
         provider_seen: &mut bool,
     ) -> Result<()> {
         match record {
+            Record::PersonalMemory { id, document } => self.write_sync_memory(id, document)?,
+            Record::Translation { artifact } => {
+                self.apply_sync_translation(artifact)?;
+            }
             Record::KnowledgeLanguage { value } => {
                 value.validate()?;
                 if self.has_sync_authority()? {
@@ -198,8 +202,16 @@ impl Store {
                 device_id,
                 stream_id,
                 active,
+                source_proof,
             } => {
                 validate_id(device_id)?;
+                if self.has_sync_authority()? {
+                    self.import_snapshot_source_proof(
+                        device_id,
+                        stream_id,
+                        source_proof.as_deref(),
+                    )?;
+                }
                 validate_id(stream_id)?;
                 if self.signed_snapshot_member(device_id, stream_id)? {
                     // Keep the latest owner-signed permission, not this content

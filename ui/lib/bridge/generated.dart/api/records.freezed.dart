@@ -120,11 +120,11 @@ return processed(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  noProvider,TResult Function( PlatformInt64 count)?  processed,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  noProvider,TResult Function( PlatformInt64 count,  bool ruleReviewChanged)?  processed,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AnalysisTriggerResult_NoProvider() when noProvider != null:
 return noProvider();case AnalysisTriggerResult_Processed() when processed != null:
-return processed(_that.count);case _:
+return processed(_that.count,_that.ruleReviewChanged);case _:
   return orElse();
 
 }
@@ -142,11 +142,11 @@ return processed(_that.count);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  noProvider,required TResult Function( PlatformInt64 count)  processed,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  noProvider,required TResult Function( PlatformInt64 count,  bool ruleReviewChanged)  processed,}) {final _that = this;
 switch (_that) {
 case AnalysisTriggerResult_NoProvider():
 return noProvider();case AnalysisTriggerResult_Processed():
-return processed(_that.count);}
+return processed(_that.count,_that.ruleReviewChanged);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -160,11 +160,11 @@ return processed(_that.count);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  noProvider,TResult? Function( PlatformInt64 count)?  processed,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  noProvider,TResult? Function( PlatformInt64 count,  bool ruleReviewChanged)?  processed,}) {final _that = this;
 switch (_that) {
 case AnalysisTriggerResult_NoProvider() when noProvider != null:
 return noProvider();case AnalysisTriggerResult_Processed() when processed != null:
-return processed(_that.count);case _:
+return processed(_that.count,_that.ruleReviewChanged);case _:
   return null;
 
 }
@@ -208,10 +208,11 @@ String toString() {
 
 
 class AnalysisTriggerResult_Processed extends AnalysisTriggerResult {
-  const AnalysisTriggerResult_Processed({required this.count}): super._();
+  const AnalysisTriggerResult_Processed({required this.count, required this.ruleReviewChanged}): super._();
   
 
  final  PlatformInt64 count;
+ final  bool ruleReviewChanged;
 
 /// Create a copy of AnalysisTriggerResult
 /// with the given fields replaced by the non-null parameter values.
@@ -223,18 +224,18 @@ $AnalysisTriggerResult_ProcessedCopyWith<AnalysisTriggerResult_Processed> get co
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is AnalysisTriggerResult_Processed&&(identical(other.count, count) || other.count == count));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is AnalysisTriggerResult_Processed&&(identical(other.count, count) || other.count == count)&&(identical(other.ruleReviewChanged, ruleReviewChanged) || other.ruleReviewChanged == ruleReviewChanged));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,count);
+    return Object.hash(runtimeType,count,ruleReviewChanged);
 }
 
 @override
 String toString() {
-    return 'AnalysisTriggerResult.processed(count: $count)';
+    return 'AnalysisTriggerResult.processed(count: $count, ruleReviewChanged: $ruleReviewChanged)';
 }
 
 
@@ -245,7 +246,7 @@ abstract mixin class $AnalysisTriggerResult_ProcessedCopyWith<$Res> implements $
   factory $AnalysisTriggerResult_ProcessedCopyWith(AnalysisTriggerResult_Processed value, $Res Function(AnalysisTriggerResult_Processed) _then) = _$AnalysisTriggerResult_ProcessedCopyWithImpl;
 @useResult
 $Res call({
- PlatformInt64 count
+ PlatformInt64 count, bool ruleReviewChanged
 });
 
 
@@ -262,10 +263,11 @@ class _$AnalysisTriggerResult_ProcessedCopyWithImpl<$Res>
 
 /// Create a copy of AnalysisTriggerResult
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? count = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? count = null,Object? ruleReviewChanged = null,}) {
   return _then(AnalysisTriggerResult_Processed(
 count: null == count ? _self.count : count // ignore: cast_nullable_to_non_nullable
-as PlatformInt64,
+as PlatformInt64,ruleReviewChanged: null == ruleReviewChanged ? _self.ruleReviewChanged : ruleReviewChanged // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

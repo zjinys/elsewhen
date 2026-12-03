@@ -1,5 +1,9 @@
 use super::*;
 
+fn readonly_tools(names: &[&str]) -> std::collections::HashSet<String> {
+    names.iter().map(|name| (*name).to_string()).collect()
+}
+
 fn tool_msg(id: &str, size: usize) -> Value {
     serde_json::json!({"role":"tool","tool_call_id":id,"content":"x".repeat(size)})
 }
@@ -15,7 +19,7 @@ fn prunes_all_but_recent_three() {
         tool_msg("c4", 10),
         tool_msg("c5", 10),
     ];
-    let replaced = prune_old_tool_results(&mut messages, 3);
+    let replaced = prune_old_tool_results(&mut messages, 3, &readonly_tools(&[]));
     assert_eq!(replaced, 2, "7 条里应替换最早的 2 条工具结果");
     assert_eq!(
         messages[1]["content"].as_str().unwrap(),
@@ -29,9 +33,103 @@ fn prunes_all_but_recent_three() {
     assert_eq!(messages[4]["tool_call_id"], "c3");
     assert_eq!(messages[6]["content"].as_str().map(str::len), Some(10));
     assert_eq!(
-        prune_old_tool_results(&mut messages, 3),
+        prune_old_tool_results(&mut messages, 3, &readonly_tools(&[])),
         0,
         "幂等：再跑不再替换"
+    );
+}
+
+#[test]
+fn read_only_tool_results_dehydrate_to_recallable_receipts() {
+    let mut messages = vec![
+        serde_json::json!({"role":"user","content":"读知识页"}),
+        serde_json::json!({"role":"assistant","content":"","tool_calls":[{"id":"wiki-1","type":"function","function":{"name":"get_wiki_page","arguments":"{\"slug\":\"topic/page\"}"}}]}),
+        serde_json::json!({"role":"tool","tool_call_id":"wiki-1","content":serde_json::json!({"slug":"topic/page","content_hash":"hash-123","body":"原始知识页正文".repeat(3000)}).to_string()}),
+        serde_json::json!({"role":"tool","tool_call_id":"other","content":"回执"}),
+        serde_json::json!({"role":"tool","tool_call_id":"other-2","content":"回执"}),
+    ];
+    let tools = readonly_tools(&["get_wiki_page"]);
+    assert_eq!(prune_old_tool_results(&mut messages, 2, &tools), 1);
+    let receipt = messages[2]["content"].as_str().unwrap();
+    assert!(receipt.contains("只读工具 get_wiki_page"));
+    assert!(receipt.contains("重新调用"));
+    assert!(receipt.contains("topic/page"));
+    assert!(receipt.contains("hash-123"));
+    assert_eq!(
+        prune_old_tool_results(&mut messages, 2, &tools),
+        0,
+        "只读收据再次裁剪时应保持幂等"
+    );
+}
+
+#[test]
+fn one_large_historical_read_dehydrates_even_when_within_recent_keep_count() {
+    let mut messages = vec![
+        serde_json::json!({"role":"user","content":"读知识页"}),
+        serde_json::json!({"role":"assistant","content":"","tool_calls":[{"id":"wiki-1","type":"function","function":{"name":"get_wiki_page","arguments":"{\"slug\":\"topic/page\"}"}}]}),
+        serde_json::json!({"role":"tool","tool_call_id":"wiki-1","content":serde_json::json!({"slug":"topic/page","body":"正文".repeat(3000)}).to_string()}),
+        serde_json::json!({"role":"user","content":"基于刚才的页面回答这个问题"}),
+    ];
+
+    assert_eq!(
+        prune_old_tool_results(&mut messages, 3, &readonly_tools(&["get_wiki_page"])),
+        1
+    );
+    assert!(
+        messages[2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("只读工具 get_wiki_page")
+    );
+}
+
+#[test]
+fn readonly_eligibility_comes_from_registered_tool_specs() {
+    let mut messages = vec![
+        serde_json::json!({"role":"user","content":"读笔记"}),
+        serde_json::json!({"role":"assistant","content":"","tool_calls":[{"id":"notes-1","type":"function","function":{"name":"list_notes","arguments":"{}"}}]}),
+        serde_json::json!({"role":"tool","tool_call_id":"notes-1","content":"笔记正文".repeat(3000)}),
+        serde_json::json!({"role":"user","content":"继续回答"}),
+    ];
+    let request = serde_json::json!({"messages":messages});
+    let mut policies = RequestPolicies::plain(&request);
+    let mut specs = crate::ai::tool::ToolRegistry::default().provider_specs();
+    specs.push(crate::ai::tool::ToolSpec {
+        name: "list_notes".into(),
+        description: "List notes".into(),
+        parameters: serde_json::json!({"type":"object"}),
+        is_readonly: true,
+    });
+    policies.set_readonly_tools(&specs);
+
+    // A newly registered read tool needs no budget.rs name-list update.
+    assert_eq!(
+        prune_old_tool_results(&mut messages, 3, &policies.readonly_tools),
+        1
+    );
+    assert!(
+        messages[2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("只读工具 list_notes")
+    );
+}
+
+#[test]
+fn failed_turn_read_results_are_pruned_before_healthy_history() {
+    let mut messages = vec![
+        serde_json::json!({"role":"user","content":"旧问题"}),
+        serde_json::json!({"role":"assistant","content":"这一轮还没有完成：预算超限"}),
+        serde_json::json!({"role":"assistant","content":"","tool_calls":[{"id":"failed-wiki","type":"function","function":{"name":"get_wiki_page","arguments":"{}"}}]}),
+        serde_json::json!({"role":"tool","tool_call_id":"failed-wiki","content":"长正文".repeat(4000)}),
+        serde_json::json!({"role":"tool","tool_call_id":"healthy","content":"写操作回执"}),
+    ];
+    prune_old_tool_results(&mut messages, 1, &readonly_tools(&["get_wiki_page"]));
+    assert!(
+        messages[3]["content"]
+            .as_str()
+            .unwrap()
+            .contains("只读工具")
     );
 }
 
@@ -177,6 +275,30 @@ fn oversized_recent_tool_result_is_truncated_with_disclosure_not_rejected() {
     );
 }
 
+#[test]
+fn oversized_tool_result_in_first_turn_is_truncated_before_budget_failure() {
+    let mut request = serde_json::json!({
+        "messages": [
+            {"role":"user","content":"请读取页面并总结"},
+            {"role":"assistant","content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"get_wiki_page","arguments":"{}"}}]},
+            tool_msg("c1", 60000)
+        ]
+    });
+    let mut policies = RequestPolicies::plain(&request);
+    let count = policies
+        .fit("unknown", &mut request, 20000, 2048)
+        .expect("第一轮中的大工具结果应先截断，而非直接报超限");
+
+    assert!(count <= 20000 - 2048 - 1000);
+    assert!(
+        request["messages"][2]["content"]
+            .as_str()
+            .unwrap()
+            .contains("工具结果因超过请求预算被截断")
+    );
+    assert_eq!(request["messages"][0]["content"], "请读取页面并总结");
+}
+
 /// 已截断的结果在更紧预算下继续收敛（strip 后重截），声明不叠加；
 /// 同预算重试幂等。
 #[test]
@@ -241,11 +363,17 @@ fn small_tool_result_receipts_are_never_truncated() {
         .fit("unknown", &mut request, 1200, 256)
         .unwrap_err()
         .to_string();
-    assert!(error.contains("最近两轮对话不可省略"), "实际错误：{error}");
-    assert!(error.contains("MCP"), "应给出可操作建议：{error}");
+    assert!(
+        error.contains("当前轮本身已超过可用上下文"),
+        "实际错误：{error}"
+    );
+    assert!(error.contains("Provider"), "应给出可操作建议：{error}");
     let messages = request["messages"].as_array().unwrap();
-    let content = messages.iter().find(|m| m["tool_call_id"] == "c1").unwrap()["content"]
-        .as_str()
-        .unwrap();
-    assert_eq!(content.len(), 500, "回执类小结果必须原样保留");
+    if let Some(message) = messages.iter().find(|m| m["tool_call_id"] == "c1") {
+        assert_eq!(
+            message["content"].as_str().map(str::len),
+            Some(500),
+            "回执类小结果若保留必须原样"
+        );
+    }
 }

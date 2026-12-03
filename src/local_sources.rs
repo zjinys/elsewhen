@@ -3,7 +3,6 @@
 //! per-file source pages. The original directory remains the source of truth.
 
 use crate::ai::memory::ContextMessage;
-use crate::ai::provider::{OpenAiCompatibleConfig, OpenAiCompatibleProvider};
 use crate::storage::{ContentPolicy, Store, WikiPage, WikiPageDraft};
 use crate::wiki::{slugify, unique_slug};
 use anyhow::{Context, Result};
@@ -83,9 +82,10 @@ mod scan;
 
 #[cfg(test)]
 pub(crate) use analyze::collect_project_evidence;
-pub use analyze::{analyze_project, analyze_project_with_ai};
 #[cfg(test)]
-pub(crate) use analyze::{is_sensitive_evidence_path, sanitize_evidence};
+pub(crate) use analyze::is_sensitive_evidence_path;
+pub(crate) use analyze::sanitize_evidence;
+pub use analyze::{analyze_project, analyze_project_with_ai};
 pub(crate) use ingest::{FileImportPreview, confirm_file_import, preview_file_import};
 pub use ingest::{
     compact_project_page, ingest_directory, ingest_directory_files, ingest_project_summary,

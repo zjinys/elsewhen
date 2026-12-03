@@ -150,12 +150,14 @@ class GlassBar extends StatelessWidget implements PreferredSizeWidget {
       height: height + topInset,
       padding: EdgeInsets.only(top: topInset),
       decoration: BoxDecoration(
-        color: AppTheme.surface1.withValues(alpha: tokens.isDark ? 0.62 : 0.78),
+        color: AppTheme.surface1.withValues(
+          alpha: tokens.isDark ? tokens.glassFillOpacity : 0.78,
+        ),
         border: Border(
           bottom: BorderSide(
-            color: AppTheme.surface3.withValues(
-              alpha: tokens.isDark ? 0.65 : 0.9,
-            ),
+            color: tokens.isDark
+                ? AppTheme.surface3.withValues(alpha: 0.65)
+                : AppTheme.boundaryColor.withValues(alpha: 0.75),
           ),
         ),
       ),
@@ -207,7 +209,9 @@ class GlassDialog extends StatelessWidget {
       context: context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
+      barrierColor: ShadowTokens.barrierColor(
+        AppTheme.brightness == Brightness.dark,
+      ),
       transitionDuration: MotionTokens.panel,
       transitionBuilder: (context, animation, secondaryAnimation, child) {
         return FadeTransition(
@@ -345,7 +349,7 @@ class AmbientBackground extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: dark
               ? [AppTheme.surface0, AppTheme.surface1, AppTheme.surface0]
-              : [AppTheme.surface1, AppTheme.surface0, AppTheme.surface2],
+              : [AppTheme.surface1, AppTheme.surface0, AppTheme.surface0],
         ),
       ),
       child: dark ? _AmbientGlow(child: child) : child,

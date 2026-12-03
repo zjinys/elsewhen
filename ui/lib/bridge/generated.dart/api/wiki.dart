@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `serve`
 
 /// List wiki pages（主列表）。kind/area 均为 None 时列出全部（不含派生产物）。
@@ -21,10 +21,25 @@ Future<List<WikiPageDto>> listWikiPages({String? kind, String? area}) =>
 Future<List<WikiPageMetaDto>> listWikiPageMetas({PlatformInt64? limit}) =>
     RustLib.instance.api.crateApiWikiListWikiPageMetas(limit: limit);
 
+/// 列出已归档知识页元数据（独立 SQL 查询，不受主列表 500 条限制；排除已拒绝负知识与派生页）。
+Future<List<WikiPageMetaDto>> listArchivedWikiPages({
+  String? query,
+  PlatformInt64? offset,
+  PlatformInt64? limit,
+}) => RustLib.instance.api.crateApiWikiListArchivedWikiPages(
+  query: query,
+  offset: offset,
+  limit: limit,
+);
+
 /// List the canonical tag vocabulary. Unlike page metadata this is not bounded
 /// by the recent-page sidebar window.
 Future<List<WikiTagDto>> listWikiTags() =>
     RustLib.instance.api.crateApiWikiListWikiTags();
+
+/// 获取知识库规模统计（按分区/状态/类型聚合，供首页图表展示）。
+Future<WikiLibraryStatsDto> getWikiLibraryStats() =>
+    RustLib.instance.api.crateApiWikiGetWikiLibraryStats();
 
 /// 某页的派生产物列表（AI 加工成果，挂在该页详情下，不进主列表）。
 Future<List<WikiPageDto>> listWikiPageDerivatives({required String slug}) =>
@@ -121,6 +136,14 @@ Future<WikiPageDto> appendWikiPageContent({
 Future<bool> deleteWikiPage({required String slug}) =>
     RustLib.instance.api.crateApiWikiDeleteWikiPage(slug: slug);
 
+/// 归档知识页：退隐出常规列表、AI 召回与依赖检查，保留正文与来源，可随时恢复。
+Future<WikiPageDto> archiveWikiPage({required String slug}) =>
+    RustLib.instance.api.crateApiWikiArchiveWikiPage(slug: slug);
+
+/// 取消归档并恢复知识页为活跃状态（负知识 `opinion='reject'` 禁止经此恢复）。
+Future<WikiPageDto> unarchiveWikiPage({required String slug}) =>
+    RustLib.instance.api.crateApiWikiUnarchiveWikiPage(slug: slug);
+
 /// 把知识库页面导出为 Markdown（用户选定的目录）。与主列表同口径：
 /// 不含派生产物与已归档/拒绝页；同名覆盖可重复执行。
 Future<WikiExportResultDto> exportWikiMarkdown({required String outDir}) =>
@@ -156,6 +179,76 @@ class WikiExportResultDto {
           runtimeType == other.runtimeType &&
           outDir == other.outDir &&
           exported == other.exported;
+}
+
+class WikiKindCountDto {
+  final String kind;
+  final PlatformInt64 count;
+
+  const WikiKindCountDto({required this.kind, required this.count});
+
+  @override
+  int get hashCode => kind.hashCode ^ count.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WikiKindCountDto &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          count == other.count;
+}
+
+/// 知识库规模统计 DTO（供首页图表展示，无正文传输）。
+class WikiLibraryStatsDto {
+  final PlatformInt64 activePages;
+  final PlatformInt64 importedPages;
+  final PlatformInt64 insightPages;
+  final PlatformInt64 networkPages;
+  final PlatformInt64 derivativePages;
+  final PlatformInt64 archivedPages;
+  final PlatformInt64 incubatingPages;
+  final PlatformInt64 totalChars;
+  final List<WikiKindCountDto> kindCounts;
+
+  const WikiLibraryStatsDto({
+    required this.activePages,
+    required this.importedPages,
+    required this.insightPages,
+    required this.networkPages,
+    required this.derivativePages,
+    required this.archivedPages,
+    required this.incubatingPages,
+    required this.totalChars,
+    required this.kindCounts,
+  });
+
+  @override
+  int get hashCode =>
+      activePages.hashCode ^
+      importedPages.hashCode ^
+      insightPages.hashCode ^
+      networkPages.hashCode ^
+      derivativePages.hashCode ^
+      archivedPages.hashCode ^
+      incubatingPages.hashCode ^
+      totalChars.hashCode ^
+      kindCounts.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WikiLibraryStatsDto &&
+          runtimeType == other.runtimeType &&
+          activePages == other.activePages &&
+          importedPages == other.importedPages &&
+          insightPages == other.insightPages &&
+          networkPages == other.networkPages &&
+          derivativePages == other.derivativePages &&
+          archivedPages == other.archivedPages &&
+          incubatingPages == other.incubatingPages &&
+          totalChars == other.totalChars &&
+          kindCounts == other.kindCounts;
 }
 
 /// Wiki page data transfer object for Flutter（知识库浏览）

@@ -36,6 +36,10 @@ impl Store {
             ensure!(existing == *identity, "sync_replica_already_initialized");
         } else {
             self.require_background_quiescent_for_sync()?;
+            // Existing artifacts join the new dataset even after an earlier identity was cleared.
+            self.connection.execute("INSERT INTO memory_sync_dirty SELECT 'claim:'||id FROM personal_memory_claims WHERE NOT EXISTS(SELECT 1 FROM memory_sync_dirty d WHERE d.id='claim:'||personal_memory_claims.id)",[])?;
+            self.connection.execute("INSERT INTO memory_sync_dirty SELECT 'policy:'||key FROM personal_memory_policy WHERE NOT EXISTS(SELECT 1 FROM memory_sync_dirty d WHERE d.id='policy:'||personal_memory_policy.key)",[])?;
+            self.connection.execute("INSERT INTO translation_sync_dirty SELECT id FROM translation_artifacts WHERE translated_text IS NOT NULL AND NOT EXISTS(SELECT 1 FROM translation_sync_dirty d WHERE d.id=translation_artifacts.id)",[])?;
             self.connection.execute("INSERT INTO sync_replica(singleton,dataset_id,device_id,stream_id,processor_device_id) VALUES(1,?1,?2,?3,?4)",
                 params![identity.dataset_id,identity.device_id,identity.stream_id,identity.processor_device_id])?;
             self.connection.execute(
@@ -198,6 +202,10 @@ impl Store {
         let message = self
             .sync_message_record(message_id)?
             .context("sync_message_missing")?;
+        // scout_brief 是本机通知卡片，不进同步流。
+        if message.kind == "scout_brief" {
+            return Ok(());
+        }
         if !self.sync_is_syncable_conversation(&message.conversation_id)? {
             return Ok(());
         }
@@ -242,7 +250,7 @@ impl Store {
         let observed_message_ids = if deleted {
             let mut query = self
                 .connection
-                .prepare("SELECT id FROM messages WHERE conversation_id=?1 ORDER BY id")?;
+                .prepare("SELECT id FROM messages WHERE conversation_id=?1 AND kind<>'scout_brief' ORDER BY id")?;
             query
                 .query_map([id], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?

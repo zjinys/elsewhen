@@ -189,6 +189,7 @@ extension _DataRulesLoads on _SettingsScreenState {
   }
 
   Widget _buildUserModelContent() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     if (_userModelLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
@@ -215,89 +216,43 @@ extension _DataRulesLoads on _SettingsScreenState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < _userModelRelations.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: AppTheme.surface3),
-          Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${_userModelRelations[i].fromSlug}  ——  ${_userModelRelations[i].relation}  ——  ${_userModelRelations[i].toSlug}',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 14,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          _buildConfidenceDots(
-                            _userModelRelations[i].confidence,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            context.l10n.l6LastArg0187f4(
-                              (DateFormat('MM-dd HH:mm').format(
-                                _userModelRelations[i].lastSeenAt,
-                              )).toString(),
-                            ),
-                            style: TextStyle(
-                              color: AppTheme.textTertiary,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_userModelRelations[i].note?.isNotEmpty ?? false)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            _userModelRelations[i].note!,
-                            style: TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                color: AppTheme.textTertiary,
-                tooltip: context
-                    .l10n
-                    .l6DeleteThisRelationshipPreserveOriginalRecord6cc81,
-                onPressed: () => _deleteRelation(_userModelRelations[i]),
-              ),
-            ],
-          ),
+          if (i > 0) const SizedBox(height: 8),
+          _buildRelationCard(_userModelRelations[i], dark),
         ],
         // ── 情绪标注（D5）：文本无数值，跨维度独立，用户可删 ──
         if (_userModelEmotions.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Divider(height: 1, color: AppTheme.surface3),
-          const SizedBox(height: 8),
-          Text(
-            context.l10n.l6EmotionAnnotationsab8ab,
-            style: TextStyle(
-              color: AppTheme.textTertiary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Icon(
+                Icons.mood_outlined,
+                size: DesignTokens.iconMicro,
+                color: AppTheme.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                context.l10n.l6EmotionAnnotationsab8ab,
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: TypographyTokens.secondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          for (final item in _userModelEmotions)
-            Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+          const SizedBox(height: 8),
+          for (final (i, item) in _userModelEmotions.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+              decoration: BoxDecoration(
+                color: AppTheme.surface2.withValues(alpha: dark ? 0.85 : 1.0),
+                borderRadius: BorderRadius.circular(12),
+                border: DesignTokens.hairlineBorder(dark),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -309,31 +264,34 @@ extension _DataRulesLoads on _SettingsScreenState {
                                 ),
                           style: TextStyle(
                             color: AppTheme.textPrimary,
-                            fontSize: 14,
+                            fontSize: TypographyTokens.body,
+                            fontWeight: FontWeight.w500,
                             height: 1.4,
                           ),
                         ),
+                        const SizedBox(height: 4),
                         Text(
                           '${item.feeling} · ${DateFormat('MM-dd HH:mm').format(DateTime.tryParse(item.recordedAt)?.toLocal() ?? DateTime.now())}',
                           style: TextStyle(
                             color: AppTheme.textSecondary,
-                            fontSize: 12,
+                            fontSize: TypographyTokens.secondary,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  color: AppTheme.textTertiary,
-                  tooltip: context
-                      .l10n
-                      .l6DeleteThisEmotionAnnotationPreserveOriginal8d148,
-                  onPressed: () => _deleteEmotion(item),
-                ),
-              ],
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    color: AppTheme.textTertiary,
+                    tooltip: context
+                        .l10n
+                        .l6DeleteThisEmotionAnnotationPreserveOriginal8d148,
+                    onPressed: () => _deleteEmotion(item),
+                  ),
+                ],
+              ),
             ),
+          ],
         ],
         // ── 维度全集收口（D5）：其余维度按 D0 映射以知识库页承载 ──
         const SizedBox(height: 12),
@@ -343,11 +301,148 @@ extension _DataRulesLoads on _SettingsScreenState {
               .l6OtherDimensionsCommitmentsReflectionPaceBoundaries873e8,
           style: TextStyle(
             color: AppTheme.textTertiary,
-            fontSize: 11,
+            fontSize: TypographyTokens.micro,
             height: 1.5,
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildRelationCard(Relation rel, bool dark) {
+    Widget entityChip(String slug, String kind) {
+      final isPerson = kind == 'person' || slug.startsWith('person/');
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: AppTheme.surface3.withValues(alpha: 0.75),
+          borderRadius: BorderRadius.circular(6),
+          border: DesignTokens.hairlineBorder(dark),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isPerson ? Icons.person_outline : Icons.article_outlined,
+              size: 12,
+              color: AppTheme.textSecondary,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                slug,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.85 : 1.0),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    entityChip(rel.fromSlug, rel.fromKind),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.accentPrimary.withValues(
+                          alpha: dark ? 0.14 : 0.10,
+                        ),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            rel.relation,
+                            style: TextStyle(
+                              fontSize: TypographyTokens.secondary,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.accentPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(
+                            Icons.arrow_forward,
+                            size: 11,
+                            color: AppTheme.accentPrimary,
+                          ),
+                        ],
+                      ),
+                    ),
+                    entityChip(rel.toSlug, rel.toKind),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _buildConfidenceDots(rel.confidence),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        context.l10n.l6LastArg0187f4(
+                          DateFormat('MM-dd HH:mm').format(rel.lastSeenAt),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppTheme.textTertiary,
+                          fontSize: TypographyTokens.micro,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (rel.note?.isNotEmpty ?? false)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      rel.note!,
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: TypographyTokens.secondary,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            color: AppTheme.textTertiary,
+            tooltip: context
+                .l10n
+                .l6DeleteThisRelationshipPreserveOriginalRecord6cc81,
+            onPressed: () => _deleteRelation(rel),
+          ),
+        ],
+      ),
     );
   }
 

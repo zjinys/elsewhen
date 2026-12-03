@@ -574,3 +574,296 @@ fn page_tldr_roundtrip_expiry_and_candidates() {
 
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn archive_and_unarchive_wiki_page_enforces_isolation_and_boundaries() {
+    let path = temporary_database();
+    let store = Store::open(&path).unwrap();
+
+    // 1. 建立普通主题页、记事本页、被拒绝负知识页、派生页
+    store
+        .upsert_wiki_page(
+            &WikiPageDraft {
+                slug: "topic/rust-async".to_string(),
+                kind: "topic".to_string(),
+                title: "Rust 异步笔记".to_string(),
+                summary: "tokio 运行时与任务调度".to_string(),
+                content_md: "# Rust 异步笔记\n\ntokio spawn 与异步取消要点。".to_string(),
+                tags: vec!["rust".to_string()],
+                source_event_ids: vec![],
+                status: "active".to_string(),
+                reason: "test".to_string(),
+                source_url: None,
+            },
+            ContentPolicy::Always,
+        )
+        .unwrap();
+    let memo = store
+        .create_wiki_page("memo", "旧项目复盘", "# 旧项目复盘\n\n已完成交付。", &[])
+        .unwrap();
+    let deriv = store
+        .create_derivative(
+            "topic/rust-async",
+            "summary",
+            "异步摘要",
+            "摘要正文",
+            "test",
+        )
+        .unwrap();
+    store
+        .connection
+        .execute(
+            "INSERT INTO wiki_pages(id, slug, kind, title, summary, content_md, tags, source_event_ids, evidence_count, first_seen_at, last_seen_at, status, created_at, updated_at, area, opinion)
+             VALUES('w-reject', 'source/rejected-item', 'source', '丢弃的摘录', '误入噪音', '无用内容', '[]', '[]', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'archived', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'imported', 'reject')",
+            [],
+        )
+        .unwrap();
+
+    // 2. 派生页不可归档
+    assert!(store.archive_wiki_page(&deriv.slug).is_err());
+
+    // 3. 归档主题页后：status=archived，退出搜索召回，但可在归档列表看到；重复归档幂等
+    let archived = store.archive_wiki_page("topic/rust-async").unwrap();
+    assert_eq!(archived.status, "archived");
+    assert_eq!(
+        store.archive_wiki_page("topic/rust-async").unwrap().status,
+        "archived"
+    );
+    assert!(
+        store
+            .search_knowledge_base("tokio", 10)
+            .unwrap()
+            .iter()
+            .all(|p| p.title != "Rust 异步笔记")
+    );
+
+    // 归档列表排除 reject 和 derivative，且支持关键词检索
+    let archived_list = store.list_archived_wiki_pages(None, 0, 50).unwrap();
+    assert_eq!(archived_list.len(), 1);
+    assert_eq!(archived_list[0].slug, "topic/rust-async");
+    assert!(
+        store
+            .list_archived_wiki_pages(Some("不存在"), 0, 50)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        store
+            .list_archived_wiki_pages(Some("Rust"), 0, 50)
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // 4. 负知识页（opinion='reject'）禁止经 unarchive 恢复
+    let reject_err = store
+        .unarchive_wiki_page("source/rejected-item")
+        .unwrap_err()
+        .to_string();
+    assert!(reject_err.contains("负知识"));
+    assert_eq!(
+        store
+            .get_wiki_page("source/rejected-item")
+            .unwrap()
+            .unwrap()
+            .status,
+        "archived"
+    );
+
+    // 5. 归档并恢复普通页与记事本页：memo 恢复为 confirmed，普通页恢复为 active，搜索与 dirty 恢复
+    store.archive_wiki_page(&memo.slug).unwrap();
+    let restored_topic = store.unarchive_wiki_page("topic/rust-async").unwrap();
+    assert_eq!(restored_topic.status, "active");
+    let dirty: i64 = store
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM wiki_search_dirty WHERE page_id = ?1",
+            [&restored_topic.id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(dirty, 1);
+    let restored_memo = store.unarchive_wiki_page(&memo.slug).unwrap();
+    assert_eq!(restored_memo.status, "confirmed");
+    assert!(
+        store
+            .list_archived_wiki_pages(None, 0, 50)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .search_knowledge_base("tokio", 10)
+            .unwrap()
+            .iter()
+            .any(|p| p.title == "Rust 异步笔记")
+    );
+
+    // wiki_log 记录归档与恢复操作
+    let logs = store.list_wiki_log(20).unwrap();
+    assert!(
+        logs.iter()
+            .any(|(_, entry)| entry.contains("归档知识页：topic/rust-async"))
+    );
+    assert!(
+        logs.iter()
+            .any(|(_, entry)| entry.contains("取消归档知识页：topic/rust-async"))
+    );
+
+    // 6. 删除原页时一并清理其无外部依赖的附属派生产物；若有独立下游页面依赖则拒绝物理删除
+    store
+        .upsert_wiki_page(
+            &WikiPageDraft {
+                slug: "topic/downstream".to_string(),
+                kind: "topic".to_string(),
+                title: "下游页面".to_string(),
+                summary: "".to_string(),
+                content_md: "# 下游".to_string(),
+                tags: vec![],
+                source_event_ids: vec![],
+                status: "active".to_string(),
+                reason: "test".to_string(),
+                source_url: None,
+            },
+            ContentPolicy::Always,
+        )
+        .unwrap();
+    let downstream_id = store.get_wiki_page("topic/downstream").unwrap().unwrap().id;
+    let rust_async_id = store.get_wiki_page("topic/rust-async").unwrap().unwrap().id;
+    store
+        .connection
+        .execute(
+            "INSERT INTO knowledge_dependencies(page_id, upstream_id, basis, basis_epoch) VALUES(?1, ?2, 'h', 1)",
+            params![downstream_id, rust_async_id],
+        )
+        .unwrap();
+    let dep_err = store
+        .delete_wiki_page("topic/rust-async")
+        .unwrap_err()
+        .to_string();
+    assert!(dep_err.contains("下游知识页依赖"));
+    assert!(store.get_wiki_page("topic/rust-async").unwrap().is_some());
+
+    // 移除外部下游依赖后，删除原页应联动清理其附属 derivative，不留孤儿页
+    store
+        .connection
+        .execute(
+            "DELETE FROM knowledge_dependencies WHERE page_id = ?1",
+            [&downstream_id],
+        )
+        .unwrap();
+    assert!(store.delete_wiki_page("topic/rust-async").unwrap());
+    assert!(store.get_wiki_page(&deriv.slug).unwrap().is_none());
+
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn wiki_library_stats_aggregates_areas_statuses_and_kinds() {
+    let path = temporary_database();
+    let store = Store::open(&path).unwrap();
+
+    // 默认新库应有一致的零值统计
+    let empty = store.wiki_library_stats().unwrap();
+    assert_eq!(empty.active_pages, 0);
+    assert_eq!(empty.total_chars, 0);
+    assert!(empty.kind_counts.is_empty());
+
+    // 插入不同分区/类型/状态的页面
+    store
+        .upsert_wiki_page(
+            &WikiPageDraft {
+                slug: "source/article-1".to_string(),
+                kind: "source".to_string(),
+                title: "素材一".to_string(),
+                summary: "".to_string(),
+                content_md: "abcd".to_string(), // 4 chars, imported, incubating
+                tags: vec![],
+                source_event_ids: vec![],
+                status: "active".to_string(),
+                reason: "test".to_string(),
+                source_url: Some("https://example.com/1".to_string()),
+            },
+            ContentPolicy::Always,
+        )
+        .unwrap();
+    store
+        .upsert_wiki_page(
+            &WikiPageDraft {
+                slug: "method/rust".to_string(),
+                kind: "method".to_string(),
+                title: "Rust".to_string(),
+                summary: "".to_string(),
+                content_md: "123456".to_string(), // 6 chars, insight
+                tags: vec![],
+                source_event_ids: vec![],
+                status: "active".to_string(),
+                reason: "test".to_string(),
+                source_url: None,
+            },
+            ContentPolicy::Always,
+        )
+        .unwrap();
+    store
+        .upsert_wiki_page(
+            &WikiPageDraft {
+                slug: "person/alice".to_string(),
+                kind: "person".to_string(),
+                title: "Alice".to_string(),
+                summary: "".to_string(),
+                content_md: "12".to_string(), // 2 chars, network
+                tags: vec![],
+                source_event_ids: vec![],
+                status: "active".to_string(),
+                reason: "test".to_string(),
+                source_url: None,
+            },
+            ContentPolicy::Always,
+        )
+        .unwrap();
+    // 派生产物（计入 derivative_pages，不计入 active_pages 与 total_chars）
+    store
+        .create_derivative("method/rust", "summary", "Rust 摘要", "derivation", "test")
+        .unwrap();
+    // 已归档页面（计入 archived_pages，不计入 active_pages）
+    store
+        .upsert_wiki_page(
+            &WikiPageDraft {
+                slug: "topic/old".to_string(),
+                kind: "topic".to_string(),
+                title: "Old".to_string(),
+                summary: "".to_string(),
+                content_md: "old".to_string(),
+                tags: vec![],
+                source_event_ids: vec![],
+                status: "active".to_string(),
+                reason: "test".to_string(),
+                source_url: None,
+            },
+            ContentPolicy::Always,
+        )
+        .unwrap();
+    store.archive_wiki_page("topic/old").unwrap();
+    // 被拒绝负知识页（不计入 active_pages 也不计入 archived_pages）
+    store
+        .connection
+        .execute(
+            "INSERT INTO wiki_pages(id, slug, kind, title, summary, content_md, tags, source_event_ids, evidence_count, first_seen_at, last_seen_at, status, created_at, updated_at, area, opinion)
+             VALUES('w-reject', 'source/rejected', 'source', 'Noise', '', 'noise', '[]', '[]', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'archived', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'imported', 'reject')",
+            [],
+        )
+        .unwrap();
+
+    let stats = store.wiki_library_stats().unwrap();
+    assert_eq!(stats.active_pages, 3);
+    assert_eq!(stats.imported_pages, 1);
+    assert_eq!(stats.insight_pages, 1);
+    assert_eq!(stats.network_pages, 1);
+    assert_eq!(stats.derivative_pages, 1);
+    assert_eq!(stats.archived_pages, 1);
+    assert_eq!(stats.incubating_pages, 1);
+    assert_eq!(stats.total_chars, 12);
+    assert_eq!(stats.kind_counts.len(), 3);
+
+    let _ = std::fs::remove_file(path);
+}

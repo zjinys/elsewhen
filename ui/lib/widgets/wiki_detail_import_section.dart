@@ -155,9 +155,15 @@ class _ImportTabState extends ConsumerState<_ImportTab> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: AppTheme.surface2,
+                  color: AppTheme.brightness == Brightness.dark
+                      ? AppTheme.surface2
+                      : AppTheme.surface1,
                   borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                  border: Border.all(color: AppTheme.surface3),
+                  border: Border.all(
+                    color: AppTheme.brightness == Brightness.dark
+                        ? AppTheme.surface3
+                        : AppTheme.boundaryColor.withValues(alpha: 0.8),
+                  ),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: WikiContentEditor(

@@ -10,6 +10,7 @@ const TASK: &str = "wiki-integration";
 const MAX_SOURCES: usize = 8;
 
 pub(crate) fn run_automatic_integration(store: &Store, provider: &dyn AiProvider) -> Result<i64> {
+    let _execution = crate::ai::generation::ExecutionScope::enter(store);
     super::sources::run_source_task(store, provider, TASK, 30, integrate)
 }
 

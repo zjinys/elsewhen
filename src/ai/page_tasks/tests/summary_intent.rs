@@ -220,7 +220,7 @@ fn automatic_summary_never_reports_full_coverage_after_a_truncated_chunk() {
 }
 
 #[test]
-fn automatic_summary_rejects_oversized_material_before_reading_any_chunk() {
+fn automatic_summary_adapts_chunks_and_preserves_oversized_material() {
     let db = Db::new();
     let imported = crate::wiki::save_text_page(
         &"字".repeat(CHUNK * (MAX_PARTS + 1)),
@@ -240,18 +240,48 @@ fn automatic_summary_rejects_oversized_material_before_reading_any_chunk() {
         end_char: None,
     };
     let provider = stub(false);
-    assert!(
-        prepare(
-            &db.store,
-            &conversation,
-            &task,
-            "总结这篇文章",
-            &provider,
-            "fixture"
-        )
-        .unwrap_err()
-        .to_string()
-        .contains("超过32段")
-    );
-    assert!(provider.calls.borrow().is_empty());
+    let material = prepare(
+        &db.store, &conversation, &task, "总结这篇文章", &provider, "fixture",
+    ).unwrap();
+    let calls = provider.calls.borrow();
+    assert!(calls.len() <= MAX_PARTS);
+    let observed = calls.iter().map(|messages| messages.last().unwrap().content.as_str()).collect::<String>();
+    assert_eq!(observed, "字".repeat(CHUNK * (MAX_PARTS + 1)));
+    assert!(material.content.contains("各连续片段均已处理"));
+}
+
+#[test]
+fn partial_material_keeps_checkpoints_and_resumes_without_repeating_completed_ranges() {
+    struct Limited {
+        inner: Stub,
+        allowed: usize,
+    }
+    impl AiProvider for Limited {
+        fn fits_request(&self, _: &[ContextMessage]) -> Result<bool> {
+            Ok(self.inner.calls.borrow().len() < self.allowed)
+        }
+        fn generate_reply_with_tools(&self, messages: Vec<ContextMessage>, tools: Option<&[ToolSpec]>) -> Result<AiReply> {
+            self.inner.generate_reply_with_tools(messages, tools)
+        }
+    }
+    let db = Db::new();
+    let source = format!("{}末尾例外", "原文".repeat(4000));
+    let limited = Limited { inner: stub(false), allowed: 1 };
+    let partial = summarize_material_ranges(&db.store, &source, &limited, "fixture").unwrap();
+    assert!(!partial.complete);
+    assert!(partial.content.contains("partial_generated_summary"));
+    assert!(partial.content.contains("unread_ranges="));
+    assert!(!partial.content.contains("各连续片段均已处理"));
+    assert_eq!(limited.inner.calls.borrow().len(), 1);
+    let resumed = stub(false);
+    let complete = summarize_material_ranges(&db.store, &source, &resumed, "fixture").unwrap();
+    assert!(complete.complete);
+    assert!(complete.content.contains("各连续片段均已处理"));
+    let observed = limited.inner.calls.borrow().iter().chain(resumed.calls.borrow().iter())
+        .map(|messages| messages.last().unwrap().content.as_str()).collect::<String>();
+    assert_eq!(observed, source);
+    let blocked = Limited { inner: stub(false), allowed: 0 };
+    let partial = summarize_material_ranges(&db.store, "不同来源", &blocked, "fixture").unwrap();
+    assert!(partial.content.contains("unread_ranges="));
+    assert!(blocked.inner.calls.borrow().is_empty());
 }

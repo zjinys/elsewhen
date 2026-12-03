@@ -91,183 +91,185 @@ class _DigestInsightBubbleState extends ConsumerState<DigestInsightBubble> {
         surfacing.pageKind == 'habit' &&
         surfacing.pageActive;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.space4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: bubbleStyle.isLight ? 32 : 30,
-            height: bubbleStyle.isLight ? 32 : 30,
-            decoration: BoxDecoration(
-              color: AppTheme.accentPrimary.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppTheme.accentPrimary.withValues(alpha: 0.25),
+    return SelectionArea(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppTheme.space4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: bubbleStyle.isLight ? 32 : 30,
+              height: bubbleStyle.isLight ? 32 : 30,
+              decoration: BoxDecoration(
+                color: AppTheme.accentPrimary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppTheme.accentPrimary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Icon(
+                Icons.lightbulb_outline,
+                size: DesignTokens.iconMicro,
+                color: bubbleStyle.accentInk,
               ),
             ),
-            child: Icon(
-              Icons.lightbulb_outline,
-              size: DesignTokens.iconMicro,
-              color: bubbleStyle.accentInk,
-            ),
-          ),
-          const SizedBox(width: AppTheme.space3),
-          Flexible(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: bubbleStyle.assistantMaxWidth,
-              ),
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: bubbleStyle.isLight ? 16 : 14,
-                  vertical: 12,
+            const SizedBox(width: AppTheme.space3),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: bubbleStyle.assistantMaxWidth,
                 ),
-                decoration: bubbleStyle.assistantCard(
-                  emphasized: actionable,
-                  darkBorder: actionable
-                      ? AppTheme.accentPrimary.withValues(alpha: 0.32)
-                      : AppTheme.surface3.withValues(alpha: 0.7),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          context.l10n.cognitiveInsight,
-                          style: TextStyle(
-                            fontSize: scale.meta,
-                            fontWeight: FontWeight.w600,
-                            color: bubbleStyle.accentInk,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: bubbleStyle.isLight ? 16 : 14,
+                    vertical: 12,
+                  ),
+                  decoration: bubbleStyle.assistantCard(
+                    emphasized: actionable,
+                    darkBorder: actionable
+                        ? AppTheme.accentPrimary.withValues(alpha: 0.32)
+                        : AppTheme.surface3.withValues(alpha: 0.7),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            context.l10n.cognitiveInsight,
+                            style: TextStyle(
+                              fontSize: scale.meta,
+                              fontWeight: FontWeight.w600,
+                              color: bubbleStyle.accentInk,
+                            ),
                           ),
-                        ),
-                        Text(
-                          ' • ${DateFormat.Hm(context.l10n.localeName).format(widget.message.createdAt)}',
-                          style: TextStyle(
-                            fontSize: scale.meta,
-                            color: bubbleStyle.metadataColor,
+                          Text(
+                            ' • ${DateFormat.Hm(context.l10n.localeName).format(widget.message.createdAt)}',
+                            style: TextStyle(
+                              fontSize: scale.meta,
+                              color: bubbleStyle.metadataColor,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: scale.bubble,
-                        fontWeight: FontWeight.w600,
-                        height: 1.45,
-                        color: AppTheme.textPrimary,
+                        ],
                       ),
-                    ),
-                    if (observation.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
-                        observation,
+                        title,
                         style: TextStyle(
-                          fontSize: scale.bubbleSecondary,
-                          height: 1.55,
-                          color: AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                    if (action != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        context.l10n.insightSuggestion(action),
-                        style: TextStyle(
-                          fontSize: scale.bubbleSecondary,
-                          height: 1.5,
+                          fontSize: scale.bubble,
+                          fontWeight: FontWeight.w600,
+                          height: 1.45,
                           color: AppTheme.textPrimary,
                         ),
                       ),
-                    ],
-                    if (pageSlug.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      InkWell(
-                        onTap: () =>
-                            KnowledgePageDialog.show(context, slug: pageSlug),
-                        borderRadius: BorderRadius.circular(4),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Text(
-                            context.l10n.insightSource(pageSlug),
-                            style: TextStyle(
-                              fontSize: scale.button,
-                              color: bubbleStyle.accentInk,
-                              decoration: TextDecoration.underline,
-                              decorationColor: AppTheme.accentMuted,
+                      if (observation.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          observation,
+                          style: TextStyle(
+                            fontSize: scale.bubbleSecondary,
+                            height: 1.55,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ],
+                      if (action != null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          context.l10n.insightSuggestion(action),
+                          style: TextStyle(
+                            fontSize: scale.bubbleSecondary,
+                            height: 1.5,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ],
+                      if (pageSlug.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        InkWell(
+                          onTap: () =>
+                              KnowledgePageDialog.show(context, slug: pageSlug),
+                          borderRadius: BorderRadius.circular(4),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text(
+                              context.l10n.insightSource(pageSlug),
+                              style: TextStyle(
+                                fontSize: scale.button,
+                                color: bubbleStyle.accentInk,
+                                decoration: TextDecoration.underline,
+                                decorationColor: AppTheme.accentMuted,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    if (_busy)
-                      LinearProgressIndicator(
-                        minHeight: 2,
-                        color: AppTheme.accentPrimary,
-                        backgroundColor: AppTheme.surface3,
-                      )
-                    else if (actionable)
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          FilledButton(
-                            onPressed: () => _act('rule'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: AppTheme.accentPrimary,
-                              foregroundColor: AppTheme.surface0,
-                              visualDensity: VisualDensity.compact,
+                      ],
+                      const SizedBox(height: 12),
+                      if (_busy)
+                        LinearProgressIndicator(
+                          minHeight: 2,
+                          color: AppTheme.accentPrimary,
+                          backgroundColor: AppTheme.surface3,
+                        )
+                      else if (actionable)
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            FilledButton(
+                              onPressed: () => _act('rule'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppTheme.accentPrimary,
+                                foregroundColor: AppTheme.surface0,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: Text(context.l10n.adoptAsRule),
                             ),
-                            child: Text(context.l10n.adoptAsRule),
-                          ),
-                          if (habitEligible)
+                            if (habitEligible)
+                              OutlinedButton(
+                                onPressed: () => _enableHabitNudge(pageSlug),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppTheme.textSecondary,
+                                  side: BorderSide(color: AppTheme.surface3),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: Text(context.l10n.enableCheckins),
+                              ),
                             OutlinedButton(
-                              onPressed: () => _enableHabitNudge(pageSlug),
+                              onPressed: () => _act('todo'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppTheme.textSecondary,
                                 side: BorderSide(color: AppTheme.surface3),
                                 visualDensity: VisualDensity.compact,
                               ),
-                              child: Text(context.l10n.enableCheckins),
+                              child: Text(context.l10n.makeTodo),
                             ),
-                          OutlinedButton(
-                            onPressed: () => _act('todo'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppTheme.textSecondary,
-                              side: BorderSide(color: AppTheme.surface3),
-                              visualDensity: VisualDensity.compact,
+                            TextButton(
+                              onPressed: () => _act('dismiss'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppTheme.textTertiary,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: Text(context.l10n.acknowledge),
                             ),
-                            child: Text(context.l10n.makeTodo),
+                          ],
+                        )
+                      else
+                        Text(
+                          _statusLabel(status, surfacing?.actionType),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: bubbleStyle.metadataColor,
                           ),
-                          TextButton(
-                            onPressed: () => _act('dismiss'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppTheme.textTertiary,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                            child: Text(context.l10n.acknowledge),
-                          ),
-                        ],
-                      )
-                    else
-                      Text(
-                        _statusLabel(status, surfacing?.actionType),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: bubbleStyle.metadataColor,
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

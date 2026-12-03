@@ -10,6 +10,7 @@ impl Store {
         action: &str,
         args_json: &str,
     ) -> Result<String> {
+        let tx = self.begin_write_transaction()?;
         let id = Uuid::new_v4().to_string();
         let now = chrono::Utc::now().to_rfc3339();
         self.connection.execute(
@@ -17,6 +18,18 @@ impl Store {
          VALUES (?1, ?2, ?3, ?4, ?5)",
             params![id, conversation_id, action, args_json, now],
         )?;
+        if let Some(run) = &self.chat_run_identity {
+            self.check_chat_run_owner(&run.id, &run.owner)?;
+            self.connection.execute(
+                "INSERT INTO chat_action_rule_checks(action_id,run_id,action,args_json)
+                SELECT ?1,r.id,?3,?4 FROM chat_runs r WHERE r.id=?2 AND r.conversation_id=?5
+                AND EXISTS(SELECT 1 FROM rules WHERE status='active')",
+                params![id, run.id, action, args_json, conversation_id],
+            )?;
+        }
+        if let Some(tx) = tx {
+            tx.commit()?;
+        }
         Ok(id)
     }
 
@@ -53,6 +66,7 @@ impl Store {
             reminder,
             related_event_id: related_event_id.map(|s| s.to_string()),
             related_wiki_slug: related_wiki_slug.map(|s| s.to_string()),
+            discussion_page_id: None,
             note: note.map(|s| s.to_string()),
             created_at: now.clone(),
             updated_at: now,
@@ -61,9 +75,9 @@ impl Store {
 
     pub fn list_todos(&self, status_filter: Option<&str>) -> Result<Vec<Todo>> {
         let sql = match status_filter {
-        Some(_) => "SELECT id, title, status, priority, due_at, reminder, related_event_id, related_wiki_slug, note, created_at, updated_at
+        Some(_) => "SELECT id, title, status, priority, due_at, reminder, related_event_id, related_wiki_slug, note, created_at, updated_at, discussion_page_id
                     FROM todos WHERE status = ?1 ORDER BY created_at DESC",
-        None => "SELECT id, title, status, priority, due_at, reminder, related_event_id, related_wiki_slug, note, created_at, updated_at
+        None => "SELECT id, title, status, priority, due_at, reminder, related_event_id, related_wiki_slug, note, created_at, updated_at, discussion_page_id
                 FROM todos WHERE status != 'archived' ORDER BY status, created_at DESC",
     };
         let mut statement = self.connection.prepare(sql)?;
@@ -80,6 +94,7 @@ impl Store {
                 note: row.get(8)?,
                 created_at: row.get(9)?,
                 updated_at: row.get(10)?,
+                discussion_page_id: row.get(11)?,
             })
         };
         let rows = match status_filter {
@@ -107,12 +122,13 @@ impl Store {
                 note: row.get(8)?,
                 created_at: row.get(9)?,
                 updated_at: row.get(10)?,
+                discussion_page_id: row.get(11)?,
             })
         };
         self.connection
             .query_row(
                 "SELECT id, title, status, priority, due_at, reminder, related_event_id,
-                    related_wiki_slug, note, created_at, updated_at
+                    related_wiki_slug, note, created_at, updated_at, discussion_page_id
              FROM todos WHERE id = ?1",
                 [id],
                 mapper,

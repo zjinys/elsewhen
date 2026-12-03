@@ -1,4 +1,4 @@
-//! P4c — S03 lifecycle: GC watermarks, catch-up window, re-snapshot state,
+//! P4c — S03 lifecycle: GC watermarks, history gaps, re-snapshot state,
 //! and the three-distinct-confirmations discipline.
 //!
 //! Fixture notes: `Db::new` mirrors `tests.rs` (temp-dir isolated Store +
@@ -328,13 +328,12 @@ fn lagging_member_flips_needs_resnapshot_and_gc_stays_closed() {
     a.deliver_and_ack(&c);
     assert_eq!(a.member_state("c").unwrap().0, 4);
 
-    // b keeps up with a long burst; c falls far behind. Raise the head well
-    // beyond the catch-up window so a genuine lag can be established (need
-    // floor > window + stale_watermark, so > 256 + 4).
+    // b keeps up with a long burst; c falls far behind. Establish a pruned
+    // prefix before simulating a device restored to an older durable state.
     a.capture_n("burst", 340);
     a.deliver_and_ack(&b);
     a.store.advance_sync_member_watermark("b", 344).unwrap();
-    // Bring c to a high point once so the floor advances past the window, then
+    // Bring c to a high point once so the floor advances, then
     // reset c to a stale watermark to model a device whose durable state is old.
     a.store.advance_sync_member_watermark("c", 340).unwrap();
     a.store.run_sync_gc().unwrap();
@@ -350,7 +349,7 @@ fn lagging_member_flips_needs_resnapshot_and_gc_stays_closed() {
     let report = a.store.run_sync_gc().unwrap();
     assert!(
         report.resnapshot_pending.contains(&"c".to_string()),
-        "c flagged needs_resnapshot after falling behind the window (floor {high_floor}): {report:?}"
+        "c flagged needs_resnapshot below pruned history (floor {high_floor}): {report:?}"
     );
     assert_eq!(
         report.operations_pruned, 0,
@@ -424,4 +423,59 @@ fn gc_never_uses_relay_ack_and_remote_history_is_never_pruned() {
         remote_before,
         "GC never prunes another device's history (receiver is not the authority)"
     );
+}
+
+#[test]
+fn missing_history_requires_snapshot_without_an_arbitrary_catch_up_window() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    a.capture_n("cap", 80);
+    a.deliver_and_ack(&b);
+    a.store.run_sync_gc().unwrap();
+    assert_eq!(a.gc_floor(), 16);
+    a.store
+        .connection
+        .execute(
+            "UPDATE sync_member_state SET confirmed_sequence=15 WHERE device_id='b'",
+            [],
+        )
+        .unwrap();
+    let report = a.store.run_sync_gc().unwrap();
+    assert_eq!(report.resnapshot_pending, vec!["b"]);
+    assert_eq!(report.operations_pruned, 0);
+}
+
+#[test]
+fn late_old_receipt_does_not_flag_an_up_to_date_member() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    a.capture_n("cap", 80);
+    a.deliver_and_ack(&b);
+    a.store.run_sync_gc().unwrap();
+    a.store.advance_sync_member_watermark("b", 1).unwrap();
+    assert_eq!(a.member_state("b"), Some((80, false)));
+    assert!(a.store.run_sync_gc().unwrap().resnapshot_pending.is_empty());
+}
+
+#[test]
+fn snapshot_older_than_pruned_history_does_not_clear_recovery() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    a.capture_n("cap", 80);
+    a.deliver_and_ack(&b);
+    a.store.run_sync_gc().unwrap();
+    a.store.connection.execute(
+        "UPDATE sync_member_state SET confirmed_sequence=1,needs_resnapshot=1 WHERE device_id='b'", [],
+    ).unwrap();
+    a.store
+        .mark_member_snapshotted("b", &BTreeMap::from([("stream-a".into(), 10)]))
+        .unwrap();
+    assert_eq!(a.member_state("b"), Some((10, true)));
+    a.store
+        .mark_member_snapshotted("b", &BTreeMap::from([("stream-a".into(), 16)]))
+        .unwrap();
+    assert_eq!(a.member_state("b"), Some((16, false)));
 }

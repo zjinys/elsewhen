@@ -8,7 +8,7 @@ import '../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `local_sync_state_for`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<SyncInvitationOfferDto> createOwnerSyncInvitation({
   required String relayUrl,
@@ -158,82 +158,6 @@ class LocalSyncStateDto {
           pendingWireEnvelopes == other.pendingWireEnvelopes &&
           pendingBytes == other.pendingBytes &&
           relayUrl == other.relayUrl;
-}
-
-/// 加工移交证明（旧端签名，供 owner 签发新名册）。
-class ProcessingYieldProofDto {
-  final String datasetId;
-  final String fromDeviceId;
-  final String toDeviceId;
-  final PlatformInt64 rosterRevision;
-  final PlatformInt64 finalSequence;
-  final Uint8List signature;
-
-  const ProcessingYieldProofDto({
-    required this.datasetId,
-    required this.fromDeviceId,
-    required this.toDeviceId,
-    required this.rosterRevision,
-    required this.finalSequence,
-    required this.signature,
-  });
-
-  @override
-  int get hashCode =>
-      datasetId.hashCode ^
-      fromDeviceId.hashCode ^
-      toDeviceId.hashCode ^
-      rosterRevision.hashCode ^
-      finalSequence.hashCode ^
-      signature.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ProcessingYieldProofDto &&
-          runtimeType == other.runtimeType &&
-          datasetId == other.datasetId &&
-          fromDeviceId == other.fromDeviceId &&
-          toDeviceId == other.toDeviceId &&
-          rosterRevision == other.rosterRevision &&
-          finalSequence == other.finalSequence &&
-          signature == other.signature;
-}
-
-/// 加工移交状态查询（独立 DTO，不影响 LocalSyncStateDto）。
-class ProcessorHandoffStateDto {
-  final String state;
-  final String? fromDeviceId;
-  final String? toDeviceId;
-  final PlatformInt64? finalSequence;
-  final bool canConfirm;
-
-  const ProcessorHandoffStateDto({
-    required this.state,
-    this.fromDeviceId,
-    this.toDeviceId,
-    this.finalSequence,
-    required this.canConfirm,
-  });
-
-  @override
-  int get hashCode =>
-      state.hashCode ^
-      fromDeviceId.hashCode ^
-      toDeviceId.hashCode ^
-      finalSequence.hashCode ^
-      canConfirm.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ProcessorHandoffStateDto &&
-          runtimeType == other.runtimeType &&
-          state == other.state &&
-          fromDeviceId == other.fromDeviceId &&
-          toDeviceId == other.toDeviceId &&
-          finalSequence == other.finalSequence &&
-          canConfirm == other.canConfirm;
 }
 
 /// Secret-bearing result for the explicit invitation copy UI, not a settings DTO.

@@ -21,7 +21,7 @@ use super::*;
 /// 代价是这张表需要跟着迁移走 —— 由
 /// `storage::sync::tests::local_identity::every_replication_table_is_covered_by_the_reset_list`
 /// 兜底：漏列会让用例变红，逼着做决定而不是靠记性。
-pub(crate) const REPLICATION_TABLES: [&str; 40] = [
+pub(crate) const REPLICATION_TABLES: [&str; 37] = [
     "sync_authority",
     "sync_authority_versions",
     "sync_checkpoint_operations",
@@ -42,15 +42,12 @@ pub(crate) const REPLICATION_TABLES: [&str; 40] = [
     "sync_operation_fragments",
     "sync_operations",
     "sync_outbox",
-    "sync_processor_handoffs",
-    "sync_processor_state",
     "sync_provider_dirty",
     "sync_provider_state",
     "sync_provider_versions",
     "sync_receipts",
     "sync_relay_cursors",
     "sync_replica",
-    "sync_resnapshot_requests",
     "sync_snapshot_chunks",
     "sync_snapshot_export_chunks",
     "sync_snapshot_export_wires",

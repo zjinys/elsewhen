@@ -228,13 +228,22 @@ pub fn trigger_analysis() -> Result<AnalysisTriggerResult> {
     let config = crate::config::AppConfig::load()?;
     // 后台路径不做启动写入：库待升级时本轮直接跳过，交由 init 完成迁移。
     let Some(store) = Store::open_background(&config.database_path)? else {
-        return Ok(AnalysisTriggerResult::Processed { count: 0 });
+        return Ok(AnalysisTriggerResult::Processed {
+            count: 0,
+            rule_review_changed: false,
+        });
     };
-    let Some(_sync_guard) = crate::sync::runtime::background_guard(&config, &store)? else {
-        return Ok(AnalysisTriggerResult::Processed { count: 0 });
+    let Some(_sync_guard) = crate::sync::runtime::local_processing_guard(&config, &store)? else {
+        return Ok(AnalysisTriggerResult::Processed {
+            count: 0,
+            rule_review_changed: false,
+        });
     };
     if !store.background_processing_allowed()? {
-        return Ok(AnalysisTriggerResult::Processed { count: 0 });
+        return Ok(AnalysisTriggerResult::Processed {
+            count: 0,
+            rule_review_changed: false,
+        });
     }
     let Some(provider) = crate::ai::provider::active_first_provider_chain(&store)? else {
         return Ok(AnalysisTriggerResult::NoProvider);
@@ -251,12 +260,13 @@ pub fn trigger_analysis() -> Result<AnalysisTriggerResult> {
     let processed = process_analysis_queue_bounded(&store, provider.as_ref(), 1)?;
     // 对话影子校验判定阶段（迁移 54）：预筛在聊天生成链已落 pending，
     // 这里用同一 provider 逐条判定适用性。失败不档其它队列（下轮重试）。
-    let judged = if processed == 0 {
-        process_chat_rule_check_queue_bounded(&store, provider.as_ref(), 1)?
+    let (judged, rule_review_changed) = if processed == 0 {
+        process_rule_pages(&store, provider.as_ref(), 1)?
     } else {
-        0
+        (0, false)
     };
     Ok(AnalysisTriggerResult::Processed {
         count: processed + judged,
+        rule_review_changed,
     })
 }

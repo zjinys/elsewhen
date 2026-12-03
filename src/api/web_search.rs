@@ -42,7 +42,7 @@ pub fn get_web_search_config() -> Result<WebSearchConfigDto> {
     })
 }
 
-/// 保存外网搜索配置。`api_key` 传空串表示「不改动已存的 key」，
+/// 保存外网搜索配置。同一引擎的 `api_key` 传空串保留已存 key；切换引擎清空旧 key。
 /// 只有传非空才覆盖——避免设置页每次保存都把已配置的 key 清掉。
 pub fn save_web_search_config(
     enabled: bool,
@@ -54,7 +54,7 @@ pub fn save_web_search_config(
     let config = crate::config::AppConfig::load()?;
     let store = Store::open(&config.database_path)?;
     let existing = store.web_search_config()?;
-    let key = if api_key.trim().is_empty() {
+    let key = if api_key.trim().is_empty() && existing.engine == engine {
         existing.api_key
     } else {
         api_key

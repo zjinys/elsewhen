@@ -146,18 +146,29 @@ Future<List<MessageDto>> getMessageChain({required String messageId}) => RustLib
 Future<String> generateReply({
   required String conversationId,
   String? providerType,
-  String? memoryType,
-  int? memoryWindowSize,
 }) => RustLib.instance.api.crateApiConversationsGenerateReply(
   conversationId: conversationId,
   providerType: providerType,
-  memoryType: memoryType,
-  memoryWindowSize: memoryWindowSize,
 );
 
 /// 获取最近 N 天的每日 token 用量统计（含当天，日期倒序）
 Future<List<DailyTokenUsageDto>> getDailyTokenUsage({required int days}) =>
     RustLib.instance.api.crateApiConversationsGetDailyTokenUsage(days: days);
+
+/// Read-only, version-bound original evidence for an in-app history citation.
+Future<String> readEpisodicHistory({
+  required String targetConversationId,
+  required String conversationId,
+  required String anchorMessageId,
+  required String expectedSourceVersion,
+  required int startChar,
+}) => RustLib.instance.api.crateApiConversationsReadEpisodicHistory(
+  targetConversationId: targetConversationId,
+  conversationId: conversationId,
+  anchorMessageId: anchorMessageId,
+  expectedSourceVersion: expectedSourceVersion,
+  startChar: startChar,
+);
 
 /// Conversation DTO for Flutter
 class ConversationDto {

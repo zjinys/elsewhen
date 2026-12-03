@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use super::{
     ContentPolicy, EventRecord, RenameWikiOutcome, Store, WIKI_PAGE_COLS, WIKI_PAGE_META_COLS,
-    WikiPage, WikiPageDraft, WikiPageMeta, WikiTag, WikiUpsertOutcome, map_wiki_page,
-    map_wiki_page_meta,
+    WikiKindCount, WikiLibraryStats, WikiPage, WikiPageDraft, WikiPageMeta, WikiTag,
+    WikiUpsertOutcome, map_wiki_page, map_wiki_page_meta,
 };
 
 mod content;

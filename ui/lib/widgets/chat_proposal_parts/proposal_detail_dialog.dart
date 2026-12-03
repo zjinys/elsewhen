@@ -277,7 +277,7 @@ class _ChatProposalDetailDialogState
         action: context.l10n.load,
         error: _error!,
         message: context.l10n.proposalReopen(
-          context.errorMessage(context.l10n.save, _error!),
+          context.errorMessage(context.l10n.save, _error!, log: false),
         ),
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       ),

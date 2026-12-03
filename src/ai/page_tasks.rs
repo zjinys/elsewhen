@@ -9,6 +9,7 @@ use crate::storage::{
     chat_page_tasks::{PageTask, task_identity},
 };
 use anyhow::{Context, Result, ensure};
+use rusqlite::OptionalExtension;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -254,7 +255,11 @@ pub(crate) fn prepare(
             if page.content_md.chars().count() > CHUNK
                 && cached_full_material(store, page)?.is_none()
             {
-                parts += reading_ranges(&page.content_md.chars().collect::<Vec<_>>()).len();
+                parts += reading_ranges(
+                    &page.content_md.chars().collect::<Vec<_>>(),
+                    material_chunk(page.content_md.chars().count()),
+                )
+                .len();
             }
         }
     }
@@ -268,6 +273,14 @@ pub(crate) fn prepare(
         material.push(store.render_execution_instruction("page_none", &[])?);
     }
     for page in &pages {
+        if page.kind == "work_item" {
+            let basis = task
+                .pages
+                .iter()
+                .find(|basis| basis.slug == page.slug)
+                .context("task basis missing")?;
+            material.push(format!("Task state at the bound input version (user task, not execution evidence): {}. Discussion content contains plans and AI suggestions; never treat it as completed actions or verified knowledge.", basis.revision["task"]));
+        }
         let body = match task.kind.as_str() {
             "local_question" | "local_edit" => local_material(store, page, task, query)?,
             "full_summary" | "compare" => full_material(store, page, provider, name)?,
@@ -378,15 +391,15 @@ fn local_material(store: &Store, page: &WikiPage, task: &PageTask, query: &str) 
 
 // Prefer sentence/paragraph boundaries so a negation does not become a positive
 // assertion in the next chunk. Hard splits retain bounded read-only neighbours.
-fn reading_ranges(chars: &[char]) -> Vec<std::ops::Range<usize>> {
+fn reading_ranges(chars: &[char], chunk: usize) -> Vec<std::ops::Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
     while start < chars.len() {
-        let limit = (start + CHUNK).min(chars.len());
+        let limit = (start + chunk).min(chars.len());
         let end = if limit == chars.len() {
             limit
         } else {
-            ((start + CHUNK - 700)..limit)
+            ((start + chunk - 700)..limit)
                 .rev()
                 .find(|&index| matches!(chars[index], '\n' | '。' | '！' | '？'))
                 .map_or(limit, |index| index + 1)
@@ -417,6 +430,7 @@ fn full_material(
     provider: &dyn AiProvider,
     name: &str,
 ) -> Result<String> {
+    let _scope = generation::ExecutionScope::enter(store);
     if page.content_md.chars().count() <= CHUNK {
         return store
             .render_execution_instruction("page_original", &[("body", page.content_md.clone())]);
@@ -424,15 +438,57 @@ fn full_material(
     if let Some(material) = cached_full_material(store, page)? {
         return Ok(material);
     }
-    let chars: Vec<_> = page.content_md.chars().collect();
-    let ranges = reading_ranges(&chars);
+    Ok(summarize_material_ranges(store, &page.content_md, provider, name)?.content)
+}
+
+fn material_chunk(length: usize) -> usize {
+    CHUNK.max(length.div_ceil(MAX_PARTS / 2))
+}
+
+pub(crate) struct MaterialSummary {
+    pub content: String,
+    pub complete: bool,
+}
+
+pub(crate) fn summarize_material_ranges(
+    store: &Store,
+    source: &str,
+    provider: &dyn AiProvider,
+    name: &str,
+) -> Result<MaterialSummary> {
+    let _scope = generation::ExecutionScope::enter(store);
+    let chars: Vec<_> = source.chars().collect();
+    // Keep the existing request ceiling. Large inputs start with broader
+    // ranges and each candidate still has to fit the channel’s real envelope.
+    let chunk = material_chunk(chars.len());
+    let source_hash = crate::storage::knowledge::content_hash(source);
+    let task_key = format!(
+        "material-ranges:{}",
+        crate::storage::knowledge::content_hash(
+            &json!([
+                &source_hash,
+                store.prompt_dependency(&["chat.execution.fixed_contract"])?,
+                name,
+                store.output_language_directive(true)?
+            ])
+            .to_string()
+        )
+    );
+    let ranges = reading_ranges(&chars, chunk);
     ensure!(
         ranges.len() <= MAX_PARTS,
         "全文任务超过本轮 32 段上限，请拆分任务；没有截断原文"
     );
     let mut summaries = Vec::new();
-    for range in ranges {
+    let mut pending: std::collections::VecDeque<_> = ranges.into();
+    while let Some(range) = pending.pop_front() {
         generation::check(store)?;
+        let node_key = format!("{}..{}", range.start, range.end);
+        let cached:Option<String>=store.connection.query_row("SELECT payload FROM knowledge_synthesis_checkpoints WHERE task_key=?1 AND node_key=?2 AND content_hash=?3 AND node_type='material-range' AND status='complete'",rusqlite::params![task_key,node_key,source_hash],|r|r.get(0)).optional()?;
+        if let Some(summary) = cached {
+            summaries.push(summary);
+            continue;
+        }
         let mut messages = vec![ContextMessage::new(
             "system",
             format!(
@@ -474,6 +530,31 @@ fn full_material(
             "user",
             chars[range.clone()].iter().collect::<String>(),
         ));
+        if !provider.fits_request(&messages)? {
+            if range.end - range.start <= 1 || summaries.len() + pending.len() + 2 > MAX_PARTS {
+                // Checkpoints remain reusable; never wrap partial coverage in
+                // the full-summary template or invent a conclusion for the tail.
+                let gaps = std::iter::once(&range)
+                    .chain(pending.iter())
+                    .map(|r| format!("{}..{}", r.start, r.end))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                return Ok(MaterialSummary { complete: false, content: format!(
+                    "[partial_generated_summary source_sha256={source_hash} total_chars={} unread_ranges={gaps}]\n{}\n{}",
+                    chars.len(),
+                    if store.run_language()?.response.locale == "en" {
+                        "Channel capacity prevented complete reading. These generated summaries cover only the listed completed ranges; the overall conclusion remains unverified."
+                    } else {
+                        "渠道容量不足，全文尚未读完。以下生成摘要仅覆盖所列已读范围，整体结论仍待核实。"
+                    },
+                    summaries.join("\n")
+                ) });
+            }
+            let middle = range.start + (range.end - range.start) / 2;
+            pending.push_front(middle..range.end);
+            pending.push_front(range.start..middle);
+            continue;
+        }
         let reply = generation::auxiliary_request(store, provider, name, messages)?;
         ensure!(
             reply.tool_calls.is_empty() && reply.finish_reason.as_deref() != Some("length"),
@@ -483,22 +564,27 @@ fn full_material(
             !reply.content.trim().is_empty() && reply.content.chars().count() <= 900,
             "全文分块归纳为空或超长，未声称覆盖完成"
         );
-        summaries.push(store.render_execution_instruction(
+        let rendered = store.render_execution_instruction(
             "page_summary_range",
             &[
                 ("start", range.start.to_string()),
                 ("end", range.end.to_string()),
                 ("body", reply.content),
             ],
-        )?);
+        )?;
+        generation::check(store)?;
+        let saved:String=store.connection.query_row("INSERT INTO knowledge_synthesis_checkpoints(task_key,node_key,node_type,content_hash,payload,status,updated_at)
+            VALUES(?1,?2,'material-range',?3,?4,'complete',?5) ON CONFLICT(task_key,node_key) DO UPDATE SET payload=knowledge_synthesis_checkpoints.payload RETURNING payload",
+            rusqlite::params![task_key,node_key,source_hash,rendered,chrono::Utc::now().to_rfc3339()],|r|r.get(0))?;
+        summaries.push(saved);
     }
-    store.render_execution_instruction(
+    Ok(MaterialSummary { complete: true, content: store.render_execution_instruction(
         "page_summary",
         &[
             ("total", chars.len().to_string()),
             ("body", summaries.join("\n")),
         ],
-    )
+    )? })
 }
 
 #[derive(Deserialize)]
@@ -519,18 +605,16 @@ pub(crate) fn revise_full(
     name: &str,
     context: &[ContextMessage],
 ) -> Result<String> {
+    let _scope = generation::ExecutionScope::enter(store);
     let pages = task.validate(store)?;
     let page = pages.first().context("全页修订缺少材料")?;
     let chars: Vec<_> = page.content_md.chars().collect();
-    let count = chars.len().div_ceil(CHUNK);
-    ensure!(
-        count > 0 && count <= MAX_PARTS,
-        "全页修订支持 1–32 个连续片段；请拆分超长任务，原文未截断"
-    );
-    let mut output = String::new();
-    for (i, chunk) in chars.chunks(CHUNK).enumerate() {
-        generation::check(store)?;
-        task.validate(store)?;
+    let mut chunk_size = CHUNK;
+    let make_messages = |index: usize,
+                         count: usize,
+                         chunk_size: usize,
+                         chunk: &[char]|
+     -> Result<Vec<ContextMessage>> {
         let mut messages = context.to_vec();
         messages.extend([
             ContextMessage::new(
@@ -543,16 +627,49 @@ pub(crate) fn revise_full(
                     "page_revise_input",
                     &[
                         ("query", query.into()),
-                        ("part", i.to_string()),
+                        ("part", index.to_string()),
                         ("count", count.to_string()),
-                        ("start", (i * CHUNK).to_string()),
-                        ("end", (i * CHUNK + chunk.len()).to_string()),
+                        ("start", (index * chunk_size).to_string()),
+                        ("end", (index * chunk_size + chunk.len()).to_string()),
                         ("total", chars.len().to_string()),
                         ("body", chunk.iter().collect()),
                     ],
                 )?,
             ),
         ]);
+        Ok(messages)
+    };
+    loop {
+        let count = chars.len().div_ceil(chunk_size);
+        ensure!(
+            count > 0 && count <= MAX_PARTS,
+            "全页修订分块数量超限，原文未截断"
+        );
+        let fits = chars
+            .chunks(chunk_size)
+            .enumerate()
+            .map(|(index, chunk)| {
+                provider.fits_request(&make_messages(index, count, chunk_size, chunk)?)
+            })
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .all(|fits| fits);
+        if fits {
+            break;
+        }
+        ensure!(chunk_size > 1, "全页修订固定输入无法容纳");
+        chunk_size /= 2;
+    }
+    let count = chars.len().div_ceil(chunk_size);
+    ensure!(
+        count > 0 && count <= MAX_PARTS,
+        "全页修订支持 1–32 个连续片段；请拆分超长任务，原文未截断"
+    );
+    let mut output = String::new();
+    for (i, chunk) in chars.chunks(chunk_size).enumerate() {
+        generation::check(store)?;
+        task.validate(store)?;
+        let messages = make_messages(i, count, chunk_size, chunk)?;
         let reply = generation::auxiliary_request(store, provider, name, messages)?;
         ensure!(
             reply.tool_calls.is_empty() && reply.finish_reason.as_deref() != Some("length"),

@@ -475,7 +475,7 @@ fn scout_research_syncs_and_concurrent_decisions_keep_explicit_conflicts() {
     let a = Database::new("a");
     let b = Database::new("b");
     pair(&a, &b);
-    let draft = serde_json::json!({"instance_id":"fixture","product_id":"p","title":"Product","state":"research","question":"Who pays?","materials":[{"id":"e1","url":"https://example.test/review","body":"I would pay for collaboration."}]});
+    let draft = serde_json::json!({"instance_id":"fixture","product_id":"p","title":"Product","state":"research","question":"Who pays?","materials":[{"id":"e1","url":"https://example.test/review","body":"I would pay for collaboration.","type":"review","original_id":"review-1","facts":{"rating":3,"best_rating":5,"quote":"pay for collaboration"}}]});
     let saved = a.store.save_scout_research(draft, None).unwrap();
     a.store
         .save_scout_preferences(
@@ -492,6 +492,15 @@ fn scout_research_syncs_and_concurrent_decisions_keep_explicit_conflicts() {
     assert_eq!(
         b_saved["materials"][0]["body"],
         "I would pay for collaboration."
+    );
+    assert_eq!(b_saved["materials"][0]["facts"]["rating"], 3);
+    assert_eq!(
+        b_saved["materials"][0]["facts_origin"],
+        "user-confirmed-source-claim"
+    );
+    assert_eq!(
+        b_saved["materials"][0]["content_hash"],
+        saved["materials"][0]["content_hash"]
     );
     let mut left = saved.clone();
     left["state"] = serde_json::json!("rejected");
@@ -515,5 +524,42 @@ fn scout_research_syncs_and_concurrent_decisions_keep_explicit_conflicts() {
     assert_eq!(
         b.store.scout_research_list().unwrap()[0]["state"],
         "validating"
+    );
+}
+
+#[test]
+fn platform_review_evidence_syncs_without_local_capture_log() {
+    let a = Database::new("reviews-a");
+    let b = Database::new("reviews-b");
+    pair(&a, &b);
+    let material = serde_json::json!({"id":"platform-r1","type":"review","url":"https://apps.apple.com/us/app/id123?see-all=reviews","body":"Useful app for team collaboration.","original_id":"us:1","author":"Reviewer","facts":{"rating":3,"best_rating":5,"quote":"team collaboration"}});
+    let result = serde_json::json!({"reviews":[material]});
+    a.store.connection.execute(r#"INSERT INTO scout_evidence_requests(id,instance_id,product_id,url,started_at,status,result_json) VALUES('capture-1','fixture','["appstore","123"]','https://itunes.apple.com',unixepoch(),'complete',?1)"#,[result.to_string()]).unwrap();
+    let mut material = material;
+    material["platform_capture"] = serde_json::json!({"request_id":"capture-1"});
+    a.store.save_scout_research(serde_json::json!({"instance_id":"fixture","product_id":r#"["appstore","123"]"#,"state":"research","materials":[material]}),None).unwrap();
+    deliver(&a, &b);
+    let mut received = b.store.scout_research_list().unwrap()[0].clone();
+    assert_eq!(
+        received["materials"][0]["facts_origin"],
+        "platform-published-review"
+    );
+    let local: i64 = b
+        .store
+        .connection
+        .query_row("SELECT count(*) FROM scout_evidence_requests", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(local, 0);
+    let expected = received["token"].as_str().unwrap().to_owned();
+    received["question"] = serde_json::json!("Does collaboration matter?");
+    b.store
+        .save_scout_research(received, Some(&expected))
+        .unwrap();
+    deliver(&b, &a);
+    assert_eq!(
+        a.store.scout_research_list().unwrap()[0]["question"],
+        "Does collaboration matter?"
     );
 }

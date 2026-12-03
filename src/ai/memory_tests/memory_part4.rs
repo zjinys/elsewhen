@@ -134,44 +134,7 @@ fn knowledge_mentor_hides_record_event_tool() {
 }
 
 #[test]
-fn recent_background_excludes_current_stream_and_wiki_before_limiting() {
-    let (store, conversation_id, path) = setup_store();
-    assert!(
-        recent_background(&store, &conversation_id)
-            .unwrap()
-            .is_none()
-    );
-    let other = store
-        .create_conversation(Some("历史普通对话"), None)
-        .unwrap();
-    store
-        .send_message(&other, "user", "历史普通会话背景", None)
-        .unwrap();
-    let wiki = store
-        .create_wiki_chat_conversation("topic/test", "知识页")
-        .unwrap();
-    for _ in 0..8 {
-        store
-            .send_message(&wiki, "user", "知识页无关讨论", None)
-            .unwrap();
-        store
-            .send_message(&conversation_id, "user", "当前流已有消息", None)
-            .unwrap();
-    }
-    let background = recent_background(&store, &conversation_id)
-        .unwrap()
-        .unwrap();
-    assert!(background.optional_background);
-    assert!(background.content.contains("历史普通会话背景"));
-    assert!(!background.content.contains("知识页无关讨论"));
-    assert!(!background.content.contains("当前流已有消息"));
-    assert!(recent_background(&store, &wiki).unwrap().is_none());
-    drop(store);
-    let _ = std::fs::remove_file(path);
-}
-
-#[test]
-fn system_prompt_injects_cross_conversation_recent_messages() {
+fn system_prompt_does_not_inject_unrequested_cross_conversation_messages() {
     let (store, conversation_id, path) = setup_store();
     // 在另一个对话里发一条「近期事件」，验证它会被注入到本对话的 system 提示
     let other_id = store
@@ -191,14 +154,7 @@ fn system_prompt_injects_cross_conversation_recent_messages() {
         .unwrap();
 
     assert!(!context[0].content.contains("昨天给张三"));
-    let background = context.iter().find(|m| m.optional_background).unwrap();
-    let system = &background.content;
-    assert!(
-        system.contains("张三"),
-        "跨对话近期消息应被注入 system 提示，实际: {}",
-        system
-    );
-    assert!(system.contains("留痕"), "近期消息内容应整体可见");
+    assert!(context.iter().all(|m| !m.content.contains("昨天给张三")));
 
     let _ = std::fs::remove_file(path);
 }

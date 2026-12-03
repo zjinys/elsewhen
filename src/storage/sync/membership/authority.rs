@@ -1,4 +1,4 @@
-//! 同步权威与名册：初始化、锚定、处理器交接状态与已签名名册应用。
+//! 同步权威与名册：初始化、锚定、固定 owner 加工权与已签名名册应用。
 
 use super::*;
 
@@ -103,7 +103,6 @@ impl Store {
                     device: owner.clone(),
                     active: true,
                 }],
-                handoff: None,
             },
             signer,
         )?;
@@ -175,167 +174,6 @@ impl Store {
         Ok(())
     }
 
-    /// Old active processor yields its role (quiescent + proof generation).
-    /// The owner uses the returned proof to build a successor roster.
-    /// `signer` must be the current device's identity (loaded from vault by caller).
-    pub(crate) fn yield_processor_role(
-        &self,
-        target_revision: u64,
-        to_device_id: &str,
-        signer: &crate::sync::crypto::DeviceIdentity,
-    ) -> Result<crate::sync::membership::ProcessingYieldProof> {
-        let tx = self.begin_write_transaction()?;
-        let identity = self.sync_identity()?.context("sync_not_initialized")?;
-        ensure!(
-            identity.processor_device_id == identity.device_id,
-            "sync_membership_not_processor"
-        );
-
-        self.require_background_quiescent_for_sync()?;
-        let language = self.knowledge_language_policy()?;
-        self.require_language_processor_capability(
-            to_device_id,
-            &language.output_locale,
-            language.policy_version,
-        )?;
-
-        let next_sequence = self.replica_next_sequence()?;
-        let final_sequence = next_sequence - 1;
-
-        let proof = crate::sync::membership::ProcessingYieldProof::sign(
-            &identity.dataset_id,
-            &identity.device_id,
-            to_device_id,
-            target_revision,
-            final_sequence as u64,
-            signer,
-        )?;
-
-        self.connection.execute(
-            "INSERT INTO sync_processor_state(singleton,state,from_device_id,to_device_id,final_sequence) VALUES(1,'relinquished',?1,?2,?3)
-             ON CONFLICT(singleton) DO UPDATE SET state=excluded.state,from_device_id=excluded.from_device_id,to_device_id=excluded.to_device_id,final_sequence=excluded.final_sequence,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-            params![identity.device_id, to_device_id, final_sequence],
-        )?;
-
-        if let Some(tx) = tx {
-            tx.commit()?;
-        }
-        Ok(proof)
-    }
-
-    /// New processor confirms takeover after frontier catches up.
-    pub(crate) fn confirm_processor_takeover(&self) -> Result<()> {
-        let tx = self.begin_write_transaction()?;
-        let identity = self.sync_identity()?.context("sync_not_initialized")?;
-
-        let row: Option<(
-            String,
-            Option<String>,
-            Option<String>,
-            i64,
-        )> = self
-            .connection
-            .query_row(
-                "SELECT state,from_device_id,to_device_id,final_sequence FROM sync_processor_state WHERE singleton=1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .optional()?;
-
-        let (st, from_device, target, final_seq) =
-            row.context("sync_processor_not_in_pending_takeover")?;
-        ensure!(
-            st == "pending_takeover",
-            "sync_processor_not_in_pending_takeover"
-        );
-        ensure!(
-            identity.device_id == target.as_deref().unwrap_or(""),
-            "sync_processor_takeover_target_mismatch"
-        );
-        let language = self.knowledge_language_policy()?;
-        ensure!(
-            crate::storage::knowledge_language::supported(
-                &language.output_locale,
-                language.policy_version
-            ),
-            "knowledge_language_processor_incompatible"
-        );
-        self.announce_language_capability()?;
-        self.require_language_processor_capability(
-            &identity.device_id,
-            &language.output_locale,
-            language.policy_version,
-        )?;
-        let from_device = from_device.context("sync_processor_takeover_source_missing")?;
-
-        // Frontier gate: the takeover source's stream must be fully applied up
-        // to the final sequence the old processor certified in the handoff.
-        let stream: String = self
-            .connection
-            .query_row(
-                "SELECT stream_id FROM sync_members WHERE device_id=?1",
-                [&from_device],
-                |r| r.get(0),
-            )
-            .context("sync_processor_takeover_source_missing")?;
-        let applied: i64 = self
-            .connection
-            .query_row(
-                "SELECT COALESCE((SELECT applied_sequence FROM sync_frontiers WHERE origin_stream_id=?1),0)",
-                [&stream],
-                |r| r.get(0),
-            )?;
-        ensure!(applied >= final_seq, "sync_frontier_lagging");
-
-        self.connection.execute(
-            "UPDATE sync_replica SET processor_device_id=?1 WHERE singleton=1",
-            params![identity.device_id],
-        )?;
-
-        self.connection.execute(
-            "UPDATE sync_processor_state SET state='active' WHERE singleton=1",
-            [],
-        )?;
-
-        if let Some(tx) = tx {
-            tx.commit()?;
-        }
-        Ok(())
-    }
-
-    /// 查询本机加工移交状态（独立 DTO，不影响 LocalSyncStateDto）。
-    pub(crate) fn get_processor_handoff_state(&self) -> Result<ProcessorHandoffState> {
-        let identity = self.sync_identity()?;
-        let row: Option<(String, Option<String>, Option<String>, i64)> = self
-            .connection
-            .query_row(
-                "SELECT state,from_device_id,to_device_id,final_sequence FROM sync_processor_state WHERE singleton=1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .optional()?;
-
-        let mut dto = ProcessorHandoffState {
-            state: row
-                .as_ref()
-                .map(|(s, _, _, _)| s.clone())
-                .unwrap_or_else(|| "idle".to_string()),
-            from_device_id: row.as_ref().and_then(|(_, f, _, _)| f.clone()),
-            to_device_id: row.as_ref().and_then(|(_, _, t, _)| t.clone()),
-            final_sequence: row.as_ref().map(|(_, _, _, f)| *f),
-            can_confirm: false,
-        };
-
-        if let Some((st, _, _, _)) = row {
-            if st == "pending_takeover" {
-                if let Some(id) = identity {
-                    dto.can_confirm = id.device_id == dto.to_device_id.as_deref().unwrap_or("");
-                }
-            }
-        }
-        Ok(dto)
-    }
-
     /// A roster is complete state. Skipped revisions are safe only because every
     /// previously known identity and irreversible revocation must be retained.
     pub(crate) fn sync_member_active(&self, device: &str) -> Result<bool> {
@@ -383,68 +221,9 @@ impl Store {
         let identity = self.sync_identity()?.context("sync_not_initialized")?;
         ensure!(
             roster.dataset_id == identity.dataset_id,
-            "sync_processing_handoff_required"
+            "sync_dataset_mismatch"
         );
 
-        if roster.processor_device_id != identity.processor_device_id {
-            // Handoff roster: validate_successor already enforced that the proof
-            // is signed by the previous processor and revision-bound; here we
-            // only re-check it against the locally recorded last processor.
-            let handoff = roster
-                .handoff
-                .as_ref()
-                .context("sync_handoff_proof_required")?;
-            ensure!(
-                handoff.from_device_id == identity.processor_device_id,
-                "sync_handoff_proof_source_mismatch"
-            );
-            ensure!(
-                handoff.to_device_id == roster.processor_device_id,
-                "sync_handoff_proof_target_mismatch"
-            );
-
-            // Record the cryptographic handoff credential for delayed-analysis
-            // boundary enforcement and future audits.
-            self.connection.execute(
-                "INSERT INTO sync_processor_handoffs(roster_revision,dataset_id,from_device_id,to_device_id,from_sequence,proof_json) VALUES(?1,?2,?3,?4,?5,?6)
-                 ON CONFLICT(roster_revision) DO UPDATE SET proof_json=excluded.proof_json",
-                params![
-                    roster.revision as i64,
-                    handoff.dataset_id,
-                    handoff.from_device_id,
-                    handoff.to_device_id,
-                    handoff.final_sequence as i64,
-                    serde_json::to_string(handoff)?,
-                ],
-            )?;
-
-            if identity.device_id == handoff.to_device_id {
-                // This device is the takeover target: keep the previous
-                // processor as the effective processor and wait for the local
-                // frontier to catch up before an explicit confirm.
-                self.connection.execute(
-                    "INSERT INTO sync_processor_state(singleton,state,from_device_id,to_device_id,final_sequence) VALUES(1,'pending_takeover',?1,?2,?3)
-                     ON CONFLICT(singleton) DO UPDATE SET state=excluded.state,from_device_id=excluded.from_device_id,to_device_id=excluded.to_device_id,final_sequence=excluded.final_sequence,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-                    params![
-                        handoff.from_device_id,
-                        handoff.to_device_id,
-                        handoff.final_sequence as i64,
-                    ],
-                )?;
-            } else {
-                // Old processor or observer: adopt the successor immediately.
-                self.connection.execute(
-                    "UPDATE sync_replica SET processor_device_id=?1 WHERE singleton=1",
-                    params![roster.processor_device_id],
-                )?;
-                // The old processor already marked itself 'relinquished' at
-                // yield; observers without a state row stay out of this table.
-                self.connection.execute(
-                    "UPDATE sync_processor_state SET to_device_id=?1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE singleton=1 AND state='relinquished'",
-                    [handoff.to_device_id.as_str()],
-                )?;
-            }
-        }
         let local_json: String = self.connection.query_row(
             "SELECT local_device FROM sync_authority WHERE singleton=1",
             [],
@@ -461,6 +240,29 @@ impl Store {
                 "sync_membership_local_key_mismatch"
             );
         }
+        // Historical keys are tombstones and snapshot evidence, not current grants.
+        for member in &roster.members {
+            let known: Option<(String, Vec<u8>, bool)> = self
+                .connection
+                .query_row(
+                    "SELECT stream_id,signing_key,active FROM sync_member_keys WHERE device_id=?1",
+                    [&member.device.device_id],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((stream, key, active)) = known {
+                ensure!(
+                    stream == member.device.stream_id && key == member.device.signing_key,
+                    "sync_membership_identity_changed"
+                );
+                ensure!(
+                    active || !member.active,
+                    "sync_membership_revoked_identity_reused"
+                );
+            }
+        }
+        self.connection
+            .execute("UPDATE sync_member_keys SET active=0", [])?;
         self.connection
             .execute("UPDATE sync_members SET active=0", [])?;
         for member in &roster.members {
@@ -477,7 +279,7 @@ impl Store {
                 previous.as_deref().is_none_or(|id| id == device.device_id),
                 "sync_stream_identity_conflict"
             );
-            self.connection.execute("INSERT INTO sync_member_keys(device_id,stream_id,signing_key,active) VALUES(?1,?2,?3,?4) ON CONFLICT(device_id) DO UPDATE SET active=excluded.active",params![device.device_id,device.stream_id,device.signing_key.as_slice(),member.active])?;
+            self.connection.execute("INSERT INTO sync_member_keys(device_id,stream_id,signing_key,active,source_proof) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(device_id) DO UPDATE SET active=excluded.active,source_proof=excluded.source_proof",params![device.device_id,device.stream_id,device.signing_key.as_slice(),member.active,signed.encode()?])?;
             self.connection.execute("INSERT INTO sync_members(device_id,stream_id,active) VALUES(?1,?2,?3) ON CONFLICT(stream_id) DO UPDATE SET active=excluded.active",params![device.device_id,device.stream_id,member.active])?;
             self.connection.execute(
                 "INSERT OR IGNORE INTO sync_frontiers(origin_stream_id) VALUES(?1)",

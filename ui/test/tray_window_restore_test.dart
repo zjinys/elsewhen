@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:elsewhen_ui/utils/desktop_prefs.dart';
+import 'package:elsewhen_ui/utils/window_geometry_store.dart';
 import 'package:elsewhen_ui/utils/window_service.dart';
 import 'package:elsewhen_ui/utils/window_service_desktop.dart';
 import 'package:flutter/services.dart';
@@ -139,4 +142,116 @@ void main() {
     expect(binding.lifecycleState, AppLifecycleState.paused);
     await tester.pump();
   });
+
+  testWidgets(
+    'requestClose and didChangeMetrics persist bounds and restoreMainBounds reapplies them',
+    (tester) async {
+      final dir = Directory.systemTemp.createTempSync('window-bounds-test-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      final geometryStore = WindowGeometryStore(directoryOverride: dir.path);
+      final prefsStore = DesktopPrefsStore(directoryOverride: dir.path);
+      var currentBounds = const Rect.fromLTWH(120, 80, 1120, 760);
+      Map<dynamic, dynamic>? restoredArgs;
+
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'isMinimized':
+            return false;
+          case 'isMaximized':
+          case 'isFullScreen':
+            return false;
+          case 'getBounds':
+            return {
+              'x': currentBounds.left,
+              'y': currentBounds.top,
+              'width': currentBounds.width,
+              'height': currentBounds.height,
+            };
+          case 'setBounds':
+            restoredArgs = call.arguments as Map<dynamic, dynamic>;
+            return true;
+          default:
+            return null;
+        }
+      });
+      const screenChannel = MethodChannel(
+        'dev.leanflutter.plugins/screen_retriever',
+      );
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(screenChannel, (
+        call,
+      ) async {
+        if (call.method == 'getAllDisplays') {
+          return {
+            'displays': [
+              {
+                'id': '0',
+                'name': 'Primary',
+                'size': {'width': 1920.0, 'height': 1080.0},
+                'visibleSize': {'width': 1920.0, 'height': 1044.0},
+                'visiblePosition': {'dx': 0.0, 'dy': 36.0},
+                'scaleFactor': 1.0,
+              },
+            ],
+          };
+        }
+        return null;
+      });
+      addTearDown(
+        () => binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          screenChannel,
+          null,
+        ),
+      );
+
+      final service = DesktopWindowService(
+        geometryStore: geometryStore,
+        prefsStore: prefsStore,
+      );
+      addTearDown(service.dispose);
+      await service.initialize();
+
+      // 1. 引擎尺寸变动（如 Wayland 拖拽改尺寸）：防抖后自动保存。
+      binding.handleMetricsChanged();
+      await tester.pump(const Duration(milliseconds: 450));
+      var saved = geometryStore.load();
+      expect(saved, isNotNull);
+      expect(saved!.width, 1120);
+      expect(saved.height, 760);
+
+      // 2. 点标题栏关闭走 requestClose()（minimizeToTray）：hide 前立即保存最新尺寸。
+      currentBounds = const Rect.fromLTWH(200, 120, 980, 680);
+      await service.requestClose();
+      saved = geometryStore.load();
+      expect(saved!.x, 200);
+      expect(saved.y, 120);
+      expect(saved.width, 980);
+      expect(saved.height, 680);
+
+      // 3. 切回主窗再以 CloseAction.quit 退出，退出前同样保存并可恢复。
+      await service.showWindow();
+      await service.setCloseAction(CloseAction.quit);
+      currentBounds = const Rect.fromLTWH(160, 90, 1024, 720);
+      await service.requestClose();
+      saved = geometryStore.load();
+      expect(saved!.x, 160);
+      expect(saved.width, 1024);
+      expect(saved.height, 720);
+
+      final nextService = DesktopWindowService(
+        geometryStore: geometryStore,
+        prefsStore: prefsStore,
+      );
+      addTearDown(nextService.dispose);
+      final restored = await nextService.restoreMainBounds();
+      expect(restored, isTrue);
+      expect(restoredArgs?['x'], 160.0);
+      expect(restoredArgs?['y'], 90.0);
+      expect(restoredArgs?['width'], 1024.0);
+      expect(restoredArgs?['height'], 720.0);
+    },
+  );
 }

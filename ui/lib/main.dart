@@ -118,36 +118,51 @@ class _ElsewhenAppState extends ConsumerState<ElsewhenApp>
     final initAsync = ref.watch(appInitializationProvider);
     final settings = ref.watch(settingsProvider);
 
-    final brightness = switch (settings.themeMode) {
-      AppThemeMode.light => Brightness.light,
-      AppThemeMode.dark => Brightness.dark,
-      AppThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final variant = switch (settings.themeMode) {
+      AppThemeMode.light => AppThemeVariant.light,
+      AppThemeMode.softDark => AppThemeVariant.softDark,
+      AppThemeMode.dark => AppThemeVariant.dark,
+      AppThemeMode.system => AppThemeVariant.fromBrightness(platformBrightness),
     };
+    final brightness = variant.brightness;
+    final darkVariant = variant.isDark ? variant : AppThemeVariant.dark;
     final lightTheme = AppTheme.buildTheme(
       settings.themePreset,
       Brightness.light,
+      variant: AppThemeVariant.light,
     );
     final darkTheme = AppTheme.buildTheme(
       settings.themePreset,
       Brightness.dark,
+      variant: darkVariant,
     );
     // 平台相关的玻璃令牌（移动端模糊更低、减少动效时关模糊）按运行时
     // 环境覆盖——buildTheme 里的是静态兜底，真实参数在这里注入。
     final isMobilePlatform = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
-    final designTokens = AppDesignTheme.resolve(
-      brightness: brightness,
+    final lightTokens = AppDesignTheme.resolve(
+      brightness: Brightness.light,
       isMobile: isMobilePlatform,
+      variant: AppThemeVariant.light,
       // 系统「减少动效」偏好在第一帧 MediaQuery 未必就绪，这里先按平台给；
       // 组件内 AppDesignTheme.of / MotionTokens.effective 再按 MediaQuery 降级。
       reduceMotion: false,
     );
-    final lightThemed = lightTheme.copyWith(extensions: [designTokens]);
-    final darkThemed = darkTheme.copyWith(extensions: [designTokens]);
-    final activeTheme = brightness == Brightness.dark
-        ? darkThemed
-        : lightThemed;
-    // 把当前色卡（含 accent）同步给自定义组件用的全局色板
-    AppTheme.apply(brightness, accent: activeTheme.colorScheme.primary);
+    final darkTokens = AppDesignTheme.resolve(
+      brightness: Brightness.dark,
+      isMobile: isMobilePlatform,
+      variant: darkVariant,
+      reduceMotion: false,
+    );
+    final lightThemed = lightTheme.copyWith(extensions: [lightTokens]);
+    final darkThemed = darkTheme.copyWith(extensions: [darkTokens]);
+    final activeTheme = variant.isDark ? darkThemed : lightThemed;
+    // 把当前色卡（含 accent）与变体同步给自定义组件用的全局色板
+    AppTheme.apply(
+      brightness,
+      accent: activeTheme.colorScheme.primary,
+      variant: variant,
+    );
 
     // 深浅 / 配色变化时整棵子树重建，保证用 AppTheme.* 硬编码的自定义配色全部刷新。
     // 内容字体不进 key：只有内容区依赖 [ContentFont]，切换时按需重建即可。
@@ -194,7 +209,7 @@ class _ElsewhenAppState extends ConsumerState<ElsewhenApp>
           darkTheme: darkThemed,
           themeMode: switch (settings.themeMode) {
             AppThemeMode.light => ThemeMode.light,
-            AppThemeMode.dark => ThemeMode.dark,
+            AppThemeMode.softDark || AppThemeMode.dark => ThemeMode.dark,
             AppThemeMode.system => ThemeMode.system,
           },
           debugShowCheckedModeBanner: false,

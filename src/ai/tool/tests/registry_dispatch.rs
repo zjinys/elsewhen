@@ -30,6 +30,24 @@ fn registry_has_builtin_tools() {
 }
 
 #[test]
+fn tool_specs_expose_readonly_metadata_without_serializing_it_to_provider_schema() {
+    let specs = ToolRegistry::default().provider_specs();
+    let page_reader = specs
+        .iter()
+        .find(|spec| spec.name == "get_wiki_page")
+        .unwrap();
+    let event_writer = specs
+        .iter()
+        .find(|spec| spec.name == "record_event")
+        .unwrap();
+
+    assert!(page_reader.is_readonly);
+    assert!(!event_writer.is_readonly);
+    let serialized = serde_json::to_value(page_reader).unwrap();
+    assert!(serialized.get("is_readonly").is_none());
+}
+
+#[test]
 fn registry_can_hide_record_event_for_auto_recorded_conversations() {
     let registry = ToolRegistry::default();
     let names: Vec<_> = registry
@@ -56,6 +74,11 @@ fn dispatch_unknown_tool_is_error_message() {
 #[test]
 fn list_rules_read_tool_works() {
     let (store, path) = temp_db();
+    let registry = ToolRegistry::default();
+    let call = ToolCall::new("list_rules", json!({}));
+    let empty = dispatch(&call, &registry, &store, "conv-1");
+    let empty: serde_json::Value = serde_json::from_str(&empty.content).unwrap();
+    assert_eq!(empty["active_rules"], json!([]));
     store
         .add_rule(
             "和大型企业的人沟通重要事项必须留痕",
@@ -67,6 +90,114 @@ fn list_rules_read_tool_works() {
     let call = ToolCall::new("list_rules", json!({}));
     let result = dispatch(&call, &registry, &store, "conv-1");
     assert!(result.content.contains("留痕"), "{}", result.content);
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn list_rules_pages_preserve_unicode_ranges_and_expire_on_change() {
+    let (store, _path) = temp_db();
+    let body = "换行\n引号\"🙂".repeat(1600);
+    store
+        .add_rule(&body, crate::storage::RuleStatus::Active, None)
+        .unwrap();
+    let registry = ToolRegistry::default();
+    let read = |args| {
+        dispatch(
+            &ToolCall::new("list_rules", args),
+            &registry,
+            &store,
+            "conv-1",
+        )
+    };
+    let mut args = json!({});
+    let mut collected = String::new();
+    let mut first_cursor = None;
+    loop {
+        let result = read(args);
+        assert!(result.success, "{}", result.content);
+        assert!(
+            crate::ai::budget::text_tokens("unknown", &json!(result.content).to_string()) <= 1260
+        );
+        let page: serde_json::Value = serde_json::from_str(&result.content).unwrap();
+        let rule = &page["active_rules"][0];
+        assert_eq!(rule["start"], collected.chars().count());
+        collected.push_str(rule["content"].as_str().unwrap());
+        assert_eq!(rule["end"], collected.chars().count());
+        let Some(cursor) = page["next_cursor"].as_str() else {
+            break;
+        };
+        first_cursor.get_or_insert(cursor.to_owned());
+        args = json!({"cursor":cursor});
+    }
+    assert_eq!(collected, body);
+    store
+        .add_rule("新规则", crate::storage::RuleStatus::Active, None)
+        .unwrap();
+    let expired = read(json!({"cursor":first_cursor.unwrap()}));
+    assert!(!expired.success);
+    assert_eq!(
+        expired.error_kind,
+        Some(crate::ai::tool::ToolErrorKind::Stale)
+    );
+}
+
+#[test]
+fn list_goals_pages_cover_long_entries_and_reject_changed_scope_or_state() {
+    let (store, path) = temp_db();
+    let content = format!("{}末页独有", "分段读取🙂".repeat(1600));
+    let goal = store
+        .create_goal(&content, crate::storage::GoalPhase::Near)
+        .unwrap();
+    for i in 0..9 {
+        store
+            .create_goal(&format!("并列目标 {i}"), crate::storage::GoalPhase::Near)
+            .unwrap();
+    }
+    let registry = ToolRegistry::default();
+    let read = |args| {
+        dispatch(
+            &ToolCall::new("list_goals", args),
+            &registry,
+            &store,
+            "conv",
+        )
+    };
+    let mut args = json!({"status":"all"});
+    let mut entries = std::collections::BTreeMap::<String, String>::new();
+    let mut first_cursor = None;
+    loop {
+        let result = read(args);
+        assert!(result.success, "{}", result.content);
+        assert!(
+            crate::ai::budget::text_tokens("unknown", &json!(result.content).to_string()) <= 1260
+        );
+        let page: serde_json::Value = serde_json::from_str(&result.content).unwrap();
+        let fragment = &page["goals"][0];
+        let entry = entries
+            .entry(fragment["id"].as_str().unwrap().into())
+            .or_default();
+        assert_eq!(fragment["start"], entry.chars().count());
+        entry.push_str(fragment["content"].as_str().unwrap());
+        assert_eq!(fragment["end"], entry.chars().count());
+        let Some(cursor) = page["next_cursor"].as_str() else {
+            break;
+        };
+        first_cursor.get_or_insert(cursor.to_owned());
+        args = json!({"status":"all","cursor":cursor});
+    }
+    assert_eq!(entries.len(), 10);
+    assert!(entries[&goal.id].contains(&content));
+    let cursor = first_cursor.unwrap();
+    assert_eq!(
+        read(json!({"status":"active","cursor":cursor})).error_kind,
+        Some(crate::ai::tool::ToolErrorKind::Stale)
+    );
+    store.pause_goal(&goal.id).unwrap();
+    assert_eq!(
+        read(json!({"status":"all","cursor":cursor})).error_kind,
+        Some(crate::ai::tool::ToolErrorKind::Stale)
+    );
     drop(store);
     let _ = std::fs::remove_file(path);
 }

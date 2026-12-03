@@ -131,6 +131,22 @@ impl Tool for ImportDirectoryFilesTool {
 }
 
 impl ToolRegistry {
+    /// Resolve an unambiguous catalog short name before applying enablement and replay rules.
+    pub(crate) fn mcp_name<'a>(&'a self, name: &'a str) -> Option<&'a str> {
+        if name.starts_with(crate::ai::mcp::MCP_PREFIX) {
+            return Some(name);
+        }
+        if self.get(name).is_some() {
+            return None;
+        }
+        let mut matches = self
+            .mcp_tools()
+            .iter()
+            .filter(|tool| tool.name.rsplit("__").next() == Some(name));
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first.name.as_str())
+    }
+
     pub fn get(&self, name: &str) -> Option<&dyn Tool> {
         self.tools
             .iter()
@@ -163,6 +179,7 @@ impl ToolRegistry {
                 name: t.name.clone(),
                 description: t.description.clone(),
                 parameters: t.parameters.clone(),
+                is_readonly: false,
             }))
             .collect()
     }
@@ -272,30 +289,10 @@ pub fn dispatch_with_knowledge(
             // R2A catalog 显示短名（list_issues），模型在文本协议下可能
             // 直接输出短名而非全名（mcp__gitea-mcp__list_issues）——
             // 此处做短名→全名容错解析，避免「未知工具」假失败。
-            let resolved_name = if call.name.starts_with(crate::ai::mcp::MCP_PREFIX) {
-                Some(call.name.clone())
-            } else {
-                // 短名容错：在 MCP 工具列表里按短名唯一匹配
-                let matches: Vec<_> = registry
-                    .mcp_tools()
-                    .iter()
-                    .filter(|t| {
-                        t.name
-                            .rsplit("__")
-                            .next()
-                            .map_or(false, |short| short == call.name)
-                    })
-                    .collect();
-                if matches.len() == 1 {
-                    Some(matches[0].name.clone())
-                } else {
-                    None
-                }
-            };
-            if let Some(full_name) = resolved_name {
+            if let Some(full_name) = registry.mcp_name(&call.name) {
                 let call = ToolCall {
                     id: call.id.clone(),
-                    name: full_name,
+                    name: full_name.to_string(),
                     arguments: call.arguments.clone(),
                     raw_arguments: call.raw_arguments.clone(),
                 };

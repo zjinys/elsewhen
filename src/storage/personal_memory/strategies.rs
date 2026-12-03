@@ -1,5 +1,4 @@
 use super::*;
-use std::collections::{BTreeMap, BTreeSet};
 
 impl Store {
     pub(crate) fn memory_inspection_context(&self, conversation: &str) -> Result<Value> {
@@ -86,79 +85,4 @@ impl Store {
         Ok(!excluded && self.memory_page_current(slug)?)
     }
 
-    pub(crate) fn memory_usage_basis(&self) -> Result<Value> {
-        Ok(self.connection.query_row(
-            "SELECT COUNT(*),COALESCE(MAX(rowid),0) FROM personal_memory_receipts",
-            [],
-            |row| Ok(json!({"receipts":row.get::<_,i64>(0)?,"through_rowid":row.get::<_,i64>(1)?})),
-        )?)
-    }
-
-    pub(crate) fn memory_maintenance(&self, conversation: &str) -> Result<Value> {
-        let claims = self.search_memories_bounded(
-            conversation,
-            &json!({"include_history":true,"include_excluded":true,"limit":200}),
-            200,
-        )?;
-        let mut hashes: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let mut sources: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        let mut broken = Vec::new();
-        let mut excluded = 0;
-        let mut pinned = 0;
-        let mut body_chars = 0;
-        let mut source_chars = 0;
-        let mut measured_sources = BTreeSet::new();
-        let mut measured_pages = BTreeSet::new();
-        let mut near = Vec::new();
-        let mut signatures: Vec<(String, BTreeSet<String>)> = Vec::new();
-        for value in &claims {
-            let id = value["id"].as_str().context("记忆缺少标识")?.to_owned();
-            let claim = self.memory_claim(&id)?.context("记忆不存在")?;
-            excluded += usize::from(claim.excluded);
-            pinned += usize::from(claim.pinned);
-            if value["validity"] != "current" {
-                broken.push(
-                    json!({"id":id,"page_slug":claim.page_slug,"validity":value["validity"]}),
-                );
-            }
-            hashes.entry(claim.body_hash).or_default().push(id.clone());
-            for basis in &claim.basis {
-                let key = format!("{}:{}:{}", basis.kind, basis.id, basis.version);
-                sources.entry(key.clone()).or_default().insert(id.clone());
-                if measured_sources.insert(key) {
-                    source_chars += basis.quote.chars().count();
-                }
-            }
-            if value["validity"] == "current" {
-                let body = if let Some(content) = &claim.content {
-                    Some((format!("claim:{}", claim.id), content.clone()))
-                } else {
-                    self.get_wiki_page(&claim.page_slug)?.map(|page| (page.id, page.content_md))
-                };
-                if let Some((body_id, content)) = body {
-                    if measured_pages.insert(body_id) {
-                        body_chars += content.chars().count();
-                    }
-                    let signature = crate::knowledge::query_terms(
-                        &content.chars().take(3000).collect::<String>(),
-                    )
-                    .into_iter()
-                    .collect::<BTreeSet<_>>();
-                    if signature.len() >= 4 {
-                        for (other, previous) in &signatures {
-                            let intersection = signature.intersection(previous).count();
-                            let union = signature.union(previous).count();
-                            if intersection * 100 >= union * 85 && near.len() < 20 {
-                                near.push(json!({"ids":[other,id],"hint":"lexical_overlap_not_semantic_equivalence"}));
-                            }
-                        }
-                        signatures.push((id, signature));
-                    }
-                }
-            }
-        }
-        Ok(
-            json!({"coverage":"latest_at_most_200_visible_non_deleted_claims","scanned":claims.len(),"pinned":pinned,"excluded":excluded,"unavailable_or_stale":broken.into_iter().take(20).collect::<Vec<_>>(),"exact_body_groups":hashes.into_values().filter(|ids|ids.len()>1).take(20).collect::<Vec<_>>(),"shared_source_groups":sources.into_values().filter(|ids|ids.len()>1).take(20).collect::<Vec<_>>(),"near_duplicate_hints":near,"derived_body_chars":body_chars,"unique_basis_excerpt_chars":source_chars,"measurement":"bounded_excerpts_not_full_source_compression_ratio","automatic_mutation":false,"decisions_preserved":true}),
-        )
-    }
 }

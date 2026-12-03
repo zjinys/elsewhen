@@ -583,42 +583,94 @@ class _IssueTile extends ConsumerWidget {
   final api.KnowledgeIssue issue;
   const _IssueTile({required this.issue});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
-    children: [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(issue.description),
-        subtitle: Text(issue.pageSlug),
-        trailing: TextButton(
-          child: Text(context.l10n.l6DismissHint0e8a6),
-          onPressed: () async {
-            try {
-              await ref
-                  .read(knowledgeRepositoryProvider)
-                  .dismiss(issue.fingerprint);
-              if (context.mounted) _refresh(ref, issue.pageSlug);
-            } catch (error) {
-              if (context.mounted) {
-                await showKnowledgeText(
-                  context,
-                  context.l10n.l6OperationFailed09e42,
-                  _error(
-                    context,
-                    error,
-                    context: context.l10n.l6DismissCheck617f7,
+  Widget build(BuildContext context, WidgetRef ref) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    decoration: BoxDecoration(
+      color: AppTheme.surface1,
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: AppTheme.surface3),
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _openPage(context, ref, issue.pageSlug),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        issue.description,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.article_outlined,
+                            size: 13,
+                            color: AppTheme.textTertiary,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              issue.pageSlug,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                );
-              }
-            }
-          },
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              child: Text(context.l10n.l6DismissHint0e8a6),
+              onPressed: () async {
+                try {
+                  await ref
+                      .read(knowledgeRepositoryProvider)
+                      .dismiss(issue.fingerprint);
+                  if (context.mounted) _refresh(ref, issue.pageSlug);
+                } catch (error) {
+                  if (context.mounted) {
+                    await showKnowledgeText(
+                      context,
+                      context.l10n.l6OperationFailed09e42,
+                      _error(
+                        context,
+                        error,
+                        context: context.l10n.l6DismissCheck617f7,
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          ],
         ),
-        onTap: () => _openPage(context, ref, issue.pageSlug),
-      ),
-      if (['conflict', 'outdated', 'duplicate'].contains(issue.kind))
-        KnowledgeIssueResolutionSection(
-          issue: issue,
-          onChanged: () => _refresh(ref, issue.pageSlug),
-        ),
-    ],
+        if (['conflict', 'outdated', 'duplicate'].contains(issue.kind))
+          KnowledgeIssueResolutionSection(
+            issue: issue,
+            onChanged: () => _refresh(ref, issue.pageSlug),
+          ),
+      ],
+    ),
   );
 }

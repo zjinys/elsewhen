@@ -36,9 +36,27 @@ Future<TodoDto> createTodo({
 Future<void> updateTodoStatus({required String id, required String status}) =>
     RustLib.instance.api.crateApiTodosUpdateTodoStatus(id: id, status: status);
 
-/// 打开待办对应的可讨论工作项；无关联页时按需创建并回写关联。
+/// Open a dedicated task discussion, independently of reference knowledge.
 Future<WikiPageDto> openTodoWorkItem({required String id}) =>
     RustLib.instance.api.crateApiTodosOpenTodoWorkItem(id: id);
+
+Future<TodoDto?> getDiscussionTodo({required String pageId}) =>
+    RustLib.instance.api.crateApiTodosGetDiscussionTodo(pageId: pageId);
+
+Future<String> recordTodoResult({
+  required String id,
+  required String text,
+  required String idempotencyKey,
+  String? correctsEventId,
+}) => RustLib.instance.api.crateApiTodosRecordTodoResult(
+  id: id,
+  text: text,
+  idempotencyKey: idempotencyKey,
+  correctsEventId: correctsEventId,
+);
+
+Future<String> getTodoResults({required String id}) =>
+    RustLib.instance.api.crateApiTodosGetTodoResults(id: id);
 
 /// 更新待办的可编辑字段（标题 / 补充 / 优先级 / 截止时间）。
 /// reminder 为 true 且 due_at 仍指向过去时拒绝（提示重新设一个未来时间），
@@ -136,6 +154,7 @@ class TodoDto {
   final bool reminder;
   final String? relatedEventId;
   final String? relatedWikiSlug;
+  final String? discussionPageId;
   final String? note;
   final String createdAt;
   final String updatedAt;
@@ -149,6 +168,7 @@ class TodoDto {
     required this.reminder,
     this.relatedEventId,
     this.relatedWikiSlug,
+    this.discussionPageId,
     this.note,
     required this.createdAt,
     required this.updatedAt,
@@ -164,6 +184,7 @@ class TodoDto {
       reminder.hashCode ^
       relatedEventId.hashCode ^
       relatedWikiSlug.hashCode ^
+      discussionPageId.hashCode ^
       note.hashCode ^
       createdAt.hashCode ^
       updatedAt.hashCode;
@@ -181,6 +202,7 @@ class TodoDto {
           reminder == other.reminder &&
           relatedEventId == other.relatedEventId &&
           relatedWikiSlug == other.relatedWikiSlug &&
+          discussionPageId == other.discussionPageId &&
           note == other.note &&
           createdAt == other.createdAt &&
           updatedAt == other.updatedAt;

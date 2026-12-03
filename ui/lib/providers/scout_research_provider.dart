@@ -101,6 +101,24 @@ class ScoutProductPage {
 }
 
 class ScoutResearchRepository {
+  Future<ScoutProductPage?> cachedProducts(
+    String query,
+    String? source, {
+    String? cursor,
+    String? asOf,
+    String view = 'signals',
+  }) async {
+    final raw = await api.scoutProductsCached(
+      query: query,
+      source: source,
+      cursor: cursor,
+      asOf: asOf,
+      view: view,
+    );
+    if (raw == null || raw.isEmpty) return null;
+    return ScoutProductPage(jsonDecode(raw) as Map<String, dynamic>);
+  }
+
   Future<ScoutProductPage> products(
     String query,
     String? source, {
@@ -118,6 +136,39 @@ class ScoutResearchRepository {
       ),
     ) as Map<String, dynamic>,
   );
+
+  Future<ScoutProductPage?> cachedProductsForSources(
+    String query,
+    Set<String> sources, {
+    String? cursor,
+    String? asOf,
+    String view = 'signals',
+  }) async {
+    final ids = sources.toList()..sort();
+    if (ids.length <= 1) {
+      return cachedProducts(
+        query,
+        ids.firstOrNull,
+        cursor: cursor,
+        asOf: asOf,
+        view: view,
+      );
+    }
+    final maybePages = await Future.wait([
+      for (final source in ids)
+        cachedProducts(query, source, cursor: cursor, asOf: asOf, view: view),
+    ]);
+    if (maybePages.any((p) => p == null)) return null;
+    final pages = maybePages.cast<ScoutProductPage>();
+    if (pages.any(
+      (page) =>
+          page.instance != pages.first.instance ||
+          page.asOf != pages.first.asOf,
+    )) {
+      return null;
+    }
+    return _mergeSourcePages(pages);
+  }
 
   /// Merge bounded source queries before slicing a globally ordered page.
   /// Reuse the server cursor so sparse sources cannot hide later matches.
@@ -159,6 +210,11 @@ class ScoutResearchRepository {
         'Scout source pages must share one observation boundary',
       );
     }
+    return _mergeSourcePages(pages);
+  }
+
+  ScoutProductPage _mergeSourcePages(List<ScoutProductPage> pages) {
+    final first = pages.first;
     final unique = <String, ScoutProduct>{};
     for (final page in pages) {
       for (final product in page.items) {
@@ -190,11 +246,48 @@ class ScoutResearchRepository {
     });
   }
 
+  Future<Map<String, dynamic>?> cachedDetail(String id, {int? before}) async {
+    final raw = await api.scoutProductDetailCached(
+      productId: id,
+      before: before,
+    );
+    if (raw == null || raw.isEmpty) return null;
+    return jsonDecode(raw) as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> detail(String id, {int? before}) async =>
       jsonDecode(await api.scoutProductDetail(productId: id, before: before))
           as Map<String, dynamic>;
-  Future<String> fetchEvidence(String url) async =>
-      (await api.fetchImportUrl(url: url)).contentMd;
+  Future<Map<String, dynamic>> fetchEvidence(
+    String instance,
+    String product,
+    String url,
+  ) async => jsonDecode(
+    await api.collectScoutEvidence(
+      instanceId: instance,
+      productId: product,
+      url: url,
+    ),
+  ) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> collectReviews(
+    String instance,
+    String product,
+    String country,
+    int page,
+  ) async => jsonDecode(
+    await api.collectScoutReviews(
+      instanceId: instance,
+      productId: product,
+      country: country,
+      page: page,
+    ),
+  ) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> evidenceCoverage(
+    String instance,
+    String product,
+  ) async => jsonDecode(
+    await api.scoutEvidenceCoverage(instanceId: instance, productId: product),
+  ) as Map<String, dynamic>;
   Future<Map<String, dynamic>> analysis(String slug) async =>
       jsonDecode(await api.scoutResearchAnalysis(studySlug: slug))
           as Map<String, dynamic>;
@@ -245,7 +338,14 @@ final scoutResearchRepositoryProvider = Provider(
   (ref) => ScoutResearchRepository(),
 );
 
-enum ScoutWorkspace { discover, studies, activity }
+enum ScoutWorkspace { discover, weekly, studies, activity }
+
+/// 本机周报（新的在前）：确定性分桶统计 + 可缺席的 AI 判断。
+final scoutWeeklyReportsProvider = FutureProvider.autoDispose((ref) async {
+  ref.watch(scoutRevisionProvider);
+  return (jsonDecode(await api.scoutWeeklyReports()) as List)
+      .cast<Map<String, dynamic>>();
+});
 
 final scoutWorkspaceProvider =
     NotifierProvider<StateHolder<ScoutWorkspace>, ScoutWorkspace>(
@@ -281,16 +381,69 @@ final scoutProductSourcesProvider =
 
 class ScoutProductsNotifier extends AsyncNotifier<ScoutProductPage> {
   bool _loadingMore = false;
+  bool _paged = false;
+  int _generation = 0;
+
   @override
-  Future<ScoutProductPage> build() {
+  Future<ScoutProductPage> build() async {
+    final gen = ++_generation;
+    _paged = false;
     ref.watch(scoutRevisionProvider);
-    return ref
-        .watch(scoutResearchRepositoryProvider)
-        .productsForSources(
-          ref.watch(scoutProductQueryProvider),
-          ref.watch(scoutProductSourcesProvider),
-          view: ref.watch(scoutProductViewProvider),
+    final query = ref.watch(scoutProductQueryProvider);
+    final sources = ref.watch(scoutProductSourcesProvider);
+    final view = ref.watch(scoutProductViewProvider);
+    final repo = ref.watch(scoutResearchRepositoryProvider);
+
+    final cached = await repo.cachedProductsForSources(
+      query,
+      sources,
+      view: view,
+    );
+    if (cached != null) {
+      unawaited(
+        _revalidate(
+          gen: gen,
+          repo: repo,
+          query: query,
+          sources: sources,
+          view: view,
+          cached: cached,
+        ),
+      );
+      return cached;
+    }
+    return repo.productsForSources(query, sources, view: view);
+  }
+
+  Future<void> _revalidate({
+    required int gen,
+    required ScoutResearchRepository repo,
+    required String query,
+    required Set<String> sources,
+    required String view,
+    required ScoutProductPage cached,
+  }) async {
+    try {
+      final fresh = await repo.productsForSources(query, sources, view: view);
+      await Future<void>.microtask(() {});
+      if (!ref.mounted || gen != _generation || _paged) return;
+      state = AsyncData(fresh);
+    } catch (_) {
+      await Future<void>.microtask(() {});
+      if (!ref.mounted || gen != _generation || _paged) return;
+      if (!cached.stale) {
+        state = AsyncData(
+          ScoutProductPage({
+            'instance_id': cached.instance,
+            'items': [for (final item in cached.items) item.data],
+            'as_of': cached.asOf,
+            'index_pending': cached.indexPending,
+            'next': cached.next,
+            'stale': true,
+          }),
         );
+      }
+    }
   }
 
   Future<void> more() async {
@@ -308,6 +461,7 @@ class ScoutProductsNotifier extends AsyncNotifier<ScoutProductPage> {
             view: ref.read(scoutProductViewProvider),
           );
       if (!ref.mounted || !identical(state.value, page)) return;
+      _paged = true;
       state = AsyncData(
         ScoutProductPage({
           'instance_id': page.instance,
@@ -341,9 +495,41 @@ class ScoutProductDetailNotifier extends AsyncNotifier<Map<String, dynamic>> {
   ScoutProductDetailNotifier(this.id);
   final String id;
   bool _loading = false;
+  bool _paged = false;
+  int _generation = 0;
+
   @override
-  Future<Map<String, dynamic>> build() =>
-      ref.watch(scoutResearchRepositoryProvider).detail(id);
+  Future<Map<String, dynamic>> build() async {
+    final gen = ++_generation;
+    _paged = false;
+    final repo = ref.watch(scoutResearchRepositoryProvider);
+    final cached = await repo.cachedDetail(id);
+    if (cached != null) {
+      unawaited(_revalidate(gen: gen, repo: repo, cached: cached));
+      return cached;
+    }
+    return repo.detail(id);
+  }
+
+  Future<void> _revalidate({
+    required int gen,
+    required ScoutResearchRepository repo,
+    required Map<String, dynamic> cached,
+  }) async {
+    try {
+      final fresh = await repo.detail(id);
+      await Future<void>.microtask(() {});
+      if (!ref.mounted || gen != _generation || _paged) return;
+      state = AsyncData(fresh);
+    } catch (_) {
+      await Future<void>.microtask(() {});
+      if (!ref.mounted || gen != _generation || _paged) return;
+      if (cached['stale'] != true) {
+        state = AsyncData({...cached, 'stale': true});
+      }
+    }
+  }
+
   Future<void> more() async {
     final current = state.value;
     if (_loading || current?['next'] == null) return;
@@ -353,6 +539,7 @@ class ScoutProductDetailNotifier extends AsyncNotifier<Map<String, dynamic>> {
           .read(scoutResearchRepositoryProvider)
           .detail(id, before: current!['next'] as int);
       if (ref.mounted && identical(state.value, current)) {
+        _paged = true;
         state = AsyncData({
           ...current,
           'history': [

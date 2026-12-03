@@ -58,7 +58,7 @@ pub struct ConversationConfig {
 #[derive(Debug, Clone)]
 pub enum MemoryType {
     Simple { max_messages: usize },
-    SlidingWindow { max_tokens: usize },
+    SlidingWindow,
 }
 #[derive(Debug, Clone)]
 pub enum ProviderType {
@@ -68,7 +68,7 @@ pub enum ProviderType {
 impl Default for ConversationConfig {
     fn default() -> Self {
         Self {
-            memory_type: MemoryType::SlidingWindow { max_tokens: 0 },
+            memory_type: MemoryType::SlidingWindow,
             provider_type: ProviderType::OpenAiCompatible,
         }
     }
@@ -120,13 +120,31 @@ pub fn generate_conversation_reply(
 ) -> Result<String> {
     super::generation::generate_sync(conversation_id, store, config)
 }
-/// P1 追赶修复（2026-10-19 摘要事故诊断 option b）：把生产生成链路的
-/// 「主 provider + 摘要参数」复刻成后台预热直接消费的形态。
-/// provider_basis 必须与 generate_with_provider_configs 的 summary_configs
-/// 完全一致——摘要 build 的缓存键按 basis 过滤，错位的 basis 会建出
-/// 一套生产命不中的节点，白烧请求。返回 (provider, name, basis, model, budget)。
-/// 只取 OpenAI-compatible 且首序配置（生产 failover 的第一尝试）；
-/// Ollama 主渠道不适合后台静默预热（拉本地模型），跳过。
+fn chat_history_budget(
+    provider: &dyn AiProvider,
+    registry: &ToolRegistry,
+    cap: usize,
+) -> Result<usize> {
+    let mut specs = registry.eager_specs(true);
+    specs.extend(registry.meta_spec());
+    let (available, _) = provider
+        .input_headroom(&[], Some(&specs))?
+        .ok_or_else(|| anyhow::anyhow!("聊天渠道缺少请求预算"))?;
+    if cap == 0 {
+        return Ok(available.max(1));
+    }
+    let (bare, _) = provider
+        .input_headroom(&[], None)?
+        .ok_or_else(|| anyhow::anyhow!("聊天渠道缺少请求预算"))?;
+    Ok(available
+        .min(cap.saturating_sub(bare.saturating_sub(available)))
+        .max(1))
+}
+
+fn chat_window(config: &crate::storage::AiProviderConfig) -> Result<u32> {
+    Ok(super::capacity::RequestCapacity::for_config(config)?.window as u32)
+}
+
 pub(crate) fn primary_summary_provider(
     store: &Store,
 ) -> Result<
@@ -141,39 +159,26 @@ pub(crate) fn primary_summary_provider(
     let Some(config) = store
         .list_ai_provider_configs_for_runtime()?
         .into_iter()
-        .find(|p| p.provider_type == "openai-compatible" && p.is_active)
+        .find(|p| p.is_active)
     else {
         return Ok(None);
     };
     let basis = crate::storage::knowledge::content_hash(&format!(
-        "{}|{}|{}|{}",
-        config.id, config.base_url, config.model, config.temperature
-    ));
-    let window = super::budget::default_window(&config.model);
-    let output = super::budget::default_output(&config.model);
-    // 生产 selection_budget = window - output - window/20 - tool_reserve；
-    // tool_reserve 是 21 个工具 schema 的实测规模（≈40K）。budget 只影响
-    // 触发线与 allowance 校验，不进缓存键，近似无害。
-    const TOOL_RESERVE: usize = 40_000;
-    let budget = window
-        .saturating_sub(output + window / 20 + TOOL_RESERVE)
-        .max(1);
-    let provider =
-        super::provider::OpenAiCompatibleProvider::new(super::provider::OpenAiCompatibleConfig {
-            base_url: config.base_url,
-            api_key: config.api_key,
-            model: config.model.clone(),
-            temperature: config.temperature as f32,
-            max_tokens: None,
-            context_window: None,
-        })?;
-    Ok(Some((
-        Box::new(provider),
-        config.name,
-        basis,
+        "{}|{}|{}|{}|{:?}|{:?}",
+        config.id,
+        config.base_url,
         config.model,
-        budget,
-    )))
+        config.temperature,
+        config.context_window,
+        config.max_tokens
+    ));
+    let window = chat_window(&config)?;
+    let output = super::budget::chat_output_for_window(&config.model, window as usize);
+    let provider = super::provider::configured_provider(store, &config, Some(output))?;
+    let mut registry = ToolRegistry::deferred_runtime();
+    registry.configure_language(store)?;
+    let budget = chat_history_budget(provider.as_ref(), &registry, 0)?;
+    Ok(Some((provider, config.name, basis, config.model, budget)))
 }
 pub(crate) fn generate_conversation_reply_core(
     conversation_id: &str,
@@ -221,7 +226,25 @@ fn dispatch_for_turn(
     knowledge_candidates: &[crate::knowledge::KnowledgeCitation],
     enabled_tools: &std::collections::HashSet<String>,
     runtime: ToolRuntime<'_>,
+    visible: &[ContextMessage],
 ) -> Result<ToolResultMsg> {
+    let external_name = registry.mcp_name(&call.name);
+    let resolved;
+    let call = if let Some(name) = external_name {
+        if !enabled_tools.contains(name) {
+            return Ok(ToolResultMsg::err(
+                call,
+                store.render_execution_instruction("mcp_disabled", &[("name", name.to_owned())])?,
+            ));
+        }
+        resolved = ToolCall {
+            name: name.to_owned(),
+            ..call.clone()
+        };
+        &resolved
+    } else {
+        call
+    };
     super::generation::check(store)?;
     // 延迟加载守卫：未启用的延迟工具拒绝执行，指引模型先 enable_tools。
     if registry.defer_tools()
@@ -251,11 +274,7 @@ fn dispatch_for_turn(
         .get(&call.name)
         .map(|t| t.policy())
         .unwrap_or(ToolPolicy::Read);
-    super::generation::event(
-        store,
-        "tool_started",
-        serde_json::json!({"call_id":call.id,"name":call.name}),
-    )?;
+    let external = call.name.starts_with(crate::ai::mcp::MCP_PREFIX);
     // Directory analysis may call a provider. It stages a proposal, never writes
     // the imported source here; its final staging call checks the run separately.
     let local_write = policy != ToolPolicy::Read && call.name != "import_directory_as_project";
@@ -264,8 +283,27 @@ fn dispatch_for_turn(
     } else {
         None
     };
+    if policy != ToolPolicy::Read || external || call.name == "synthesize_knowledge" {
+        if let Some(result) = store.replay_write_result(conversation_id, call, external)? {
+            super::generation::event(
+                store,
+                "tool_reused",
+                serde_json::json!({"call_id":call.id,"name":call.name,"success":result.success}),
+            )?;
+            if let Some(tx) = transaction {
+                tx.commit()?;
+            }
+            return Ok(result);
+        }
+    }
+    super::generation::event(
+        store,
+        "tool_started",
+        serde_json::json!({"call_id":call.id,"name":call.name}),
+    )?;
+    let exchange = store.begin_tool_exchange(conversation_id, call)?;
     super::generation::check(store)?;
-    let result = dispatch_with_knowledge(
+    let mut result = dispatch_with_knowledge(
         call,
         registry,
         store,
@@ -273,24 +311,34 @@ fn dispatch_for_turn(
         knowledge_candidates,
         runtime,
     );
-    super::generation::check(store)?;
-    if !result.success {
-        drop(transaction);
-        super::generation::event(
-            store,
-            "tool_result",
-            super::generation::tool_result_payload(call, &result, policy),
-        )?;
-    } else {
-        super::generation::event(
-            store,
-            "tool_result",
-            super::generation::tool_result_payload(call, &result, policy),
-        )?;
-        if let Some(transaction) = transaction {
-            transaction.commit()?;
-        }
+    if result.success
+        && matches!(
+            call.name.as_str(),
+            "search_conversations" | "read_conversation_turns"
+        )
+    {
+        result.content = super::memory::episodic::deduplicate_visible(&result.content, visible)?;
     }
+    super::generation::check(store)?;
+    let (transaction, exchange) = if !result.success && transaction.is_some() {
+        // Drop every partial business write, then persist just the failed attempt.
+        drop(transaction);
+        let tx = store.begin_write_transaction()?;
+        let id = store.begin_tool_exchange(conversation_id, call)?;
+        (tx, id)
+    } else {
+        (transaction, exchange)
+    };
+    store.finish_tool_exchange(&exchange, &result)?;
+    super::generation::event(
+        store,
+        "tool_result",
+        super::generation::tool_result_payload(call, &result, policy),
+    )?;
+    if let Some(tx) = transaction {
+        tx.commit()?;
+    }
+    result.exchange_id = Some(exchange);
     Ok(result)
 }
 /// 写声明核验结论（以库内事实为准）。
@@ -311,10 +359,13 @@ mod content_chat;
 pub(crate) mod english;
 mod generate_pipeline;
 mod parse_tools;
+mod tool_budget;
 mod tool_protocol;
 
 #[cfg(test)]
 pub(crate) use agent::AgentOutcome;
+pub(crate) use agent::knowledge_query_intent;
+pub(crate) use agent::requested_knowledge_reading_mode;
 pub(crate) use agent::run_agent_loop;
 pub(crate) use claim_detection::{
     future_promise_detected, turn_grounding, user_text_wants_write, write_claim_detected,

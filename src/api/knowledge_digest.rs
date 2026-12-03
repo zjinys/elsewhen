@@ -91,7 +91,7 @@ pub fn trigger_knowledge_digest() -> Result<KnowledgeDigestTickResult> {
     let Some(store) = Store::open_background(&config.database_path)? else {
         return Ok(KnowledgeDigestTickResult::Idle);
     };
-    let Some(_sync_guard) = crate::sync::runtime::background_guard(&config, &store)? else {
+    let Some(_sync_guard) = crate::sync::runtime::local_processing_guard(&config, &store)? else {
         return Ok(KnowledgeDigestTickResult::Idle);
     };
     if !store.background_processing_allowed()? {

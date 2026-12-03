@@ -1,4 +1,5 @@
 import 'support/localizations.dart';
+
 import 'package:elsewhen_ui/bridge/api.dart' as api;
 import 'package:elsewhen_ui/l10n/app_localizations.dart';
 import 'package:elsewhen_ui/bridge/rust_bridge_repository.dart';
@@ -410,12 +411,7 @@ void main() {
         _mainView(
           active: [
             _goal('g1', 'D1~D2 锁定单一标的物', planId: 'p-1', stepIndex: 1),
-            _goal(
-              'g2',
-              'D3~D5 上线并完成首次精准触达',
-              planId: 'p-1',
-              stepIndex: 2,
-            ),
+            _goal('g2', 'D3~D5 上线并完成首次精准触达', planId: 'p-1', stepIndex: 2),
           ],
           repository: repo,
         ),
@@ -428,10 +424,7 @@ void main() {
       // 切到第二步 g2：其会话为空且存在有讨论的前序 → 完整读原文展示。
       await tester.tap(find.text('D3~D5 上线并完成首次精准触达').last);
       await tester.pumpAndSettle();
-      expect(
-        find.text('以上承接自《D1~D2 锁定单一标的物》的 20 条讨论'),
-        findsOneWidget,
-      );
+      expect(find.text('以上承接自《D1~D2 锁定单一标的物》的 20 条讨论'), findsOneWidget);
       // 完整原文（不截断）：超过 240 字符的长消息全文可见（幕僚气泡走
       // MarkdownView → RichText，需 findRichText）；限量 5 条在 fake 侧
       // 模拟（更早的 pm-0 不出现）。
@@ -537,10 +530,12 @@ void main() {
       await tester.tap(find.text('打开目标面板'));
       await tester.pumpAndSettle();
 
-      // 活跃目标阶段完整呈现
+      // 活跃目标阶段完整呈现（速览浮层/底抽屉不截断焦点与困难）
       expect(find.text('发布 Elsewhen 1.0'), findsOneWidget);
-      expect(find.textContaining('攻克快照收敛'), findsOneWidget);
-      expect(find.textContaining('证书配置繁琐'), findsOneWidget);
+      final focusText = tester.widget<Text>(find.textContaining('攻克快照收敛'));
+      final blockerText = tester.widget<Text>(find.textContaining('证书配置繁琐'));
+      expect(focusText.maxLines, isNull);
+      expect(blockerText.maxLines, isNull);
 
       // 零写入口、零 AI 入口、无历史归档、无新增表单
       expect(find.text('AI 辅助拆解'), findsNothing);
@@ -591,15 +586,34 @@ void main() {
       expect(find.text('目标'), findsOneWidget);
     });
 
-    testWidgets('有目标时显示条数', (tester) async {
+    testWidgets('宽屏有目标时直接显示当前目标内容，悬停展示完整信息', (tester) async {
       await pumpTodayBar(
         tester,
         active: [
-          _goal('g1', '发 1.0'),
           _goal('g2', '读书', phase: 'mid'),
+          _goal('g1', '发 1.0', phase: 'near', currentFocus: '完成最终打包测试'),
         ],
       );
-      expect(find.text('目标2'), findsOneWidget);
+      expect(find.text('发 1.0 (+1)'), findsOneWidget);
+      final tooltip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.text('发 1.0 (+1)'),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(tooltip.message, contains('读书'));
+      expect(tooltip.message, contains('发 1.0'));
+      expect(tooltip.message, contains('完成最终打包测试'));
+    });
+
+    testWidgets('中等宽度下超长目标省略展示而不溢出', (tester) async {
+      await pumpTodayBar(
+        tester,
+        active: [_goal('g1', '上线并完成首次精准触达（D3~D5）这是一个很长的目标标题需要自动省略')],
+        size: const Size(600, 760),
+      );
+      expect(find.textContaining('上线并完成首次精准触达'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     // 窄屏（360px）第一行放不下三个带文案的按钮，目标入口改落第二行。
@@ -688,8 +702,6 @@ class _PredecessorGoalRepo extends FakeGoalChatRepo {
         createdAt: DateTime(2026),
       ),
     ];
-    return all.length > limit
-        ? all.sublist(all.length - limit)
-        : all;
+    return all.length > limit ? all.sublist(all.length - limit) : all;
   }
 }

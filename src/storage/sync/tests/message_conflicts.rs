@@ -3,6 +3,46 @@ use super::pair;
 use super::*;
 
 #[test]
+fn generated_chat_cards_sync_with_their_references() {
+    let sender = Database::new("sender");
+    let receiver = Database::new("receiver");
+    pair(&sender, &receiver);
+    let conversation = sender.store.create_conversation(None, None).unwrap();
+    let input = sender
+        .store
+        .send_message(&conversation, "user", "original", None)
+        .unwrap();
+    for (kind, reference, trigger) in [
+        ("background_result", "task-id", Some(input.as_str())),
+        ("period_review", "review:day:2026-11-30", None),
+    ] {
+        let transaction = sender.store.begin_write_transaction().unwrap().unwrap();
+        sender
+            .store
+            .insert_message_with_kind(
+                &conversation,
+                "assistant",
+                "summary",
+                None,
+                trigger,
+                kind,
+                Some(reference),
+            )
+            .unwrap();
+        transaction.commit().unwrap();
+        deliver(&sender, &receiver);
+        let messages = receiver.store.list_messages(&conversation).unwrap();
+        let matches: Vec<_> = messages
+            .iter()
+            .filter(|message| message.kind == kind)
+            .collect();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].message_ref.as_deref(), Some(reference));
+        assert_eq!(matches[0].input_message_id.as_deref(), trigger);
+    }
+}
+
+#[test]
 fn conversation_conflict_never_hides_the_new_immutable_fact() {
     let a = Database::new("a");
     let b = Database::new("b");

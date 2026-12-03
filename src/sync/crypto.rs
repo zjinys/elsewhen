@@ -39,6 +39,4 @@ pub use envelope::{ContentKey, EncryptedEnvelope, open, seal};
 #[cfg(test)]
 pub(crate) use envelope::{WireEnvelope, decode_hex, encode_hex};
 pub use identity::{DeviceIdentity, EnvelopeHeader};
-pub(crate) use identity::{
-    verify_handoff_signature, verify_membership_signature, verify_pairing_identity,
-};
+pub(crate) use identity::{verify_membership_signature, verify_pairing_identity};

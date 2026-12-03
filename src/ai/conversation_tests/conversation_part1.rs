@@ -9,7 +9,7 @@ use crate::ai::conversation::{ConversationConfig, MemoryType, ProviderType};
 #[test]
 fn default_config_uses_sliding_window() {
     let config = ConversationConfig::default();
-    matches!(config.memory_type, MemoryType::SlidingWindow { .. });
+    assert!(matches!(config.memory_type, MemoryType::SlidingWindow));
 }
 
 #[test]

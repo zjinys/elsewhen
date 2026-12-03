@@ -9,8 +9,8 @@ import '../theme/design_tokens.dart';
 
 /// 设置页的已授权设备列表 + owner 撤销入口（P4e 撤销 UX）。
 ///
-/// 撤销只针对活跃的非 owner、非加工、非本机成员，且仅 owner 本机可见；
-/// 加工设备必须先移交（Rust 侧 `sync_membership_handoff_required` 硬拦）。
+/// 撤销只针对活跃的非 owner、非本机成员，且仅 owner 本机可见；
+/// owner 固定负责加工，不可撤销。
 /// 撤销绑定审阅时所见的名册修订号，由 Rust 侧失败关闭。
 class SyncMembersSettings extends StatefulWidget {
   const SyncMembersSettings({super.key, required this.controller});
@@ -38,10 +38,6 @@ class _SyncMembersSettingsState extends State<SyncMembersSettings> {
       builder: (context, _) {
         final controller = widget.controller;
         final roster = controller.roster;
-        final localIsOwner =
-            roster != null &&
-            roster.localDeviceId != null &&
-            roster.localDeviceId == roster.ownerDeviceId;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -70,8 +66,7 @@ class _SyncMembersSettingsState extends State<SyncMembersSettings> {
             else if (roster == null)
               Text(context.l10n.l6LoadingDevices5c6b5)
             else ...[
-              // 已撤销设备保留在后端有防重入语义（旧密饼拒接），但
-              // 视觉上折叠，避免历史条目把活跃设备 hammam掉。
+              // 当前签名名册只包含活跃安装。
               ...roster.members
                   .where((member) => member.active)
                   .map(
@@ -79,11 +74,6 @@ class _SyncMembersSettingsState extends State<SyncMembersSettings> {
                       key: ValueKey(member.deviceId),
                       member: member,
                       revocable: memberRevocable(roster, member),
-                      needsHandoffOffFirst:
-                          localIsOwner &&
-                          member.active &&
-                          member.isProcessor &&
-                          !member.isLocal,
                       busy: controller.busy,
                       onRevoke: () => _revoke(context, controller, member),
                     ),
@@ -111,16 +101,12 @@ class _SyncMembersSettingsState extends State<SyncMembersSettings> {
   }
 }
 
-/// 撤销资格：owner 本机 + 活跃 + 非 owner + 非加工 + 非本机。
+/// 撤销资格：owner 本机 + 活跃 + 非 owner + 非本机。
 bool memberRevocable(api.SyncRosterDto roster, api.SyncRosterMemberDto member) {
   final localIsOwner =
       roster.localDeviceId != null &&
       roster.localDeviceId == roster.ownerDeviceId;
-  return localIsOwner &&
-      member.active &&
-      !member.isOwner &&
-      !member.isProcessor &&
-      !member.isLocal;
+  return localIsOwner && member.active && !member.isOwner && !member.isLocal;
 }
 
 class _MemberRow extends StatelessWidget {
@@ -128,14 +114,12 @@ class _MemberRow extends StatelessWidget {
     super.key,
     required this.member,
     required this.revocable,
-    required this.needsHandoffOffFirst,
     required this.busy,
     required this.onRevoke,
   });
 
   final api.SyncRosterMemberDto member;
   final bool revocable;
-  final bool needsHandoffOffFirst;
   final bool busy;
   final Future<void> Function() onRevoke;
 
@@ -187,16 +171,7 @@ class _MemberRow extends StatelessWidget {
               label: Text(context.l10n.l6Revoke9fcef),
               onPressed: busy ? null : onRevoke,
             ),
-          ] else if (needsHandoffOffFirst)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Text(
-                context
-                    .l10n
-                    .l6TransferAiAnalysisResponsibilityBeforeRevoking455d7,
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
+          ],
         ],
       ),
     );

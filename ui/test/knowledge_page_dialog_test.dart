@@ -1,4 +1,5 @@
 import 'support/localizations.dart';
+
 import 'package:elsewhen_ui/l10n/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +27,7 @@ void main() {
 
 更多内容请参考 [[topic/system-rules|系统规则]]。
 ''',
-    tags: const ['规则', '维护'],
+    tags: const ['规则', '维护', 'lens-3', 'work-item-id:abc'],
     sourceEventIds: const [],
     evidenceCount: 3,
     firstSeenAt: now,
@@ -73,6 +74,8 @@ void main() {
         // 2. 标签
         expect(find.text('#规则'), findsOneWidget);
         expect(find.text('#维护'), findsOneWidget);
+        expect(find.text('#lens-3'), findsNothing);
+        expect(find.text('#work-item-id:abc'), findsNothing);
 
         // 3. 正文 Markdown 元素
         expect(find.text('知识页修订指南'), findsOneWidget);
@@ -92,6 +95,45 @@ void main() {
         // 4. 底部操作按钮
         expect(find.text(strings.openInKnowledgeBase), findsOneWidget);
         expect(find.text(strings.close), findsOneWidget);
+      });
+
+      testWidgets('KnowledgePageDialog 点击标签：进入知识库同标签列表', (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            wikiPageProvider('kb-Elsewhen-5ae954d0')
+                .overrideWith((ref) async => samplePage),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              locale: locale,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: appTestLocalizationDelegates,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    child: const Text('preview'),
+                    onPressed: () => KnowledgePageDialog.show(
+                      context,
+                      slug: samplePage.slug,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('preview'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('#规则'));
+        await tester.pumpAndSettle();
+        expect(container.read(wikiLibraryTagProvider), '规则');
+        expect(container.read(wikiActiveTabIdProvider), 'import');
+        expect(container.read(sidebarTabProvider), SidebarTab.wiki);
+        expect(find.byType(KnowledgePageDialog), findsNothing);
       });
 
       testWidgets('KnowledgePageDialog 未找到页面：友好展示未找到提示与原因说明', (tester) async {

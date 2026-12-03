@@ -28,7 +28,9 @@ import '../widgets/chat_proposal_review.dart';
 import '../widgets/custom_title_bar.dart';
 import '../widgets/font_picker_dialog.dart';
 import '../widgets/habit_nudge_settings.dart';
+import '../widgets/review_schedule_settings.dart';
 import '../widgets/provider_endpoint_notice.dart';
+import '../widgets/provider_capabilities_dialog.dart';
 import '../widgets/provider_key_warning_badge.dart';
 import '../widgets/knowledge_digest_dialog.dart';
 import '../widgets/web_search_settings.dart';
@@ -50,9 +52,11 @@ part 'settings_parts/tabs_model.dart';
 part 'settings_parts/integrations.dart';
 part 'settings_parts/skills.dart';
 part 'settings_parts/habits.dart';
+part 'settings_parts/reminders.dart';
 part 'settings_parts/providers.dart';
 part 'settings_parts/usage_fonts.dart';
 part 'settings_parts/provider_editor_dialog.dart';
+part 'settings_parts/context_budget_dialog.dart';
 part 'settings_parts/security.dart';
 
 // ── 分区标题常量（原 static const 平移为 library 级，供全部 part 使用）──
@@ -92,8 +96,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
-  late TextEditingController _maxMessagesController;
-  late TextEditingController _maxTokensController;
   List<DailyTokenUsage> _dailyUsage = [];
   bool _usageLoading = true;
   api.AnalysisJobStatsDto? _analysisJobStats;
@@ -175,7 +177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     };
     return context.l10n.sectionLoadFailed(
       label,
-      context.errorMessage(label, raw),
+      context.errorMessage(label, raw, log: false),
     );
   }
 
@@ -197,17 +199,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 12, vsync: this);
+    _tabController = TabController(length: 13, vsync: this);
     _loadVersion();
-    final settings = ref.read(settingsProvider);
     // 桌面窗口偏好：WindowService 为单例，桌面入口已注册实现；移动端读 stub 默认值。
     _closeAction = ref.read(windowServiceProvider).closeAction;
-    _maxMessagesController = TextEditingController(
-      text: settings.memory.maxMessages?.toString() ?? '20',
-    );
-    _maxTokensController = TextEditingController(
-      text: settings.memory.maxTokens?.toString() ?? '',
-    );
     // 从 Rust 侧读取各区块数据（AI provider 多配置 / token 用量 / 推文服务 / 规则库）
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadProviders();
@@ -248,8 +243,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   void dispose() {
     _promptTitleTapReset?.cancel();
     _tabController.dispose();
-    _maxMessagesController.dispose();
-    _maxTokensController.dispose();
     super.dispose();
   }
 
@@ -280,11 +273,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     IconButton(
                       icon: const Icon(Icons.arrow_back, size: 18),
                       tooltip: context.l10n.backToMain,
-                      color: const Color(0xFF9BA1AB),
+                      color: AppTheme.textSecondary,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
-                    // 原 titlebar 的全局「保存」已删：整页除「记忆策略」两个数字字段外
-                    // 都是即时保存，全局按钮名不副实。那两个字段的保存挪进记忆卡片。
                   ],
           ),
           Expanded(
@@ -293,11 +284,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    AppTheme.surface0,
-                    AppTheme.surface1,
-                    AppTheme.surface2,
-                  ],
+                  colors: AppTheme.brightness == Brightness.dark
+                      ? [
+                          AppTheme.surface0,
+                          AppTheme.surface1,
+                          AppTheme.surface2,
+                        ]
+                      : [
+                          AppTheme.surface1,
+                          AppTheme.surface0,
+                          AppTheme.surface0,
+                        ],
                 ),
               ),
               child: SafeArea(
@@ -321,6 +318,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           const PersonalMemoryScreen(embedded: true),
                           _buildKnowledgeTab(),
                           _buildHabitsTab(),
+                          _buildRemindersTab(),
                           _buildDataTab(),
                           _buildRulesTab(),
                           _buildSecurityTab(),
@@ -363,31 +361,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         ],
       ),
     );
-  }
-
-  Future<void> _saveSettings() async {
-    if (_formKey.currentState?.validate() ?? false) {
-      final currentSettings = ref.read(settingsProvider);
-      // AI Provider 为多配置列表，单独即时保存，不在此处处理
-      ref
-          .read(settingsProvider.notifier)
-          .updateMemory(
-            currentSettings.memory.copyWith(
-              maxMessages: int.tryParse(_maxMessagesController.text),
-              maxTokens: int.tryParse(_maxTokensController.text),
-            ),
-          );
-      FeedbackToast.of(context).show(
-        SnackBar(
-          content: Text(context.l10n.memorySaved),
-          backgroundColor: AppTheme.accentPrimary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(999)),
-          ),
-        ),
-      );
-    }
   }
 }
 

@@ -7,7 +7,10 @@ use super::{
 };
 use crate::storage::{
     MessageSummary, Store,
-    chat_summaries::{HistorySpan, SummaryBody, SummaryNode, message_basis, validate_history_path},
+    chat_summaries::{
+        HistorySource, HistorySpan, ProtectedSummary, SummaryBody, SummaryNode, message_basis,
+        protected_basis, validate_history_path,
+    },
     knowledge::content_hash,
 };
 use anyhow::{Context, Result, ensure};
@@ -26,6 +29,11 @@ const MAX_SPANS: usize = 8192;
 const NODE_TOKEN_LIMIT: usize = 1800;
 const GROUP_TOKEN_LIMIT: usize = 12000;
 
+mod attempt;
+pub(crate) mod coordinator;
+mod metrics;
+pub(crate) mod tool_prefix;
+
 #[derive(Clone)]
 struct LeafPart {
     span: HistorySpan,
@@ -36,7 +44,11 @@ struct LeafPart {
 
 impl LeafPart {
     fn data(&self) -> serde_json::Value {
+        if let Some(reason) = &self.span.gap {
+            return json!({"message_id":self.span.message_id,"start_char":self.span.start_char,"end_char":self.span.end_char,"gap":reason,"instruction":"This range is unavailable evidence, not summarized content. Do not infer its facts."});
+        }
         json!({"message_id":self.span.message_id,"role":self.role,"created_at":self.created_at,
+            "evidence_status":if self.role == "assistant" { "generated_statement_not_independent_evidence; missing_historical_dependencies_are_unknown_not_verified" } else { "original_record_not_automatic_endorsement" },
             "start_char":self.span.start_char,"end_char":self.span.end_char,"original_text":self.text})
     }
 }
@@ -54,10 +66,12 @@ fn split_history(messages: &[MessageSummary]) -> Result<Vec<LeafPart>> {
             let end = (start + CHUNK_CHARS).min(chars.len());
             parts.push(LeafPart {
                 span: HistorySpan {
+                    source: HistorySource::Message,
                     message_id: message.id.clone(),
                     start_char: start,
                     end_char: end,
                     message_basis: basis.clone(),
+                    gap: None,
                 },
                 role: message.role.clone(),
                 created_at: message.created_at.clone(),
@@ -82,14 +96,18 @@ fn parse_body(reply: &AiReply, model: &str) -> Result<SummaryBody> {
     // Some compatible providers wrap a complete JSON object in a Markdown
     // fence. Accept only a single whole-response fence, never extract a JSON
     // fragment from prose or a truncated answer.
-    let text = text.strip_prefix("```json\n")
-        .or_else(|| text.strip_prefix("```\n"))
-        .and_then(|text| text.strip_suffix("```"))
-        .unwrap_or(text).trim();
-    let body: SummaryBody = serde_json::from_str(text).with_context(|| format!(
-        "摘要响应不是完整结构化 JSON（字符数={}，首字符={}，finish_reason={:?}）",
-        text.chars().count(), text.chars().next().map(|c|format!("U+{:04X}",c as u32)).unwrap_or_else(||"无".into()),reply.finish_reason
-    ))?;
+    let text = crate::knowledge::json_document(text);
+    let body: SummaryBody = serde_json::from_str(text).with_context(|| {
+        format!(
+            "摘要响应不是完整结构化 JSON（字符数={}，首字符={}，finish_reason={:?}）",
+            text.chars().count(),
+            text.chars()
+                .next()
+                .map(|c| format!("U+{:04X}", c as u32))
+                .unwrap_or_else(|| "无".into()),
+            reply.finish_reason
+        )
+    })?;
     body.validate()?;
     ensure!(
         super::budget::text_tokens(model, &serde_json::to_string(&body)?) <= NODE_TOKEN_LIMIT,
@@ -115,6 +133,36 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
+    fn request_messages(
+        &self,
+        input: &serde_json::Value,
+        compact: bool,
+    ) -> Result<Vec<ContextMessage>> {
+        let max_chars = if compact {
+            200
+        } else if super::budget::text_tokens(self.model, &"测".repeat(100)) > 200 {
+            350
+        } else {
+            900
+        };
+        Ok(vec![
+            ContextMessage::new(
+                "system",
+                format!(
+                    "{}\n{}\n{}\n{}",
+                    self.store.prompt_for_run("summary.policy")?,
+                    self.store.prompt_for_run("summary.fixed_contract")?,
+                    self.store.render_processing_instruction(
+                        "summary_limit",
+                        &[("max", max_chars.to_string())]
+                    )?,
+                    self.store.output_language_directive(false)?
+                ),
+            ),
+            ContextMessage::new("user", serde_json::to_string(input)?),
+        ])
+    }
+
     fn strategy(&self) -> Result<String> {
         Ok(format!(
             "{STRATEGY}:{}",
@@ -132,21 +180,28 @@ impl Builder<'_> {
         children: Vec<String>,
         input: serde_json::Value,
         compact: bool,
+        protected: Vec<ProtectedSummary>,
     ) -> Result<SummaryNode> {
         super::generation::check(self.store)?;
         // 时间预算止损（issue 2026-10-31）：生成路径上现场摘要若被慢网络
         // 拖住，主回复会跟着无限等待。超预算即放弃本轮摘要，回复照常
         // 生成并带降级标注；后台预热会继续补节点，下次命中缓存。
         const SUMMARY_TIME_BUDGET: std::time::Duration = std::time::Duration::from_secs(45);
-        if self.started.elapsed() > SUMMARY_TIME_BUDGET {
-            return Err(anyhow::anyhow!(
-                "摘要时间预算已到（{:?}，{} 请求），放弃本轮等待后台预热",
-                self.started.elapsed(),
-                self.requests
-            ));
-        }
+        let evidence = spans
+            .iter()
+            .filter(|span| span.gap.is_none())
+            .map(|span| {
+                self.store.context_evidence(
+                    match span.source {
+                        HistorySource::Message => "message",
+                        HistorySource::ToolExchange => "exchange",
+                    },
+                    &span.message_id,
+                )
+            })
+            .collect::<Result<Vec<_>>>()?;
         let basis_hash =
-            content_hash(&json!({"spans":spans,"children":children,"compact":compact,"prompt_dependency":self.store.prompt_dependency(&["summary.policy","summary.fixed_contract","task.processing.fixed_contract"])?}).to_string());
+            content_hash(&json!({"spans":spans,"evidence":evidence,"children":children,"compact":compact,"protected":protected,"prompt_dependency":self.store.prompt_dependency(&["summary.policy","summary.fixed_contract","task.processing.fixed_contract"])?}).to_string());
         let strategy = self.strategy()?;
         if let Some(node) = self.store.summary_node(
             self.conversation,
@@ -155,87 +210,159 @@ impl Builder<'_> {
             self.provider_basis,
         )? {
             self.cache_hits += 1;
+            crate::logging::log_always(&format!(
+                "[summary] node={} source={} cache=hit spans={}",
+                node.id,
+                if self.store.chat_run_identity.is_some() {
+                    "chat_run"
+                } else {
+                    "background_or_preview"
+                },
+                node.spans.len()
+            ));
             return Ok(node);
         }
+        let all_gaps = spans.iter().all(|span| {
+            span.gap.is_some() || protected.iter().any(|item| item.spans.contains(span))
+        });
         ensure!(
-            self.requests < MAX_REQUESTS,
+            all_gaps || self.started.elapsed() <= SUMMARY_TIME_BUDGET,
+            "摘要时间预算已到（{:?}，{} 请求），放弃本轮等待后台预热",
+            self.started.elapsed(),
+            self.requests
+        );
+        ensure!(
+            all_gaps || self.requests < MAX_REQUESTS,
             "本轮摘要请求上限已到，完整覆盖尚未就绪"
         );
-        self.requests += 1;
-        let max_chars = if compact {
-            200
-        } else if super::budget::text_tokens(self.model, &"测".repeat(100)) > 200 {
-            350
-        } else {
-            900
-        };
-        let messages = vec![
-            ContextMessage::new(
-                "system",
-                format!(
-                    "{}\n{}\n{}\n{}",
-                    self.store.prompt_for_run("summary.policy")?,
-                    self.store.prompt_for_run("summary.fixed_contract")?,
-                    self.store.render_processing_instruction(
-                        "summary_limit",
-                        &[("max", max_chars.to_string())]
-                    )?,
-                    self.store.output_language_directive(false)?
-                ),
-            ),
-            ContextMessage::new("user", serde_json::to_string(&input)?),
-        ];
+        let messages = self.request_messages(&input, compact)?;
+        ensure!(
+            all_gaps || self.provider.fits_request(&messages)?,
+            "摘要请求超出子模型容量"
+        );
         let started = Instant::now();
-        let reply = super::generation::auxiliary_request(
-            self.store,
-            self.provider,
-            self.provider_name,
-            messages,
-        )
-        .inspect_err(|error| {
-            crate::logging::log_always(&format!(
-                "[summary] 请求 #{} 失败（{:?}）：{error:#}",
-                self.requests,
-                started.elapsed()
-            ));
-        })?;
+        let node_id = content_hash(&json!([self.conversation, basis_hash, strategy]).to_string());
+        let mut attempt = if all_gaps {
+            None
+        } else {
+            Some(attempt::Attempt::acquire(
+                self.store,
+                self.conversation,
+                &node_id,
+                self.provider_basis,
+            )?)
+        };
+        let reply = if all_gaps {
+            AiReply::text(json!({"goals":[],"constraints":[],"facts":[],"decisions":[],"unfinished":["无额外自动结论。人工条目单独保留；标记为缺口的范围没有有效总结，需要时重新取得合格来源。"]}).to_string())
+        } else {
+            self.requests += 1;
+            super::generation::auxiliary_request(
+                self.store,
+                &attempt
+                    .as_ref()
+                    .context("摘要占用缺失")?
+                    .provider(self.provider),
+                self.provider_name,
+                messages,
+            )
+            .inspect_err(|error| {
+                crate::logging::log_always(&format!(
+                    "[summary] node={node_id} 请求 #{} 失败（{:?}）：{error:#}",
+                    self.requests,
+                    started.elapsed()
+                ));
+            })?
+        };
         crate::logging::log_always(&format!(
             "[summary] 请求 #{} 完成，耗时 {:?}",
             self.requests,
             started.elapsed()
         ));
-        let body = parse_body(&reply, self.model)?;
+        let body = parse_body(&reply, self.model)
+            .map_err(|error| anyhow::anyhow!("{error} (node={node_id})"))?;
         // 节点 id 只锚定「会话 + 内容基 + 策略」，不掺渠道：不同渠道对同
         // 一逻辑节点建出的正文落同一行（INSERT OR IGNORE 去重），换渠道
         // 不再冷启动重建整套树。渠道细节保留在 provider_basis/model 溶源。
         let node = SummaryNode {
-            id: content_hash(&json!([self.conversation, basis_hash, strategy]).to_string()),
+            id: node_id,
             conversation_id: self.conversation.into(),
             basis_hash,
             spans,
             children,
+            protected,
             strategy,
             provider_basis: self.provider_basis.into(),
-            model: reply.model,
+            model: reply.model.clone(),
             body,
             prompt_tokens: reply.usage.as_ref().map(|usage| usage.prompt_tokens),
             completion_tokens: reply.usage.as_ref().map(|usage| usage.completion_tokens),
             elapsed_ms: started.elapsed().as_millis().min(i64::MAX as u128) as u64,
         };
+        let transaction = self.store.begin_write_transaction()?;
+        if let Some(attempt) = &attempt {
+            attempt.current()?;
+        }
         self.store.commit_summary_node(&node)?;
+        if let Some(attempt) = &mut attempt {
+            attempt.finish()?;
+        }
+        if let Some(transaction) = transaction {
+            transaction.commit()?;
+        }
         Ok(node)
     }
 
     fn build(&mut self, messages: &[MessageSummary]) -> Result<SummaryNode> {
-        let parts = split_history(messages)?;
+        self.build_parts(split_history(messages)?)
+    }
+
+    fn build_parts(&mut self, parts: Vec<LeafPart>) -> Result<SummaryNode> {
         let mut nodes = Vec::new();
-        let mut group = Vec::new();
+        let mut group: Vec<LeafPart> = Vec::new();
         let mut group_tokens = 0;
-        for part in parts {
+        let mut pending: std::collections::VecDeque<_> = parts.into();
+        while let Some(mut part) = pending.pop_front() {
+            let kind = match part.span.source {
+                HistorySource::Message => "message",
+                HistorySource::ToolExchange => "exchange",
+            };
+            if self
+                .store
+                .validate_context_evidence(
+                    &self.store.context_evidence(kind, &part.span.message_id)?,
+                )
+                .is_err()
+            {
+                part.span.gap = Some("evidence_unavailable".into());
+                part.text.clear();
+            }
             let cost = super::budget::text_tokens(self.model, &part.data().to_string());
-            if !group.is_empty() && (group.len() == 4 || group_tokens + cost > GROUP_TOKEN_LIMIT) {
+            let mut data: Vec<_> = group.iter().map(LeafPart::data).collect();
+            data.push(part.data());
+            let fits = part.span.gap.is_some()
+                || self.provider.fits_request(&self.request_messages(
+                    &json!({"kind":"original_history_spans","parts":data}),
+                    false,
+                )?)?;
+            if !group.is_empty() && (group_tokens + cost > GROUP_TOKEN_LIMIT || !fits) {
                 nodes.push(self.leaf(std::mem::take(&mut group))?);
                 group_tokens = 0;
+                pending.push_front(part);
+                continue;
+            }
+            if !fits {
+                let chars: Vec<_> = part.text.chars().collect();
+                ensure!(chars.len() > 1, "摘要最小输入无法容纳");
+                let split = chars.len() / 2;
+                let mut first = part.clone();
+                let mut second = part;
+                first.text = chars[..split].iter().collect();
+                first.span.end_char = first.span.start_char + split;
+                second.text = chars[split..].iter().collect();
+                second.span.start_char = first.span.end_char;
+                pending.push_front(second);
+                pending.push_front(first);
+                continue;
             }
             group_tokens += cost;
             group.push(part);
@@ -243,15 +370,32 @@ impl Builder<'_> {
         if !group.is_empty() {
             nodes.push(self.leaf(group)?);
         }
+        self.merge_nodes(nodes)
+    }
+
+    fn merge_nodes(&mut self, mut nodes: Vec<SummaryNode>) -> Result<SummaryNode> {
         ensure!(!nodes.is_empty(), "没有可摘要的历史");
         while nodes.len() > 1 {
             let mut merged = Vec::new();
-            for group in nodes.chunks(4) {
-                if group.len() == 1 {
-                    merged.push(group[0].clone());
-                } else {
-                    merged.push(self.merge(group, false)?);
+            let mut position = 0;
+            while position < nodes.len() {
+                let mut count = (nodes.len() - position).min(4);
+                if count == 1 {
+                    merged.push(nodes[position].clone());
+                    break;
                 }
+                while count > 2 && !self.merge_fits(&nodes[position..position + count])? {
+                    count -= 1;
+                }
+                let mut group = nodes[position..position + count].to_vec();
+                if !self.merge_fits(&group)? {
+                    for node in &mut group {
+                        *node = self.merge(std::slice::from_ref(node), true)?;
+                    }
+                    ensure!(self.merge_fits(&group)?, "摘要最小归并请求超出子模型容量");
+                }
+                merged.push(self.merge(&group, false)?);
+                position += count;
             }
             nodes = merged;
         }
@@ -260,7 +404,7 @@ impl Builder<'_> {
 
     fn leaf(&mut self, group: Vec<LeafPart>) -> Result<SummaryNode> {
         self.node(group.iter().map(|part| part.span.clone()).collect(), Vec::new(),
-            json!({"kind":"original_history_spans","parts":group.iter().map(LeafPart::data).collect::<Vec<_>>()}), false)
+            json!({"kind":"original_history_spans","parts":group.iter().map(LeafPart::data).collect::<Vec<_>>()}), false, Vec::new())
     }
 
     fn merge(&mut self, nodes: &[SummaryNode], compact: bool) -> Result<SummaryNode> {
@@ -269,19 +413,141 @@ impl Builder<'_> {
             nodes.iter().all(|node| node.strategy == strategy),
             "summary_language_strategy_mismatch"
         );
-        self.node(nodes.iter().flat_map(|node| node.spans.clone()).collect(),
+        self.node(
+            nodes.iter().flat_map(|node| node.spans.clone()).collect(),
             nodes.iter().map(|node| node.id.clone()).collect(),
-            json!({"kind":"generated_summaries_not_original_text","parts":nodes.iter().map(|node| json!({"summary_id":node.id,"body":node.body})).collect::<Vec<_>>()}), compact)
+            Self::merge_input(nodes),
+            compact,
+            nodes
+                .iter()
+                .flat_map(|node| node.protected.clone())
+                .collect(),
+        )
+    }
+
+    fn merge_input(nodes: &[SummaryNode]) -> serde_json::Value {
+        json!({"kind":"generated_summaries_not_original_text","parts":nodes.iter().filter(|node| node.spans.iter().any(|span| span.gap.is_none() && !node.protected.iter().any(|item| item.spans.contains(span)))).map(|node| json!({"summary_id":node.id,"body":node.body})).collect::<Vec<_>>()})
+    }
+
+    fn merge_fits(&self, nodes: &[SummaryNode]) -> Result<bool> {
+        let input = Self::merge_input(nodes);
+        if input["parts"].as_array().is_some_and(Vec::is_empty) {
+            return Ok(true);
+        }
+        self.provider
+            .fits_request(&self.request_messages(&input, false)?)
+    }
+
+    fn protect(&mut self, mark: &crate::storage::PageMark) -> Result<SummaryNode> {
+        let original = self
+            .store
+            .summary_node_by_id(self.conversation, &mark.summary_node_id)?
+            .context("人工摘要来源不可用")?;
+        let body = serde_json::from_str(
+            mark.override_json
+                .as_deref()
+                .context("人工摘要编辑不存在")?,
+        )?;
+        let protected = ProtectedSummary {
+            mark_id: mark.id.clone(),
+            basis: protected_basis(mark),
+            spans: original.spans.clone(),
+            body,
+        };
+        self.node(
+            original.spans,
+            Vec::new(),
+            json!({}),
+            false,
+            vec![protected],
+        )
+    }
+
+    fn rebuild_prefix(
+        &mut self,
+        mark: &crate::storage::PageMark,
+        history: &[MessageSummary],
+    ) -> Result<SummaryNode> {
+        let encoded: String = self.store.connection.query_row(
+            "SELECT protected_json FROM chat_summary_nodes WHERE id=?1 AND conversation_id=?2",
+            rusqlite::params![mark.summary_node_id, self.conversation],
+            |row| row.get(0),
+        )?;
+        let previous: Vec<ProtectedSummary> = serde_json::from_str(&encoded)?;
+        let mut blocks = Vec::new();
+        for item in previous {
+            let revoked: bool = self.store.connection.query_row(
+                "SELECT revoked FROM conversation_page_marks WHERE id=?1",
+                [&item.mark_id],
+                |row| row.get(0),
+            )?;
+            if revoked {
+                continue;
+            }
+            let Some(current) = self.store.page_mark_by_id(&item.mark_id)? else {
+                continue;
+            };
+            let Some(original) = self
+                .store
+                .summary_node_by_id(self.conversation, &current.summary_node_id)
+                .ok()
+                .flatten()
+            else {
+                continue;
+            };
+            if current.override_json.is_none() {
+                continue;
+            }
+            let first = original.spans.first().context("人工摘要范围为空")?;
+            let last = original.spans.last().context("人工摘要范围为空")?;
+            let start = history
+                .iter()
+                .position(|message| message.id == first.message_id)
+                .context("人工摘要不属于待重建前缀")?;
+            let end = history
+                .iter()
+                .position(|message| message.id == last.message_id)
+                .context("人工摘要不属于待重建前缀")?
+                + 1;
+            blocks.push((start, end, current));
+        }
+        blocks.sort_by_key(|(start, _, _)| *start);
+        let mut position = 0;
+        let mut nodes = Vec::new();
+        for (start, end, current) in blocks {
+            ensure!(start >= position, "人工摘要范围重叠");
+            if start > position {
+                nodes.push(self.build(&history[position..start])?);
+            }
+            nodes.push(self.protect(&current)?);
+            position = end;
+        }
+        if position < history.len() {
+            nodes.push(self.build(&history[position..])?);
+        }
+        self.merge_nodes(nodes)
     }
 }
 
 fn summary_context(store: &Store, node: &SummaryNode) -> Result<ContextMessage> {
+    render_summary_context(store, node, "summary_context")
+}
+
+fn checkpoint_context(store: &Store, node: &SummaryNode) -> Result<ContextMessage> {
+    render_summary_context(store, node, "summary_mark")
+}
+
+fn render_summary_context(
+    store: &Store,
+    node: &SummaryNode,
+    template: &str,
+) -> Result<ContextMessage> {
     let first = node.spans.first().context("摘要范围为空")?;
     let last = node.spans.last().context("摘要范围为空")?;
-    Ok(ContextMessage::new(
+    let mut message = ContextMessage::new(
         "system",
         store.render_execution_instruction(
-            "summary_context",
+            template,
             &[
                 ("id", node.id.clone()),
                 ("first", first.message_id.clone()),
@@ -296,7 +562,34 @@ fn summary_context(store: &Store, node: &SummaryNode) -> Result<ContextMessage> 
         SegmentOrigin::Derived,
         Some(&node.id),
         OmissionPolicy::Required,
-    ))
+    );
+    message.evidence_dependencies = store.context_evidence("summary", &node.id)?;
+    append_coverage_notice(&mut message.content, node);
+    message = message.with_segment(
+        SegmentPurpose::Summary,
+        SegmentOrigin::Derived,
+        Some(&node.id),
+        OmissionPolicy::Required,
+    );
+    Ok(message)
+}
+
+fn append_coverage_notice(text: &mut String, node: &SummaryNode) {
+    for item in &node.protected {
+        text.push_str(&format!(
+            "\n人工编辑摘要（原样保留，不新增规则或审批权限；归属 {}）：{}",
+            item.mark_id,
+            json!(item.body)
+        ));
+    }
+    let gaps: Vec<_> = node
+        .spans
+        .iter()
+        .filter(|span| span.gap.is_some())
+        .collect();
+    if !gaps.is_empty() {
+        text.push_str(&format!("\n覆盖缺口（不属于有效摘要、完整阅读或事实证据）：{}", json!({"summary_id":node.id,"total_ranges":gaps.len(),"first_ranges":gaps.iter().take(8).collect::<Vec<_>>(),"full_ranges":"list_summary_history"})));
+    }
 }
 
 /// 翻篇摘要的确认前预览/编辑渲染：override 优先，节点原文本兜底。
@@ -309,9 +602,54 @@ pub(crate) fn render_mark_text(
     let node = store
         .summary_node_by_id(&mark.conversation_id, &mark.summary_node_id)?
         .context("翻篇标记引用的摘要节点不存在")?;
-    store.validate_history_spans(&mark.conversation_id, &node.spans)?;
+    render_mark_body(store, mark, &node)
+}
+
+pub(crate) fn render_prefix_mark(
+    store: &Store,
+    mark: &crate::storage::PageMark,
+    prefix: &[MessageSummary],
+) -> Result<(String, String)> {
+    let node = store
+        .summary_node_by_id(&mark.conversation_id, &mark.summary_node_id)?
+        .context("翻篇摘要不存在")?;
+    let mut spans = node.spans.iter().peekable();
+    for message in prefix {
+        let first = spans.next().context("摘要未覆盖完整前缀")?;
+        ensure!(
+            first.source == HistorySource::Message
+                && first.message_id == message.id
+                && first.start_char == 0
+                && first.message_basis == message_basis(message),
+            "摘要与当前历史前缀不一致"
+        );
+        let mut last = first;
+        while spans
+            .peek()
+            .is_some_and(|next| next.message_id == message.id)
+        {
+            last = spans.next().unwrap();
+        }
+        ensure!(
+            last.end_char == message.content.chars().count(),
+            "摘要未覆盖消息末尾"
+        );
+    }
+    ensure!(spans.next().is_none(), "摘要超出翻篇边界");
+    render_mark_body(store, mark, &node)
+}
+
+fn render_mark_body(
+    store: &Store,
+    mark: &crate::storage::PageMark,
+    node: &SummaryNode,
+) -> Result<(String, String)> {
     let body = match &mark.override_json {
         Some(json) => {
+            ensure!(
+                node.spans.iter().all(|span| span.gap.is_none()),
+                "人工编辑不能将覆盖缺口提升为有效事实"
+            );
             let body: SummaryBody =
                 serde_json::from_str(json).context("标记覆盖不是合法摘要 JSON")?;
             body.validate().context("标记覆盖未通过摘要校验")?;
@@ -320,19 +658,9 @@ pub(crate) fn render_mark_text(
         None => node.body.clone(),
     };
     let body_json = serde_json::to_string(&body).context("摘要序列化失败")?;
-    let first = node.spans.first().context("摘要范围为空")?;
-    let last = node.spans.last().context("摘要范围为空")?;
-    let text = store.render_execution_instruction(
-        "summary_mark",
-        &[
-            ("id", node.id.clone()),
-            ("first", first.message_id.clone()),
-            ("last", last.message_id.clone()),
-            ("count", node.spans.len().to_string()),
-            ("body", body_json.clone()),
-        ],
-    )?;
-    Ok((text, body_json))
+    let mut edited = node.clone();
+    edited.body = body;
+    Ok((checkpoint_context(store, &edited)?.content, body_json))
 }
 
 /// 手动/自动翻篇：走 chat-summary-v1 同一条生成与缓存管道产出边界摘要
@@ -348,6 +676,7 @@ pub(crate) fn generate_page_mark(
     model: &str,
     kind: &str,
 ) -> Result<String> {
+    let _scope = super::generation::ExecutionScope::enter(store);
     let history = store.list_messages(conversation)?;
     let dependency = store.prompt_dependency(&[
         "summary.policy",
@@ -415,6 +744,8 @@ pub(crate) fn apply_summary(
     budget: usize,
     context: &mut Vec<ContextMessage>,
 ) -> Result<SummaryProgress> {
+    let started = Instant::now();
+    let _scope = super::generation::ExecutionScope::enter(store);
     let basis = crate::storage::knowledge::content_hash(
         &context
             .iter()
@@ -436,48 +767,61 @@ pub(crate) fn apply_summary(
         });
     }
     super::budget::validate_context_exchanges(context)?;
-    // Optional background alone never triggers paid summary work.
-    // P3 自动档：80% 触发线提前预热——摘要节点落 PageMark 持久化，
-    // 下一轮装配直接读标记跳过边界前原文，免重复摘要成本。
     let tokens: usize = context
         .iter()
-        .filter(|message| !message.optional_background)
+        .filter(|message| {
+            matches!(
+                message.segment.purpose,
+                SegmentPurpose::History | SegmentPurpose::Summary
+            )
+        })
         .map(|message| super::budget::text_tokens(model, &message.content) + 8)
         .sum();
-    let trigger_line = budget * 8 / 10;
-    if tokens <= trigger_line {
+    if tokens <= budget {
         return Ok(SummaryProgress {
             requests: 0,
             cache_hits: 0,
             failed: false,
         });
     }
-    let mut history = store.list_messages(conversation)?;
-    // 已有生效翻篇标记时，本轮摘要只面向边界之后的「当前篇」：边界前
-    // 原文已由标记摘要固化，不再重复进入摘要选择（否则 pre-clip 守护
-    // 会把标记后的新增长永远挡在摘要之外）。
-    if let Some(mark) = store.active_page_mark(conversation)? {
-        if let Some(position) = history
-            .iter()
-            .position(|m| m.id == mark.boundary_message_id)
-        {
-            history.drain(..=position);
-        }
-    }
-    let users: Vec<_> = history
+    let history = store.list_messages(conversation)?;
+    let expected = store.active_page_mark(conversation)?;
+    let mounted = expected.clone().filter(|mark| {
+        let identity = content_hash(&mark.summary_node_id);
+        context.iter().any(|message| {
+            message.segment.purpose == SegmentPurpose::Summary
+                && message.segment.identity_hash.as_ref() == Some(&identity)
+        })
+    });
+    let start = mounted
+        .as_ref()
+        .and_then(|mark| {
+            history
+                .iter()
+                .position(|m| m.id == mark.boundary_message_id)
+        })
+        .map_or(0, |index| index + 1);
+    let costs: Vec<_> = history[start..]
         .iter()
-        .enumerate()
-        .filter(|(_, message)| message.role == "user")
-        .map(|(index, _)| index)
+        .map(|message| super::budget::text_tokens(model, &message.content) + 8)
         .collect();
-    if users.len() < 3 {
-        return Ok(SummaryProgress {
-            requests: 0,
-            cache_hits: 0,
-            failed: false,
-        });
+    let allowance = (budget / 4).clamp(256, 2400);
+    let mut cutoff = history[start..]
+        .iter()
+        .rposition(|message| message.role == "user")
+        .unwrap_or(0);
+    let mut retained: usize = costs[cutoff..].iter().sum();
+    for previous in (0..cutoff)
+        .rev()
+        .filter(|index| history[start + index].role == "user")
+    {
+        let cost: usize = costs[previous..cutoff].iter().sum();
+        if retained.saturating_add(cost) > budget.saturating_sub(allowance) {
+            break;
+        }
+        retained += cost;
+        cutoff = previous;
     }
-    let cutoff = users[users.len() - 2];
     if cutoff == 0 {
         return Ok(SummaryProgress {
             requests: 0,
@@ -485,11 +829,8 @@ pub(crate) fn apply_summary(
             failed: false,
         });
     }
-    let selected = &history[..cutoff];
-    let selected_tokens: usize = selected
-        .iter()
-        .map(|message| super::budget::text_tokens(model, &message.content) + 8)
-        .sum();
+    let selected = &history[start..start + cutoff];
+    let selected_tokens: usize = costs[..cutoff].iter().sum();
     // A tiny prefix cannot pay for a structured summary and its provenance.
     // In particular, an oversized current question must not trigger pointless
     // summary requests for a few short earlier messages.
@@ -507,8 +848,11 @@ pub(crate) fn apply_summary(
     let complete_originals = selected.iter().all(|original| {
         context.iter().any(|message| {
             message.segment.identity_hash.as_deref() == Some(content_hash(&original.id).as_str())
-                && message.role == original.role
-                && message.content == original.content
+                && ((message.role == original.role && message.content == original.content)
+                    || (message.segment.purpose == SegmentPurpose::BudgetNotice
+                        && store.context_evidence("message", &original.id).is_ok_and(
+                            |dependencies| store.validate_context_evidence(&dependencies).is_err(),
+                        )))
                 && message.tool_calls.as_ref().is_none_or(Vec::is_empty)
                 && message.tool_call_id.is_none()
         })
@@ -535,14 +879,28 @@ pub(crate) fn apply_summary(
     };
     let mut failed_flag = false;
     super::generation::event(store, "phase", json!({"phase":"summarizing"}))?;
-    let result = (|| -> Result<(ContextMessage, String)> {
+    let result = (|| -> Result<(ContextMessage, String, bool)> {
         validate_history_path(&history)?;
         let mut node = builder.build(selected)?;
-        let allowance = (budget / 4).clamp(256, 2400);
-        let mut replacement = summary_context(store, &node)?;
+        let mut publish = true;
+        if let Some(mark) = &mounted {
+            let previous = if mark.override_json.is_some() {
+                builder.protect(mark)?
+            } else {
+                store
+                    .summary_node_by_id(conversation, &mark.summary_node_id)?
+                    .context("当前翻篇摘要不存在")?
+            };
+            if previous.strategy == node.strategy {
+                node = builder.merge(&[previous, node], false)?;
+            } else {
+                publish = false;
+            }
+        }
+        let mut replacement = checkpoint_context(store, &node)?;
         if super::budget::text_tokens(model, &replacement.content) > allowance {
             node = builder.merge(&[node], true)?;
-            replacement = summary_context(store, &node)?;
+            replacement = checkpoint_context(store, &node)?;
         }
         ensure!(
             super::budget::text_tokens(model, &replacement.content) <= allowance
@@ -551,44 +909,69 @@ pub(crate) fn apply_summary(
         );
         store.validate_history_spans(conversation, &node.spans)?;
         super::generation::check(store)?;
-        Ok((replacement, node.id))
+        Ok((replacement, node.id, publish))
     })();
     super::generation::check(store)?;
+    let unavailable_notice = content_hash("history-summary-unavailable");
+    let is_notice = |message: &ContextMessage| {
+        message.segment.purpose == SegmentPurpose::BudgetNotice
+            && message.segment.identity_hash.as_ref() == Some(&unavailable_notice)
+    };
     match result {
-        Ok((replacement, node_id)) => {
+        Ok((replacement, node_id, publish)) => {
             // failed_flag 已是 false（Ok 分支）
+            let replaced_mark = mounted
+                .as_ref()
+                .filter(|_| publish)
+                .map(|mark| content_hash(&mark.summary_node_id));
             let mut rebuilt: Vec<_> = context
                 .iter()
                 .filter(|message| {
-                    !message
-                        .segment
-                        .identity_hash
-                        .as_ref()
-                        .is_some_and(|id| selected_ids.contains(id))
+                    !is_notice(message)
+                        && !(replaced_mark.is_some()
+                            && message.segment.purpose == SegmentPurpose::Summary
+                            && message.segment.identity_hash == replaced_mark)
+                        && !message
+                            .segment
+                            .identity_hash
+                            .as_ref()
+                            .is_some_and(|id| selected_ids.contains(id))
                 })
                 .cloned()
                 .collect();
             rebuilt.insert(1.min(rebuilt.len()), replacement);
-            *context = rebuilt;
-            // P3 自动档：把刚生成的摘要固化为 kind=auto 翻篇标记（覆盖
-            // 到倒数第二条 user 前），下一轮装配免重做。落标失败不炸
-            // 本轮主链路；用户手动撤销（active=0）后 auto 重做属预期。
+            let before = provider.request_budget_report(context, None)?;
+            let after = provider.request_budget_report(&rebuilt, None)?;
+            if let (Some(before), Some(after)) = (&before, &after) {
+                ensure!(
+                    after.input_tokens_before < before.input_tokens_before,
+                    "摘要未缩小实际序列化请求，拒绝安装"
+                );
+            }
             let boundary = selected.last().map(|message| message.id.clone());
-            if let Some(boundary) = boundary {
-                if let Err(error) =
-                    store.create_page_mark(conversation, &boundary, &node_id, "auto")
-                {
-                    super::generation::event(
-                        store,
-                        "page_mark_stale",
-                        json!({"reason":"auto_mark_failed","detail":error.to_string()}),
-                    )?;
-                }
+            if let Some(boundary) = boundary.filter(|_| publish) {
+                store.install_page_checkpoint(
+                    conversation,
+                    &boundary,
+                    &node_id,
+                    expected.as_ref(),
+                )?;
+            }
+            *context = rebuilt;
+            if let (Some(before), Some(after)) = (before, after) {
+                metrics::record(
+                    store,
+                    conversation,
+                    "history",
+                    &before,
+                    &after,
+                    started.elapsed(),
+                )?;
             }
             super::generation::event(
                 store,
                 "summary_ready",
-                json!({"requests":builder.requests,"cache_hits":builder.cache_hits,"covered_messages":selected.len(),"strategy":STRATEGY}),
+                json!({"requests":builder.requests,"cache_hits":builder.cache_hits,"covered_messages":selected.len(),"strategy":STRATEGY,"summary_node_id":node_id,"covered_message_ids":selected.iter().map(|m| &m.id).collect::<Vec<_>>()}),
             )?;
         }
         Err(error) => {
@@ -608,6 +991,7 @@ pub(crate) fn apply_summary(
                 }
                 text
             };
+            context.retain(|message| !is_notice(message));
             context.push(
                 ContextMessage::new(
                     "system",
@@ -616,7 +1000,7 @@ pub(crate) fn apply_summary(
                 .with_segment(
                     SegmentPurpose::BudgetNotice,
                     SegmentOrigin::Application,
-                    None,
+                    Some("history-summary-unavailable"),
                     OmissionPolicy::Required,
                 ),
             );
@@ -643,4 +1027,4 @@ mod preheat;
 
 pub(crate) use preheat::background_preheat;
 #[cfg(test)]
-pub(crate) use preheat::{background_preheat_with, probe_max_requests};
+pub(crate) use preheat::background_preheat_with;

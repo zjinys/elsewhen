@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:elsewhen_ui/utils/error_report.dart';
+import 'package:elsewhen_ui/widgets/app_error_notice.dart';
 
 /// 异常出口的核心契约：**异常原文不进界面文案**。
 ///
@@ -48,15 +50,25 @@ void main() {
 
   test('showDetail 打开后剥掉 AnyhowException 外壳', () {
     expect(
-      reportUiError('处理提案', _FakeAnyhow('AnyhowException(来源已更新，请重新生成建议)'), showDetail: true),
+      reportUiError(
+        '处理提案',
+        _FakeAnyhow('AnyhowException(来源已更新，请重新生成建议)'),
+        showDetail: true,
+      ),
       '来源已更新，请重新生成建议',
     );
   });
 
   test('stripErrorShell 正确剥离各类外壳并提取 Caused by 深层原因', () {
     expect(stripErrorShell(Exception('foo')), 'foo');
-    expect(stripErrorShell('AnyhowException(something went wrong)'), 'something went wrong');
-    expect(stripErrorShell('AnyhowException(Exception: nested error)'), 'nested error');
+    expect(
+      stripErrorShell('AnyhowException(something went wrong)'),
+      'something went wrong',
+    );
+    expect(
+      stripErrorShell('AnyhowException(Exception: nested error)'),
+      'nested error',
+    );
     expect(
       stripErrorShell(
         'Outer error\n'
@@ -132,6 +144,49 @@ void main() {
     );
 
     expect(handled, isFalse, reason: '吞掉异常会让一次崩溃完全静默');
+  });
+
+  test('log: false 时格式化文案正常返回但不写 stderr', () {
+    final logs = <String>[];
+    debugErrorEnv = const {'ELSEWHEN_DEBUG': '1'};
+    debugErrorLogWriter = logs.add;
+    addTearDown(() {
+      debugErrorEnv = null;
+      debugErrorLogWriter = null;
+    });
+
+    expect(reportUiError('知识消化', leaky, log: false), '知识消化失败，请重试一次');
+    expect(logs, isEmpty);
+
+    expect(reportUiError('知识消化', leaky), '知识消化失败，请重试一次');
+    expect(logs, hasLength(1));
+    expect(logs.single, contains('[ui] 知识消化 失败：'));
+  });
+
+  testWidgets('AppErrorMessage 渲染和重绘时不再反复写 stderr', (tester) async {
+    final logs = <String>[];
+    debugErrorEnv = const {'ELSEWHEN_DEBUG': '1'};
+    debugErrorLogWriter = logs.add;
+    addTearDown(() {
+      debugErrorEnv = null;
+      debugErrorLogWriter = null;
+    });
+
+    Widget host(int tick) => MaterialApp(
+      home: Scaffold(
+        body: Column(
+          children: [
+            Text('tick-$tick'),
+            AppErrorMessage(action: '知识消化', error: leaky),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(host(1));
+    await tester.pumpWidget(host(2));
+    expect(find.text('知识消化失败，请重试一次'), findsOneWidget);
+    expect(logs, isEmpty);
   });
 }
 

@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import '../bridge/rust_bridge_repository.dart';
 import '../utils/device_name.dart';
 import '../bridge/api.dart' as api;
-import '../sync/sync_processor_handoff_controller.dart';
 import '../sync/sync_dataset_switch_api.dart';
 import '../sync/sync_repair_api.dart';
 import '../sync/sync_roster_controller.dart';
@@ -25,7 +24,6 @@ import 'owner_sync_pairing_settings.dart';
 import 'joiner_sync_pairing_settings.dart';
 import 'sync_key_health_settings.dart';
 import 'sync_members_settings.dart';
-import 'sync_processor_handoff_settings.dart';
 import 'sync_provider_conflicts_settings.dart';
 import '../sync/sync_object_conflicts_controller.dart';
 import '../theme/app_theme.dart';
@@ -45,7 +43,6 @@ class LocalSyncSettings extends StatefulWidget {
     this.conflictsController,
     this.wikiConflictsController,
     this.objectConflictsController,
-    this.handoffController,
     this.rosterController,
     this.datasetApi,
     this.cleanupApi,
@@ -67,7 +64,6 @@ class LocalSyncSettings extends StatefulWidget {
   final SyncObjectConflictsController? objectConflictsController;
 
   /// 可注入测试替身；为空时由本 widget 自建并随自身销毁。
-  final SyncProcessorHandoffController? handoffController;
 
   /// 可注入测试替身；为空时由本 widget 自建并随自身销毁。
   final SyncRosterController? rosterController;
@@ -77,7 +73,7 @@ class LocalSyncSettings extends StatefulWidget {
 }
 
 /// 同步域的两个独立关切：「绑定」（准备本机/邀请/加入，一次性流程）与
-/// 「管理」（状态/设备列表/移交/密钥/冲突，日常运维）。曾挤在一列里，
+/// 「管理」（状态/设备列表/密钥/冲突，日常运维）。曾挤在一列里，
 /// 用户反馈绑定流程找不到重点——拆成 tab。
 enum _SyncTab { bind, manage }
 
@@ -98,8 +94,6 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
   late final bool _ownsWikiConflicts;
   late final SyncObjectConflictsController _objectConflicts;
   late final bool _ownsObjectConflicts;
-  late final SyncProcessorHandoffController _handoff;
-  late final bool _ownsHandoff;
   late final SyncRosterController _roster;
   late final bool _ownsRoster;
 
@@ -121,8 +115,6 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
     _ownsObjectConflicts = widget.objectConflictsController == null;
     _objectConflicts =
         widget.objectConflictsController ?? SyncObjectConflictsController();
-    _ownsHandoff = widget.handoffController == null;
-    _handoff = widget.handoffController ?? SyncProcessorHandoffController();
     _ownsRoster = widget.rosterController == null;
     _roster = widget.rosterController ?? SyncRosterController();
   }
@@ -133,7 +125,6 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
     if (_ownsConflicts) _conflicts.dispose();
     if (_ownsWikiConflicts) _wikiConflicts.dispose();
     if (_ownsObjectConflicts) _objectConflicts.dispose();
-    if (_ownsHandoff) _handoff.dispose();
     if (_ownsRoster) _roster.dispose();
     super.dispose();
   }
@@ -600,6 +591,19 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
           ],
         ),
         const SizedBox(height: 16),
+        if (state == null) ...[
+          if (controller.busy)
+            const LinearProgressIndicator()
+          else ...[
+            Text(context.l10n.l6CouldNotReadDeviceSyncState278eb),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: controller.refresh,
+              icon: const Icon(Icons.refresh),
+              label: Text(context.l10n.retry),
+            ),
+          ],
+        ],
         if (intent == _PairingIntent.invite) ...[
           if (!configured && state != null) _buildPrepareRow(controller),
           if (ready && state?.isOwner == true)
@@ -649,7 +653,7 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
     ),
   );
 
-  /// 管理 tab——日常运维：设备列表、加工权移交、密钥健康、冲突、锁定。
+  /// 管理 tab——日常运维：设备列表、密钥健康、冲突、锁定。
   Widget _buildManageContent(
     ThemeData theme,
     SyncSetupController controller,
@@ -690,14 +694,6 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
               style: theme.textTheme.bodySmall,
             ),
           const SizedBox(height: 16),
-          if (ready)
-            SyncProcessorHandoffSettings(
-              controller: _handoff,
-              isProcessor: state.isProcessor,
-              isOwner: state.isOwner,
-              candidates: _handoffCandidates(),
-              onChanged: _roster.refresh,
-            ),
           if (ready && installation != null)
             SyncKeyHealthSettings(
               api: FrbSyncKeyHealthApi(controller.keys),
@@ -770,16 +766,6 @@ class _LocalSyncSettingsState extends State<LocalSyncSettings> {
         ],
       ],
     );
-  }
-
-  /// 可接收加工权的设备：活跃、非本机成员（owner 也可接收，用于移交回 owner）。
-  List<api.SyncRosterMemberDto> _handoffCandidates() {
-    final roster = _roster.roster;
-    final local = roster?.localDeviceId;
-    if (roster == null || local == null) return const [];
-    return roster.members
-        .where((member) => member.active && member.deviceId != local)
-        .toList();
   }
 }
 

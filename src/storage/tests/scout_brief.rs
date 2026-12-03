@@ -172,3 +172,142 @@ fn scout_brief_legacy_daily_card_does_not_block_highlights() {
     let count:i64=store.connection.query_row("SELECT COUNT(*) FROM messages WHERE kind='scout_brief' AND content LIKE 'scout-brief-v2%'",[],|r|r.get(0)).unwrap();
     assert_eq!(count, 1);
 }
+
+#[test]
+fn scout_affiliate_alert_notifies_once_for_fresh_confirmed_cash_programs() {
+    let store = scout_store();
+    let now = at(0, 14, 0);
+    // Even if today's daily brief already ran, a newly discovered affiliate program still notifies.
+    signals(&store, now, 1, "price_change");
+    assert_eq!(store.tick_scout_brief_card_at(now).unwrap().len(), 1);
+
+    let all_page = serde_json::json!({
+        "instance_id": "fixture",
+        "as_of": now.to_rfc3339(),
+        "items": [
+            {
+                "product_id": "ph-confirmed",
+                "platform": "producthunt",
+                "title": "InField",
+                "sources": [{"source_id": "producthunt-daily"}],
+                "affiliate": {
+                    "status": "confirmed",
+                    "reward_type": "cash",
+                    "stale": false,
+                    "program_url": "https://infield.example/affiliate",
+                    "evidence_quote": "Earn 25% recurring commission.",
+                    "checked_at": now.to_rfc3339()
+                }
+            },
+            {
+                "product_id": "ph-stale",
+                "platform": "producthunt",
+                "title": "StaleApp",
+                "sources": [{"source_id": "producthunt-daily"}],
+                "affiliate": {
+                    "status": "confirmed",
+                    "reward_type": "cash",
+                    "stale": true
+                }
+            },
+            {
+                "product_id": "ph-unknown",
+                "platform": "producthunt",
+                "title": "UnknownApp",
+                "sources": [{"source_id": "producthunt-daily"}],
+                "affiliate": {
+                    "status": "unknown",
+                    "stale": true
+                }
+            },
+            {
+                "product_id": "ph-credits",
+                "platform": "producthunt",
+                "title": "CreditsApp",
+                "sources": [{"source_id": "producthunt-daily"}],
+                "affiliate": {
+                    "status": "confirmed",
+                    "reward_type": "credits",
+                    "stale": false
+                }
+            }
+        ]
+    });
+    store
+        .cache_scout_products(
+            "/v1/products?q=&source=&before=&as_of=&view=all",
+            "fixture",
+            &all_page.to_string(),
+        )
+        .unwrap();
+
+    let ids = store.tick_scout_affiliate_alerts_at(now).unwrap();
+    assert_eq!(ids.len(), 1);
+    let body = card_content(&store, &ids[0]);
+    assert!(body.starts_with("scout-affiliate-v1\n"));
+    let data: serde_json::Value =
+        serde_json::from_str(body.strip_prefix("scout-affiliate-v1\n").unwrap()).unwrap();
+    assert_eq!(data["items"].as_array().unwrap().len(), 1);
+    assert_eq!(data["items"][0]["product_id"], "ph-confirmed");
+    assert_eq!(data["items"][0]["title"], "InField");
+
+    // Subsequent polls must not repeat the reminder for the same product.
+    assert!(
+        store
+            .tick_scout_affiliate_alerts_at(now)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn scout_brief_and_affiliate_remain_local_when_sync_enabled() {
+    let store = scout_store();
+    store
+        .initialize_sync_replica(&crate::storage::sync::ReplicaIdentity {
+            dataset_id: "dataset".into(),
+            device_id: "a".into(),
+            stream_id: "stream-a".into(),
+            processor_device_id: "a".into(),
+        })
+        .unwrap();
+    let now = at(0, 9, 0);
+    signals(&store, now, 1, "price_change");
+    let brief_ids = store.tick_scout_brief_card_at(now).unwrap();
+    assert_eq!(brief_ids.len(), 1);
+
+    let all_page = serde_json::json!({
+        "instance_id": "fixture",
+        "as_of": now.to_rfc3339(),
+        "items": [{
+            "product_id": "ph-confirmed",
+            "platform": "producthunt",
+            "title": "InField",
+            "sources": [{"source_id": "producthunt-daily"}],
+            "affiliate": {
+                "status": "confirmed",
+                "reward_type": "cash",
+                "stale": false
+            }
+        }]
+    });
+    store
+        .cache_scout_products(
+            "/v1/products?q=&source=&before=&as_of=&view=all",
+            "fixture",
+            &all_page.to_string(),
+        )
+        .unwrap();
+    let affiliate_ids = store.tick_scout_affiliate_alerts_at(now).unwrap();
+    assert_eq!(affiliate_ids.len(), 1);
+
+    let synced_scout_ops: i64 = store
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM sync_operations WHERE payload LIKE '%scout_brief%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(synced_scout_ops, 0);
+}

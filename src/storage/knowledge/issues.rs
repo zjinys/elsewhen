@@ -4,7 +4,7 @@ use super::*;
 
 impl Store {
     pub(crate) fn recordable_event(&self, id: &str) -> Result<bool> {
-        Ok(self.connection.query_row("SELECT COALESCE(
+        Ok(self.connection.query_row("SELECT NOT EXISTS(SELECT 1 FROM input_records c WHERE c.source='task_result' AND json_extract(c.todo_context,'$.corrects_event_id')=e.id) AND COALESCE(
             (SELECT d.recordable FROM event_recordability_decisions d WHERE d.event_id=e.id ORDER BY d.created_at DESC,d.rowid DESC LIMIT 1),
             (SELECT json_extract(a.result_json,'$.recordable') FROM event_analyses a WHERE a.event_id=e.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1),1)
             FROM events e WHERE e.id=?1", [id], |r|r.get::<_,bool>(0)).optional()?.unwrap_or(false))
@@ -33,7 +33,7 @@ impl Store {
         let recordable: std::collections::HashMap<String, bool> = {
             let mut map = std::collections::HashMap::new();
             let mut stmt = self.connection.prepare(
-                "SELECT e.id, COALESCE(
+                "SELECT e.id, NOT EXISTS(SELECT 1 FROM input_records c WHERE c.source='task_result' AND json_extract(c.todo_context,'$.corrects_event_id')=e.id) AND COALESCE(
                     (SELECT d.recordable FROM event_recordability_decisions d WHERE d.event_id=e.id ORDER BY d.created_at DESC,d.rowid DESC LIMIT 1),
                     (SELECT json_extract(a.result_json,'$.recordable') FROM event_analyses a WHERE a.event_id=e.id ORDER BY a.created_at DESC,a.id DESC LIMIT 1),1)
                  FROM events e",

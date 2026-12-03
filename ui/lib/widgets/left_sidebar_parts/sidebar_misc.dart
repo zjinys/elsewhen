@@ -155,3 +155,209 @@ class _RejectedSourcesTileState extends ConsumerState<_RejectedSourcesTile> {
     );
   }
 }
+
+/// 「已归档页面」折叠区：独立查询 SQL（不受主列表 500 条限制，仅展开时查询，
+/// 且自动排除 `opinion = 'reject'` 负知识）。支持点击打开查看或直接取消归档。
+class _ArchivedPagesTile extends ConsumerStatefulWidget {
+  const _ArchivedPagesTile({super.key});
+
+  @override
+  ConsumerState<_ArchivedPagesTile> createState() => _ArchivedPagesTileState();
+}
+
+class _ArchivedPagesTileState extends ConsumerState<_ArchivedPagesTile> {
+  bool _expanded = false;
+  final Set<String> _restoringSlugs = {};
+
+  Future<void> _restore(WikiPageMeta page) async {
+    if (_restoringSlugs.contains(page.slug)) return;
+    setState(() => _restoringSlugs.add(page.slug));
+    try {
+      final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
+      await repo.unarchiveWikiPage(slug: page.slug);
+      ref.invalidate(archivedWikiPagesProvider);
+      ref.invalidate(wikiPagesProvider);
+      ref.invalidate(wikiPageProvider(page.slug));
+    } finally {
+      if (mounted) setState(() => _restoringSlugs.remove(page.slug));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final archivedAsync = _expanded
+        ? ref.watch(archivedWikiPagesProvider)
+        : null;
+    final selectedSlug = ref.watch(selectedWikiSlugProvider);
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: AppTheme.space3),
+        childrenPadding: const EdgeInsets.only(
+          left: AppTheme.space2,
+          right: AppTheme.space1,
+          bottom: AppTheme.space2,
+        ),
+        iconColor: AppTheme.textTertiary,
+        collapsedIconColor: AppTheme.textTertiary,
+        title: Row(
+          children: [
+            Icon(
+              Icons.inventory_2_outlined,
+              size: 13,
+              color: AppTheme.textTertiary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              context.l10n.archivedWikiPages,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textTertiary,
+              ),
+            ),
+          ],
+        ),
+        onExpansionChanged: (open) {
+          setState(() => _expanded = open);
+        },
+        children: [
+          if (archivedAsync == null)
+            const SizedBox.shrink()
+          else
+            archivedAsync.when(
+              skipLoadingOnReload: true,
+              loading: () => const Padding(
+                padding: EdgeInsets.all(AppTheme.space2),
+                child: SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              error: (_, _) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppTheme.space1),
+                child: Text(
+                  context.l10n.loadFailed,
+                  style: TextStyle(fontSize: 11, color: AppTheme.textTertiary),
+                ),
+              ),
+              data: (pages) {
+                if (pages.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppTheme.space1,
+                    ),
+                    child: Text(
+                      context.l10n.noArchivedWikiPages,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.textTertiary,
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final page in pages)
+                      _ArchivedWikiPageRow(
+                        page: page,
+                        isSelected: page.slug == selectedSlug,
+                        restoring: _restoringSlugs.contains(page.slug),
+                        onTap: () {
+                          openWikiPageTab(ref, page);
+                          _closeModalDrawer(context);
+                        },
+                        onRestore: () => _restore(page),
+                      ),
+                  ],
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ArchivedWikiPageRow extends StatelessWidget {
+  final WikiPageMeta page;
+  final bool isSelected;
+  final bool restoring;
+  final VoidCallback onTap;
+  final VoidCallback onRestore;
+
+  const _ArchivedWikiPageRow({
+    required this.page,
+    required this.isSelected,
+    required this.restoring,
+    required this.onTap,
+    required this.onRestore,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final kindLabel = context.pageKindLabel(page.kind);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTheme.space1,
+        vertical: 1,
+      ),
+      child: Material(
+        color: isSelected
+            ? AppTheme.accentPrimary.withValues(alpha: 0.10)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTheme.space2,
+              vertical: 6,
+            ),
+            child: Row(
+              children: [
+                _KindBadge(kind: page.kind, label: kindLabel),
+                const SizedBox(width: AppTheme.space2),
+                Expanded(
+                  child: Text(
+                    page.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: context.l10n.wikiUnarchivePage,
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                  onPressed: restoring ? null : onRestore,
+                  icon: restoring
+                      ? const SizedBox(
+                          width: 12,
+                          height: 12,
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        )
+                      : Icon(
+                          Icons.unarchive_outlined,
+                          size: 14,
+                          color: AppTheme.textTertiary,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

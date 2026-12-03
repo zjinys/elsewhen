@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../theme/content_font.dart';
 import 'knowledge_page_dialog.dart';
+import 'conversation_history_dialog.dart';
 
 import '../theme/design_tokens.dart';
 part 'markdown_view_parts/markdown_parse.dart';
@@ -86,12 +87,14 @@ class MarkdownView extends StatefulWidget {
   final String markdown;
   final TextStyle? baseStyle;
   final void Function(String slug)? onTapWikiPage;
+  final String? historyTargetConversationId;
 
   const MarkdownView({
     super.key,
     required this.markdown,
     this.baseStyle,
     this.onTapWikiPage,
+    this.historyTargetConversationId,
   });
 
   @override
@@ -139,6 +142,7 @@ class _MarkdownViewState extends State<MarkdownView> {
             block: block,
             base: base,
             onTapWikiPage: widget.onTapWikiPage,
+            historyTargetConversationId: widget.historyTargetConversationId,
           ),
       ],
     );

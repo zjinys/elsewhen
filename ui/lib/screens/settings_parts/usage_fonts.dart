@@ -4,66 +4,6 @@ part of '../settings_screen.dart';
 
 //! 记忆设置、用量图表、推文服务与字体/字号设置。
 extension _UsageFonts on _SettingsScreenState {
-  Widget _buildMemorySettings(AppSettings settings) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildDropdownField(
-          label: context.l10n.strategyType,
-          value: settings.memory.strategyType,
-          items: [
-            DropdownMenuItem(
-              value: 'simple',
-              child: Text(context.l10n.simpleMemory),
-            ),
-            DropdownMenuItem(
-              value: 'sliding-window',
-              child: Text(context.l10n.slidingWindowMemory),
-            ),
-          ],
-          onChanged: (value) {
-            if (value != null) {
-              ref
-                  .read(settingsProvider.notifier)
-                  .updateMemory(settings.memory.copyWith(strategyType: value));
-            }
-          },
-        ),
-        const SizedBox(height: 16),
-        if (settings.memory.strategyType == 'simple')
-          _buildTextField(
-            label: context.l10n.maximumMessages,
-            controller: _maxMessagesController,
-            hint: '20',
-            keyboardType: TextInputType.number,
-          ),
-        if (settings.memory.strategyType == 'sliding-window')
-          _buildTextField(
-            label: context.l10n.memoryBudget,
-            controller: _maxTokensController,
-            hint: context.l10n.memoryBudgetHint,
-            keyboardType: TextInputType.number,
-          ),
-        const SizedBox(height: 16),
-        // 保存按钮只负责本卡片的两个数字字段（maxMessages / maxTokens）；
-        // 策略类型下拉是 onChanged 即时存。原 titlebar 的全局「保存」已删，
-        // 按钮收进本卡片，语义与作用范围一致。
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.icon(
-            icon: const Icon(Icons.check, size: 18),
-            label: Text(context.l10n.save),
-            onPressed: _saveSettings,
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.accentPrimary,
-              foregroundColor: Colors.white,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildTokenUsageContent() {
     if (_usageLoading) {
       return const Padding(
@@ -267,6 +207,7 @@ extension _UsageFonts on _SettingsScreenState {
               value: mode.name,
               child: Text(switch (mode) {
                 AppThemeMode.light => context.l10n.lightTheme,
+                AppThemeMode.softDark => context.l10n.softDarkTheme,
                 AppThemeMode.dark => context.l10n.darkTheme,
                 AppThemeMode.system => context.l10n.followSystem,
               }),
@@ -350,10 +291,7 @@ extension _UsageFonts on _SettingsScreenState {
                 },
                 child: Text(
                   context.l10n.restoreDefault,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.accentPrimary,
-                  ),
+                  style: TextStyle(fontSize: 12, color: AppTheme.accentPrimary),
                 ),
               ),
             ],

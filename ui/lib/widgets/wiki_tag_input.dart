@@ -1,3 +1,4 @@
+import 'wiki_tag_policy.dart';
 //! 知识库标签输入框：在「手打自由文本」之上叠一层「已有标签可点选 / 前缀补齐」。
 //!
 //! 背景：标签是自由文本，全库已有 180 个不同标签（`编译知识` / `闲鱼` / `小红书`
@@ -29,10 +30,11 @@ final _tagSeparator = RegExp(r'[\s,，、]');
 /// Canonical tag vocabulary. The page metadata fallback keeps older databases
 /// and bridge test doubles usable while the normalized tag endpoint is absent.
 final wikiTagsProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(knowledgeRevisionProvider);
   try {
     final bridge = ref.read(storageRepositoryProvider) as RustBridgeRepository;
     final tags = await bridge.listWikiTags();
-    if (tags.isNotEmpty) return tags;
+    return tags.where(isUserWikiTag).toList();
   } catch (_) {
     // Fall back to the compatibility page metadata below.
   }
@@ -45,7 +47,7 @@ List<String> _sortPageTags(List<WikiPageMeta> pages) {
   for (final page in pages) {
     for (final raw in page.tags) {
       final tag = raw.trim();
-      if (tag.isEmpty) continue;
+      if (tag.isEmpty || !isUserWikiTag(tag)) continue;
       counts[tag] = (counts[tag] ?? 0) + 1;
     }
   }

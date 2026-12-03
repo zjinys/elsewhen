@@ -1,85 +1,20 @@
 {
+  "narrativeMemoryRevision": "Memory revision",
+  "narrativeMemoryParagraphs": "Paragraphs",
+  "narrativeMemoryForgotten": "Forgotten content",
+  "narrativeMemoryRestore": "Allow this memory again",
+  "narrativeMemoryHelp": "AI maintains memory from your statements. Temporary information expires from current memory while its original history stays searchable. Stable preferences and your edits do not expire with time. You can edit or explicitly forget at any time.",
+  "narrativeMemoryEmpty": "Memory develops as you talk. You can also write what you would like AI to know.",
+  "narrativeMemoryEdit": "Edit memory",
+  "narrativeMemoryProtected": "Your edited paragraphs are protected from automatic changes.",
+  "narrativeMemoryForget": "Forget this paragraph",
+  "narrativeMemorySources": "Sources and updates",
+  "narrativeMemoryCoverage": "This is a personal summary, not your full conversation history. See each response’s memory usage for what was included.",
+  "narrativeMemoryManual": "Your edited content",
   "@@locale": "en",
   "appTitle": "Elsewhen",
   "memoryManager": "Memory",
-  "memoryBackList": "Back to memories",
-  "memoryMore": "More memory actions",
-  "memoryStatus": "Memory status",
-  "memoryKind": "Memory type",
-  "memoryManagerHelp": "Inspect AI memories, sources, and scope. Changes take effect after you approve a review card.",
-  "memorySearchHint": "Search titles, subjects, or relationships",
-  "memoryAll": "All",
-  "memoryMain": "Main conversation",
-  "memoryWiki": "Knowledge discussions",
-  "memoryGoal": "Goal discussions",
-  "memoryPending": "Pending confirmation",
-  "memoryActive": "Confirmed",
-  "memoryConflicted": "Conflicted",
-  "memorySuperseded": "Superseded",
-  "memoryDismissed": "Dismissed",
-  "memoryDeleted": "Deleted",
-  "memoryExcluded": "Excluded",
-  "memoryIncluded": "Not excluded",
-  "memorySemantic": "Facts",
-  "memoryProcedural": "Practices and preferences",
-  "memoryReference": "Reference only",
-  "memoryConversation": "Owning conversation",
-  "memoryPersonal": "Personal",
-  "memoryCurrent": "Sources current",
-  "memoryStale": "Sources changed",
-  "memoryUnavailable": "Currently unavailable",
-  "memoryUnassessed": "Evidence not assessed",
-  "memorySupported": "Supported by evidence",
-  "memoryContradicted": "Contradicted by evidence",
-  "memoryInsufficient": "Insufficient evidence",
-  "memoryPin": "Pin",
-  "memoryUnpin": "Unpin",
-  "memoryExclude": "Exclude from automatic use",
-  "memoryInclude": "Allow automatic use",
-  "memorySalience": "Salience",
-  "memoryLow": "Low",
-  "memoryNormal": "Normal",
-  "memoryHigh": "High",
-  "memoryConfirm": "Confirm memory",
-  "memoryDismiss": "Dismiss memory",
-  "memoryRestore": "Restore as candidate",
-  "memoryConflict": "Mark conflict",
-  "memorySupersede": "Replace with a newer memory",
-  "memoryLinkGoal": "Link a goal",
-  "memoryUnlinkGoal": "Unlink",
-  "memoryGoalReason": "Explain how this memory applies to the goal",
-  "memoryNoGoals": "No active goals available to link",
-  "memoryNoReplacement": "No eligible replacement memories",
-  "memoryChooseReplacement": "Choose a newer memory with the same owner, subject, and relationship",
-  "memoryEmpty": "No matching memories",
-  "memoryEmptyHelp": "Try different search terms or filters to find memories.",
-  "memoryNoSaved": "No memories created yet",
-  "memoryNoSavedHelp": "This page shows created memory entries. Existing chats and knowledge pages are not added automatically. You can ask the AI in a conversation to propose a memory from a saved knowledge page with sources. Creating a candidate does not confirm it or allow automatic use.",
-  "memorySelect": "Select a memory to inspect its content",
-  "memorySources": "Source evidence",
-  "memoryNoContent": "This version cannot be displayed: it was deleted, dismissed, or its page content changed.",
-  "memoryTruncated": "Only part of the content is shown.",
-  "memoryNoSources": "No source excerpts to display",
-  "memorySourceHidden": "The source changed or the entry is inactive; its excerpt is hidden.",
-  "memoryDecisions": "Latest 20 manual decisions",
-  "memoryNoDecisions": "No manual decisions yet",
-  "memoryNoLinks": "No linked goals",
-  "memoryScope": "Scope",
-  "memoryVersion": "Version",
-  "memoryOwnerUnavailable": "The owning conversation is unavailable. Records can be inspected; restore the conversation before reviewing changes.",
   "memoryReviewTitle": "Review memory change",
-  "memoryReviewHelp": "Approval applies only to the operation and version shown here. Confirmation, salience, and goal links do not grant execution permission.",
-  "memoryApprove": "Approve change",
-  "memoryReviewFailed": "The change did not complete. Close and refresh the detail before reviewing again.",
-  "memoryDeleteHelp": "Deletion disables this memory and preserves manual decisions. Original events and knowledge pages are retained.",
-  "memoryMaintenance": "Inspect maintenance hints",
-  "memoryMaintenanceHelp": "Checks up to 200 recent, non-deleted memories visible to this conversation. Duplicate and source hints require human judgment; nothing is merged or deleted automatically.",
-  "memoryScanned": "Entries checked",
-  "memoryExactDuplicates": "Identical content groups",
-  "memorySharedSources": "Shared source groups",
-  "memoryNearDuplicates": "Lexical similarity hints",
-  "memoryBrokenSources": "Changed or unavailable sources",
-  "memoryItems": "memories",
   "initializationFailed": "Initialization failed",
   "initializationError": "Initialization failed: {error}",
   "startingApp": "Starting…",
@@ -120,18 +55,11 @@
   "rules": "Rules",
   "security": "Security",
   "aiProviders": "AI providers",
-  "memoryStrategy": "Conversation memory",
   "prompts": "Prompts",
-  "memorySaved": "Memory settings saved",
-  "strategyType": "Strategy",
-  "simpleMemory": "Recent messages (last N)",
-  "slidingWindowMemory": "Sliding window (token limit)",
-  "maximumMessages": "Maximum messages",
-  "memoryBudget": "Conversation memory budget (optional)",
-  "memoryBudgetHint": "Leave blank to derive from the provider context window",
   "themeMode": "Theme mode",
   "themeColors": "Color palette",
   "lightTheme": "Light",
+  "softDarkTheme": "Soft dark",
   "darkTheme": "Dark",
   "amberTheme": "Amber",
   "indigoTheme": "Indigo",
@@ -184,7 +112,12 @@
   "apiKeyHintExisting": "Leave blank to keep the current key",
   "chooseFromVault": "Choose from secret vault",
   "contextWindow": "Context window (tokens)",
-  "contextWindowHint": "Leave blank for a conservative default, or enter the measured limit",
+  "contextBudgetSettings": "Context organization",
+  "contextBudgetTrigger": "Automatic organization threshold (%)",
+  "contextHistoryTarget": "History target after organization (tokens)",
+  "contextToolLimit": "Tool result limit (tokens)",
+  "contextBudgetHelp": "Leave blank for automatic settings. The history target applies after organization; it is not a permanent history or spending limit. Lower tool limits may prevent a query from completing.",
+  "contextWindowHint": "Leave blank to use the model default (32,768 for unknown models). You can enter the measured limit for this provider.",
   "maximumOutput": "Maximum output (tokens)",
   "optional": "Optional",
   "selectSecretFirst": "Choose a secret first",
@@ -384,6 +317,9 @@
   "tagTopic": "#topic",
   "link": "Link",
   "directory": "Directory",
+  "ruleAlwaysCheck": "Check this rule for every recommendation",
+  "ruleEvidenceGap": "Rule verification incomplete",
+  "ruleEvidenceStale": "Rule evidence is out of date",
   "unverifiedDraft": "Unverified draft · Does not confirm successful actions or valid citations",
   "toolRunning": "In progress",
   "toolUncertainNoRetry": "Result unverified; will not retry automatically",
@@ -1200,9 +1136,40 @@
   "wikiReadingSettings": "Reading settings",
   "wikiReadingSettingsHelp": "Reading settings (font, size and line spacing)",
   "wikiEditContent": "Edit content",
-  "wikiDeletePage": "Delete page",
-  "wikiDeleteQuestion": "Delete this page?",
-  "wikiDeleteHelp": "“{title}” and its revision history will be permanently deleted. Paired devices will also delete this page after syncing. Conflicting offline edits will be kept for review.",
+  "wikiDeletePage": "Delete permanently",
+  "wikiDeleteQuestion": "Permanently delete this page?",
+  "wikiDeleteHelp": "“{title}”, its revision history, and its attached derivatives will be permanently deleted. Paired devices will also delete this page after syncing. Conflicting offline edits will be kept for review.",
+  "wikiArchivePage": "Archive",
+  "wikiUnarchivePage": "Unarchive",
+  "wikiArchiveQuestion": "Archive this knowledge page?",
+  "wikiArchiveHelp": "“{title}” will be hidden from the active list, AI recall, and background updates. Its content, history, and sources are preserved and can be viewed or restored anytime from “Archived pages” in the sidebar.",
+  "@wikiArchiveHelp": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiArchivedBanner": "This page is archived and excluded from AI recall and background updates. You can restore it anytime.",
+  "wikiRejectedArchivedBanner": "This page was discarded as negative knowledge and is kept read-only in archive.",
+  "wikiArchivedSuccess": "Archived “{title}”",
+  "@wikiArchivedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiUnarchivedSuccess": "Restored “{title}” from archive",
+  "@wikiUnarchivedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "archivedWikiPages": "Archived pages",
+  "noArchivedWikiPages": "No archived pages",
   "errorWikiPageChanged": "This page has changed. Reload it or confirm an overwrite.",
   "errorWikiMaterialReadonly": "Source originals are read only.",
   "errorWikiContentRequired": "Content is required.",
@@ -2839,7 +2806,7 @@
   "l6TheRosterIncludesHandoffProofWithout363f4": "The roster includes handoff proof without changing the processor.",
   "l6UnlockThisDeviceSSyncKeyse19a6": "Unlock this device’s sync keys before continuing.",
   "l6ThisDeviceSSyncIdentityIs5c640": "This device’s sync identity is not ready.",
-  "l6TransferThisDeviceSAiAnalysis9e01d": "Transfer this device’s AI analysis responsibility before revoking access.",
+  "l6TransferThisDeviceSAiAnalysis9e01d": "The owner is responsible for AI processing and cannot be revoked.",
   "l6AnotherDeviceUpdatedTheRosterRefreshb7381": "Another device updated the roster. Refresh and review the revocation again.",
   "l6OnlyTheDatasetOwnerCanRevoke2ce42": "Only the dataset owner can revoke a member.",
   "l6ThisDeviceSAccessHasAlreadyb76c9": "This device’s access has already been revoked.",
@@ -3554,6 +3521,47 @@
   "scoutDiscover": "Discover leads",
   "scoutStudies": "Research",
   "scoutActivityLog": "Activity log",
+  "scoutWeekly": "Weekly",
+  "scoutWeeklyEmpty": "No weekly report yet. One is built after Monday 08:00, once this device has synced the whole previous week.",
+  "scoutWeeklyTotals": "{findings} changes this week, {bucketed} of them fall into a track",
+  "@scoutWeeklyTotals": {
+    "placeholders": {
+      "findings": {
+        "type": "int"
+      },
+      "bucketed": {
+        "type": "int"
+      }
+    }
+  },
+  "scoutWeeklyCounts": "{current} entries changed this week · {previous} last week",
+  "@scoutWeeklyCounts": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "previous": {
+        "type": "int"
+      }
+    }
+  },
+  "scoutWeeklyHeating": "Heating up",
+  "scoutWeeklyCooling": "Cooling down",
+  "scoutWeeklyFlat": "No clear change",
+  "scoutWeeklyGenerated": "The heating and cooling verdicts are AI summaries of the changes listed below. They cover only the monitored scopes, not the whole market.",
+  "scoutWeeklyPending": "The verdicts are still being generated; statistics are shown meanwhile.",
+  "scoutWeeklyUnavailable": "No verdicts could be generated for this week; only statistics are shown.",
+  "scoutWeeklyNotComparable": "This device has incomplete data for the previous week, so this week is not judged as heating or cooling.",
+  "scoutWeeklyNoTracks": "No track had two or more changes this week, so there is nothing to compare.",
+  "scoutWeeklyCoverage": "Not covered: {text}",
+  "@scoutWeeklyCoverage": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "promptScoutWeeklyContract": "Scout weekly contract",
   "scoutSearchProducts": "Search products or keywords",
   "scoutNoProducts": "No product observations yet. Trends accumulate after successful collections.",
   "scoutStudy": "Start research",
@@ -3564,6 +3572,7 @@
   "scoutWindow": "Trends and coverage",
   "scoutPriceUnknown": "Pricing unverified",
   "scoutAffiliateConfirmed": "Affiliate · Cash referral program",
+  "scoutAffiliateAlertTitle": "New affiliate program found",
   "scoutAffiliateUnknown": "Affiliate program unverified",
   "scoutAffiliateUnavailable": "Officially closed or unavailable",
   "scoutAffiliateStale": "Affiliate evidence needs rechecking",
@@ -3773,5 +3782,252 @@
       }
     }
   },
-  "syncLastRound": "The latest local sync round ran"
+  "syncLastRound": "The latest local sync round ran",
+  "textTranslate": "Translate",
+  "textTranslating": "Translating…",
+  "textShowOriginal": "Show original",
+  "textShowTranslation": "Show translation",
+  "textMachineTranslation": "AI translation",
+  "wikiStatsTitle": "Library scale",
+  "wikiStatsPages": "{count} pages",
+  "@wikiStatsPages": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsDerivatives": "Derivatives {count}",
+  "@wikiStatsDerivatives": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsArchived": "Archived {count}",
+  "@wikiStatsArchived": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsIncubating": "Incubating {count}",
+  "@wikiStatsIncubating": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsCompactChars": "~{count}k chars",
+  "@wikiStatsCompactChars": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsExactChars": "{count} chars",
+  "@wikiStatsExactChars": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsPartitionTitle": "By area",
+  "wikiStatsKindTitle": "By kind",
+  "wikiStatsOtherKinds": "Other",
+  "wikiStatsExpand": "Expand scale charts",
+  "wikiStatsCollapse": "Collapse scale charts",
+  "wikiTranslateChinese": "Translate to Chinese",
+  "wikiTranslateEnglish": "Translate to English",
+  "wikiTranslateCompare": "Bilingual view",
+  "wikiTranslateOriginal": "Original",
+  "reviewScheduleSettingsTitle": "Periodic review delivery",
+  "reminders": "Reminders",
+  "reviewScheduleSettingsSubtitle": "When enabled, reviews are generated after your chosen local time for the latest active window and sent to the main chat, comparing logged events and todos against active goals (empty windows stay silent).",
+  "reviewScheduleDaily": "Daily review",
+  "reviewScheduleWeekly": "Weekly review",
+  "reviewScheduleMonthly": "Monthly review",
+  "reviewScheduleTriggerTime": "Trigger time",
+  "reviewScheduleDayUnit": "Day {day}",
+  "@reviewScheduleDayUnit": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewScheduleHourUnit": "{hour}h",
+  "@reviewScheduleHourUnit": {
+    "placeholders": {
+      "hour": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewScheduleMinuteUnit": "{minute}m",
+  "@reviewScheduleMinuteUnit": {
+    "placeholders": {
+      "minute": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewScheduleWeekdayMon": "Mon",
+  "reviewScheduleWeekdayTue": "Tue",
+  "reviewScheduleWeekdayWed": "Wed",
+  "reviewScheduleWeekdayThu": "Thu",
+  "reviewScheduleWeekdayFri": "Fri",
+  "reviewScheduleWeekdaySat": "Sat",
+  "reviewScheduleWeekdaySun": "Sun",
+  "reviewScheduleSaved": "Saved periodic review schedule",
+  "reviewScheduleSaveFailed": "Failed to save review schedule",
+  "reviewScheduleUnavailable": "Periodic review settings are unavailable here.",
+  "reviewCardDayBadge": "Daily review",
+  "reviewCardWeekBadge": "Weekly review",
+  "reviewCardMonthBadge": "Monthly review",
+  "reviewCardStatsSummary": "{events} events · {todos} completed todos",
+  "@reviewCardStatsSummary": {
+    "placeholders": {
+      "events": {
+        "type": "int"
+      },
+      "todos": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCardGoalSection": "Against your goals",
+  "reviewCardNoActiveGoals": "No active goals set; summarizing actual logged events and completed todos.",
+  "reviewCardOffGoalLabel": "Outside your goals",
+  "reviewCardStatusOnTrack": "On track",
+  "reviewCardStatusSlow": "Slow pace",
+  "reviewCardStatusOffTrack": "Off track",
+  "reviewCardStatusStalled": "Stalled",
+  "reviewCardStatusNoEvidence": "No activity yet",
+  "reviewCardNextStepLabel": "Next: ",
+  "reviewCardAddTodo": "Add todo",
+  "reviewCardTodoAdded": "Added to todo list",
+  "reviewCardOpenGoal": "Open goals",
+  "memoryUsageTitle": "Context used for this turn",
+  "memoryUsageHelp": "Recorded from each model request’s budget selection. Inclusion does not prove understanding or citation; unknown does not mean sent. Identities and versions are hashes, without source text.",
+  "memoryUsageUnavailable": "No usage record is available for this message. This does not imply that no history or memory was used.",
+  "memoryUsageTruncated": "This record is truncated and is not a complete inventory.",
+  "memoryUsageIncluded": "Included",
+  "memoryUsageOmitted": "Omitted",
+  "memoryUsageResponse": "Response received",
+  "memoryUsageNotSent": "Locally rejected, not sent",
+  "memoryUsageUnknown": "Transport unknown",
+  "taskResults": "Record and view outcomes",
+  "taskResultHint": "Describe what you actually did, observed, or learned. You can record progress before completing the task.",
+  "taskResultReported": "User-reported outcomes, without external verification. Useful experience is organized in the background.",
+  "taskResultSaved": "Outcome saved",
+  "taskReference": "Reference knowledge",
+  "taskDeleted": "Original task deleted; discussion retained",
+  "taskDiscussionUnavailable": "Task or page unavailable. Wait for sync or reopen.",
+  "taskResultPending": "Being organized in the background",
+  "taskResultNoOutput": "No reusable knowledge output yet",
+  "taskResultFailed": "Background processing is incomplete and will retry under the queue policy",
+  "taskResultCorrect": "Correct this outcome",
+  "taskResultCorrection": "Adding a correction. The original stays in history and stops serving as valid evidence.",
+  "taskResultCorrected": "Corrected; see the later record",
+  "taskResultReview": "Knowledge suggestion awaiting review",
+  "taskResultOrganized": "Linked knowledge or review suggestions available",
+  "taskResultDiscard": "This outcome has not been saved. Close and discard the draft?",
+  "pageKindWorkItem": "Task discussion",
+  "taskHistory": "Discussion history",
+  "taskCurrent": "Back to tasks",
+  "taskLiveState": "Current task state (older state in the notes is historical)",
+  "historyOriginalTitle": "Historical originals",
+  "historyOriginalHelp": "Partial original excerpts. Roles and reply relationships are preserved; past discussion does not establish current agreement.",
+  "historyOriginalMore": "Continue reading this message",
+  "historyOriginalUnavailable": "The source changed or is unavailable. Ask the assistant to search again.",
+  "historyOriginalUser": "User",
+  "historyOriginalAssistant": "Assistant",
+  "scoutAcceptThemes": "Use suggested themes",
+  "scoutCollectionLimits": "Up to 4 requests per product per day, 30 seconds apart; 256 KiB and 8,000 characters per page. Only the selected page is covered; failures count toward the budget.",
+  "scoutCollectionHistory": "Local collection history and coverage",
+  "scoutCollectionHistoryUnavailable": "Collection history is unavailable. You can still paste source text.",
+  "scoutCommercialFacts": "Confirm pricing or review facts (optional)",
+  "scoutCommercialFactsHelp": "Record explicit source fields with an exact quote. Listed prices are not transactions; reviews are not sales. Leave unknown billing periods unknown.",
+  "scoutFactQuote": "Evidence quote (exact source excerpt)",
+  "scoutPriceAmount": "Amount (decimal, without currency symbol)",
+  "scoutPriceCurrency": "Currency (e.g. USD, CNY)",
+  "scoutBillingUnknown": "Unknown billing period",
+  "scoutBillingFree": "Free",
+  "scoutBillingOnce": "One-time",
+  "scoutBillingMonth": "Monthly",
+  "scoutBillingYear": "Yearly",
+  "scoutBillingUsage": "Usage-based",
+  "scoutReviewRating": "Rating (0–5, optional)",
+  "scoutEvidenceOriginalId": "Original platform review/item ID (optional)",
+  "scoutFactsInvalid": "Check amount, currency or rating and provide an exact source quote of at least 8 characters.",
+  "scoutCaptureComplete": "Selected page captured",
+  "scoutCapturePartial": "Truncated; partial text only",
+  "scoutCaptureFailed": "Collection failed; paste source text instead",
+  "scoutCaptureLimited": "Collection limit reached; try later",
+  "scoutCaptureRunning": "Collecting",
+  "scoutCapturedExcerpt": "User-selected source excerpt",
+  "scoutReuseCapture": "Use saved excerpt",
+  "scoutReviseEvidence": "Revise evidence",
+  "scoutEvidenceRevised": "Revised excerpt; earlier versions remain in research history.",
+  "scoutReviewRatingScale": "Rating (optional, 0–{maximum})",
+  "@scoutReviewRatingScale": {
+    "placeholders": {
+      "maximum": {
+        "type": "String"
+      }
+    }
+  },
+  "scoutCollectReviews": "Collect App Store reviews",
+  "scoutReviewsHelp": "Read recent reviews by storefront, up to 50 per page and 10 pages. Shares the four-request daily budget and 30-second interval. This is a recent storefront sample, not all reviews or independent buyers. Select excerpts to add to research, up to 500 characters each and 20 research items.",
+  "scoutReviewCountry": "Storefront code (e.g. us, cn)",
+  "scoutReviewCountryInvalid": "Enter a two-letter lowercase storefront code.",
+  "scoutReviewsFirstPage": "Read latest page",
+  "scoutReviewsNextPage": "Read next page (add or clear selection first)",
+  "scoutReviewsSelectAvailable": "Select available reviews (up to 20 items)",
+  "scoutReviewsAddSelected": "Add selected reviews",
+  "scoutReviewPage": "Page {page}",
+  "scoutReviewSkipped": "Invalid or duplicate entries skipped: {count}",
+  "scoutReviewWait": "Next request available: {time}",
+  "@scoutReviewPage": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "@scoutReviewSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "@scoutReviewWait": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiReadingMinutes": "~{minutes} min read",
+  "@wikiReadingMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "wikiLessThanOneMinute": "< 1 min read",
+  "wikiOutline": "Outline",
+  "wikiNoHeadings": "No headings",
+  "wikiBackToTop": "Back to top",
+  "wikiEndOfArticle": "End of article",
+"baiduSearchDescription": "Baidu web search through Qianfan; requires an API key",
+"baiduSearchKeyHint": "Get a Qianfan API key at qianfan.cloud.baidu.com"
 }

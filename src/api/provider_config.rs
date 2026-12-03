@@ -2,6 +2,158 @@
 
 use super::*;
 
+pub struct ProviderCapabilitiesDto {
+    pub context_window: Option<i64>,
+    pub input_limit: Option<i64>,
+    pub output_limit: Option<i64>,
+    pub reasoning_in_output: Option<bool>,
+    pub source: String,
+    pub reference: String,
+    pub verified_at: String,
+    pub expires_at: String,
+}
+
+pub fn save_provider_capabilities(
+    provider_id: String,
+    capabilities: Option<ProviderCapabilitiesDto>,
+    revision_token: String,
+) -> Result<()> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    let transaction = store.begin_write_transaction()?;
+    store.validate_provider_edit_token(&provider_id, Some(&revision_token))?;
+    let config = store.provider_capability_config(&provider_id)?;
+    if let Some(record) = capabilities {
+        store.save_provider_capabilities(
+            &config,
+            &crate::ai::capacity::CapabilityRecord {
+                context_window: record.context_window,
+                input_limit: record.input_limit,
+                output_limit: record.output_limit,
+                reasoning_in_output: record.reasoning_in_output,
+                source: record.source,
+                reference: record.reference,
+                verified_at: record.verified_at,
+                expires_at: record.expires_at,
+            },
+        )?;
+    } else {
+        store.connection.execute(
+            "DELETE FROM ai_provider_capabilities WHERE provider_id=?1",
+            [&provider_id],
+        )?;
+    }
+    if let Some(transaction) = transaction {
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
+pub fn get_provider_capabilities(provider_id: String) -> Result<Option<ProviderCapabilitiesDto>> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    let config = store.provider_capability_config(&provider_id)?;
+    Ok(store
+        .provider_capabilities(&config)?
+        .map(|record| ProviderCapabilitiesDto {
+            context_window: record.context_window,
+            input_limit: record.input_limit,
+            output_limit: record.output_limit,
+            reasoning_in_output: record.reasoning_in_output,
+            source: record.source,
+            reference: record.reference,
+            verified_at: record.verified_at,
+            expires_at: record.expires_at,
+        }))
+}
+
+pub struct ProviderRequestDiagnosticDto {
+    pub request_id: String,
+    pub execution_id: String,
+    pub run_id: Option<String>,
+    pub provider_id: String,
+    pub model: String,
+    pub status: String,
+    pub error_kind: Option<String>,
+    pub started_at: i64,
+    pub attempt: Option<i64>,
+    pub attempt_status: Option<String>,
+    pub trigger: Option<String>,
+    pub budget_json: Option<String>,
+    pub usage_json: Option<String>,
+}
+
+pub fn list_provider_request_diagnostics(
+    provider_id: String,
+) -> Result<Vec<ProviderRequestDiagnosticDto>> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    let mut statement = store.connection.prepare("SELECT r.id,r.provider_id,r.model,r.status,r.error_kind,r.started_at,a.attempt,a.trigger,a.budget_json,a.usage_json,r.execution_id,r.run_id,a.status FROM ai_request_diagnostics r LEFT JOIN ai_request_attempts a ON a.request_id=r.id WHERE r.id IN (SELECT id FROM ai_request_diagnostics WHERE provider_id=?1 ORDER BY started_at DESC,id DESC LIMIT 100) ORDER BY r.started_at DESC,r.id DESC,a.attempt")?;
+    Ok(statement
+        .query_map([provider_id], |row| {
+            Ok(ProviderRequestDiagnosticDto {
+                request_id: row.get(0)?,
+                provider_id: row.get(1)?,
+                model: row.get(2)?,
+                status: row.get(3)?,
+                error_kind: row.get(4)?,
+                started_at: row.get(5)?,
+                attempt: row.get(6)?,
+                trigger: row.get(7)?,
+                budget_json: row.get(8)?,
+                usage_json: row.get(9)?,
+                execution_id: row.get(10)?,
+                run_id: row.get(11)?,
+                attempt_status: row.get(12)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+pub struct ContextBudgetPreferencesDto {
+    pub trigger_percent: Option<i64>,
+    pub history_target: Option<i64>,
+    pub tool_result_limit: Option<i64>,
+}
+
+pub fn get_context_budget_preferences() -> Result<ContextBudgetPreferencesDto> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    let settings = store.context_budget_settings()?;
+    Ok(ContextBudgetPreferencesDto {
+        trigger_percent: settings.trigger_percent,
+        history_target: settings.history_target,
+        tool_result_limit: settings.tool_result_limit,
+    })
+}
+
+pub fn save_context_budget_preferences(preferences: ContextBudgetPreferencesDto) -> Result<()> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    store.save_context_budget_settings(crate::ai::capacity::ContextBudgetSettings {
+        trigger_percent: preferences.trigger_percent,
+        history_target: preferences.history_target,
+        tool_result_limit: preferences.tool_result_limit,
+    })
+}
+
+pub fn local_credential_installation() -> Result<Option<String>> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    if store.provider_keys_sealed()? {
+        Ok(Some(store.local_vault_installation()?))
+    } else {
+        Ok(None)
+    }
+}
+
+pub fn restore_local_credentials(
+    installation: String,
+    protected_revision: i64,
+    key: Vec<u8>,
+) -> Result<()> {
+    let store = Store::open(&crate::config::AppConfig::load()?.database_path)?;
+    let master = key
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("local_credentials_key_invalid"))?;
+    store.restore_local_credentials(&installation, protected_revision, master)?;
+    crate::knowledge::background_query::wake(&store.path)
+}
+
 /// Get active AI provider info
 pub fn get_ai_provider() -> Result<Option<String>> {
     let config = crate::config::AppConfig::load()?;
@@ -133,8 +285,11 @@ pub fn save_ai_provider_config(provider: AiProviderConfigDto) -> Result<String> 
     } else {
         Some(provider.id.trim())
     };
-    // 输出上限/上下文窗口不再来自设置：运行时按模型族系统默认，保存时
-    // 恒置 NULL（历史值只在旧库里躺着，不再生效）。温度仍保留用户输入。
+    crate::ai::capacity::RequestCapacity::resolve(
+        &provider.model,
+        provider.context_window,
+        provider.max_tokens,
+    )?;
     let tx = rusqlite::Transaction::new_unchecked(
         &store.connection,
         rusqlite::TransactionBehavior::Immediate,
@@ -150,12 +305,9 @@ pub fn save_ai_provider_config(provider: AiProviderConfigDto) -> Result<String> 
         provider.model.trim(),
         provider.api_key.trim(),
         provider.temperature,
-        None,
+        provider.max_tokens,
     )?;
-    store.connection.execute(
-        "UPDATE ai_provider_configs SET context_window=NULL WHERE id=?1",
-        rusqlite::params![saved],
-    )?;
+    store.save_provider_capacity(&saved, provider.context_window, provider.max_tokens)?;
     tx.commit()?;
     Ok(saved)
 }

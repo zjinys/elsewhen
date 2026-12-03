@@ -1,6 +1,4 @@
-//! P4c follow-up — automatic re-snapshot scheduling: durable request rows,
-//! nonce rotation, request-id binding, watermark re-seeding, and the
-//! fail-closed rules. Fixture mirrors `gc/tests.rs`.
+//! Recovery uses the durable export: restart, generations, receipt fences and enrollment isolation.
 
 use crate::storage::Store;
 use crate::storage::sync::{BeginExport, ReplicaIdentity};
@@ -147,221 +145,48 @@ impl Db {
 }
 
 #[test]
-fn claim_only_for_flagged_active_members_and_is_idempotent() {
+fn recovery_export_is_durable_and_immediately_resumable_without_a_request_table() {
     let a = Db::new("a");
     let b = Db::new("b");
     pair(&a, &b);
-
-    // Not flagged → nothing.
-    assert!(a.store.claim_sync_resnapshot("b").unwrap().is_none());
-    // Self and unknown devices → nothing.
-    a.flag("a");
-    assert!(a.store.claim_sync_resnapshot("a").unwrap().is_none());
-    a.flag("ghost");
-    assert!(a.store.claim_sync_resnapshot("ghost").unwrap().is_none());
-
-    a.flag("b");
-    let claim = a
-        .store
-        .claim_sync_resnapshot("b")
-        .unwrap()
-        .expect("flagged active member claims");
-    assert_eq!(claim.member_device_id, "b");
-    assert_eq!(claim.snapshot_id, "resnap-b-1");
-
-    // Idempotent while no export row exists: same claim again.
-    let again = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    assert_eq!(again.snapshot_id, "resnap-b-1");
-}
-
-#[test]
-fn in_flight_export_blocks_new_claims_until_finished() {
-    let a = Db::new("a");
-    let b = Db::new("b");
-    pair(&a, &b);
-    a.capture_n("cap", 5);
-    a.flag("b");
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-
-    // A building export keeps the claim: no rotation, no second delivery.
-    assert!(matches!(
-        a.store
-            .begin_snapshot_export(&claim.snapshot_id, "b", 1)
-            .unwrap(),
-        BeginExport::Begun
-    ));
-    assert!(a.store.claim_sync_resnapshot("b").unwrap().is_none());
-    assert_eq!(a.export_watermark(&claim.snapshot_id), 5);
-
-    // An uncached legacy attempt cannot guarantee identical bytes. Rotate it;
-    // cached interrupted uploads have separate coverage in snapshot_resume.
-    a.store.abort_snapshot_export(&claim.snapshot_id).unwrap();
-    let retry = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    assert_eq!(retry.snapshot_id, "resnap-b-2");
-}
-
-#[test]
-fn stalled_building_export_is_aborted_by_claim_so_the_request_can_resume() {
-    let a = Db::new("a");
-    let b = Db::new("b");
-    pair(&a, &b);
-    a.capture_n("cap", 5);
-    a.flag("b");
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    a.store
-        .begin_snapshot_export(&claim.snapshot_id, "b", 1)
-        .unwrap();
-    assert!(a.store.claim_sync_resnapshot("b").unwrap().is_none());
-
-    // Progress keeps a healthy transfer alive across ticks.
-    a.store
-        .mark_snapshot_blob_progress(&claim.snapshot_id, 3)
-        .unwrap();
-    assert!(a.store.claim_sync_resnapshot("b").unwrap().is_none());
-
-    // Backdate the progress stamp past the stall threshold: the export is now
-    // dead (receiver never acked, blob chunks expired on the relay). Claim must
-    // abort it and pick a new request because this legacy upload has no cache.
-    a.store
-        .connection
-        .execute(
-            "UPDATE sync_snapshot_exports SET progress_at=? WHERE id=?",
-            rusqlite::params![
-                chrono::Utc::now().timestamp_millis() - 36 * 60 * 1000,
-                claim.snapshot_id
-            ],
-        )
-        .unwrap();
-    // A legacy partial upload has no stable cache, so abort and rotate in the
-    // same pass rather than mixing a newer view into already sent chunks.
-    let retry = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    assert_ne!(retry.snapshot_id, claim.snapshot_id);
-    // No old uploaded prefix may be spliced into the new database view.
-    let resumed = a
-        .store
-        .begin_snapshot_export(&retry.snapshot_id, "b", 1)
-        .unwrap();
-    assert!(
-        matches!(resumed, BeginExport::Begun),
-        "uncached export must get a new request, got {resumed:?}"
-    );
-    assert_eq!(
-        a.export_state(&retry.snapshot_id).unwrap(),
-        "building",
-        "a fresh request builds without reusing the old prefix"
-    );
-    // The next claim sees a fresh in-flight export again.
-    assert!(a.store.claim_sync_resnapshot("b").unwrap().is_none());
-}
-
-#[test]
-fn fresh_exports_without_progress_stamp_are_not_aborted() {
-    let a = Db::new("a");
-    let b = Db::new("b");
-    pair(&a, &b);
-    a.capture_n("cap", 5);
-    a.flag("b");
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    a.store
-        .begin_snapshot_export(&claim.snapshot_id, "b", 1)
-        .unwrap();
-    // A legacy row with progress_at=0 (never stamped, e.g. pre-migration) is
-    // treated as "unknown", not as "stalled since the epoch".
-    a.store
-        .connection
-        .execute(
-            "UPDATE sync_snapshot_exports SET progress_at=0 WHERE id=?",
-            [claim.snapshot_id.as_str()],
-        )
-        .unwrap();
-    assert!(a.store.claim_sync_resnapshot("b").unwrap().is_none());
-    assert_eq!(a.export_state(&claim.snapshot_id).unwrap(), "building");
-}
-
-#[test]
-fn begin_export_rejects_ids_that_do_not_match_the_current_request() {
-    let a = Db::new("a");
-    let b = Db::new("b");
-    pair(&a, &b);
-    a.flag("b");
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-
-    // A stale id from an earlier/foreign request is refused: an old transfer
-    // can never satisfy the current request.
-    let err = a
-        .store
-        .begin_snapshot_export("resnap-b-99", "b", 1)
-        .unwrap_err();
-    assert!(
-        err.to_string().contains("resnapshot_request_mismatch"),
-        "unexpected: {err}"
-    );
-    assert!(matches!(
-        a.store
-            .begin_snapshot_export(&claim.snapshot_id, "b", 1)
-            .unwrap(),
-        BeginExport::Begun
-    ));
-}
-
-#[test]
-fn finish_completes_only_the_current_acknowledged_request_and_reseeds_watermark() {
-    let a = Db::new("a");
-    let b = Db::new("b");
-    pair(&a, &b);
+    assert!(a.store.claim_sync_resnapshot("b", 1).unwrap().is_none());
     a.capture_n("pre", 7);
     a.flag("b");
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    assert!(matches!(
-        a.store
-            .begin_snapshot_export(&claim.snapshot_id, "b", 1)
-            .unwrap(),
-        BeginExport::Begun
-    ));
-    assert_eq!(a.export_watermark(&claim.snapshot_id), 7);
-    a.capture_n("post", 3); // live frontier now 10, above the build watermark
-
-    // Not acknowledged yet: finish is a no-op, the flag stays.
-    assert_eq!(a.store.finish_sync_resnapshot_requests().unwrap(), 0);
-    assert!(a.flagged("b"));
-
-    // Acknowledge the export exactly as the receipt path does (peer, id,
-    // end-wire hash); the export pins the build-time watermark (7).
-    a.mark_export_ready(&claim.snapshot_id);
-    a.store
-        .acknowledge_snapshot_export(
-            "b",
-            &claim.snapshot_id,
-            &format!("snapshot-end:{}", claim.snapshot_id),
-            &a.end_wire_hash(&claim.snapshot_id),
+    let first = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    assert_eq!(
+        a.export_state(&first.snapshot_id).as_deref(),
+        Some("building")
+    );
+    assert_eq!(a.export_watermark(&first.snapshot_id), 7);
+    let reopened = Store::open(&a.store.path).unwrap();
+    let resumed = reopened.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    assert_eq!(first.snapshot_id, resumed.snapshot_id);
+    let absent: bool = a
+        .store
+        .connection
+        .query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM sqlite_master WHERE name='sync_resnapshot_requests')",
+            [],
+            |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(a.store.finish_sync_resnapshot_requests().unwrap(), 1);
-    assert!(!a.flagged("b"), "flag cleared on completion");
-    assert_eq!(
-        a.watermark("b"),
-        Some(7),
-        "watermark re-seeded at build-time frontier, not 0 and not live"
-    );
-    // Request row is gone; second finish is a no-op.
-    assert_eq!(a.store.finish_sync_resnapshot_requests().unwrap(), 0);
+    assert!(absent);
 }
 
 #[test]
-fn reflag_rotates_request_so_an_old_ack_cannot_satisfy_the_new_one() {
+fn uncached_source_change_rotates_export_and_old_receipt_cannot_clear_new_recovery() {
     let a = Db::new("a");
     let b = Db::new("b");
     pair(&a, &b);
-    a.capture_n("cap", 3);
     a.flag("b");
-    let first = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    assert!(matches!(
-        a.store
-            .begin_snapshot_export(&first.snapshot_id, "b", 1)
-            .unwrap(),
-        BeginExport::Begun
-    ));
-    // Old export completes with its build-time watermark (3)...
+    let first = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    a.capture_n("changed", 2);
+    let second = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    assert_ne!(first.snapshot_id, second.snapshot_id);
+    assert_eq!(
+        a.export_state(&first.snapshot_id).as_deref(),
+        Some("aborted")
+    );
     a.mark_export_ready(&first.snapshot_id);
     a.store
         .acknowledge_snapshot_export(
@@ -371,38 +196,156 @@ fn reflag_rotates_request_so_an_old_ack_cannot_satisfy_the_new_one() {
             &a.end_wire_hash(&first.snapshot_id),
         )
         .unwrap();
-    assert_eq!(a.store.finish_sync_resnapshot_requests().unwrap(), 1);
-
-    // ...then the member lags again: a NEW request with a NEW id.
-    a.flag("b");
-    let second = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    assert_ne!(first.snapshot_id, second.snapshot_id);
-    assert_eq!(second.snapshot_id, "resnap-b-2");
-    // The already-acknowledged old export must not satisfy the new request.
-    assert_eq!(a.store.finish_sync_resnapshot_requests().unwrap(), 0);
-    assert!(a.flagged("b"), "new request still open");
+    assert!(a.flagged("b"));
+    assert!(
+        a.store
+            .begin_snapshot_export(&first.snapshot_id, "b", 1)
+            .unwrap_err()
+            .to_string()
+            .contains("recovery_transfer_mismatch")
+    );
+    a.mark_export_ready(&second.snapshot_id);
+    a.store
+        .acknowledge_snapshot_export(
+            "b",
+            &second.snapshot_id,
+            &format!("snapshot-end:{}", second.snapshot_id),
+            &a.end_wire_hash(&second.snapshot_id),
+        )
+        .unwrap();
+    assert!(!a.flagged("b"));
+    assert_eq!(a.watermark("b"), Some(2));
+    assert!(matches!(
+        a.store
+            .begin_snapshot_export("next-enrollment", "b", 1)
+            .unwrap(),
+        BeginExport::Begun
+    ));
 }
 
 #[test]
-fn resnapshot_states_report_pending_flagged_members_read_only() {
+fn recovery_ready_waits_for_receipt_and_state_comes_from_the_export() {
     let a = Db::new("a");
     let b = Db::new("b");
-    let c = Db::new("c");
     pair(&a, &b);
-    pair(&a, &c);
-    assert!(a.store.sync_resnapshot_states().unwrap().is_empty());
-    a.flag("c");
     a.flag("b");
-    let claim = a.store.claim_sync_resnapshot("b").unwrap().unwrap();
-    a.store
-        .begin_snapshot_export(&claim.snapshot_id, "b", 1)
-        .unwrap();
+    let claim = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    a.mark_export_ready(&claim.snapshot_id);
+    assert!(a.store.claim_sync_resnapshot("b", 1).unwrap().is_none());
     let states = a.store.sync_resnapshot_states().unwrap();
-    assert_eq!(states.len(), 2);
-    let b_state = states.iter().find(|s| s.member_device_id == "b").unwrap();
-    assert_eq!(b_state.snapshot_id.as_deref(), Some("resnap-b-1"));
-    assert_eq!(b_state.export_state.as_deref(), Some("building"));
-    let c_state = states.iter().find(|s| s.member_device_id == "c").unwrap();
-    assert_eq!(c_state.snapshot_id, None);
-    assert_eq!(c_state.export_state, None);
+    assert_eq!(states.len(), 1);
+    assert_eq!(
+        states[0].snapshot_id.as_deref(),
+        Some(claim.snapshot_id.as_str())
+    );
+    assert_eq!(states[0].export_state.as_deref(), Some("ready"));
+}
+
+#[test]
+fn stalled_uncached_export_is_replaced_and_never_uses_an_old_prefix() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    a.flag("b");
+    let first = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    a.store
+        .mark_snapshot_blob_progress(&first.snapshot_id, 3)
+        .unwrap();
+    a.store
+        .connection
+        .execute(
+            "UPDATE sync_snapshot_exports SET progress_at=1 WHERE id=?1",
+            [&first.snapshot_id],
+        )
+        .unwrap();
+    let next = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    assert_ne!(first.snapshot_id, next.snapshot_id);
+    assert_eq!(
+        a.export_state(&first.snapshot_id).as_deref(),
+        Some("aborted")
+    );
+    let index: i64 = a
+        .store
+        .connection
+        .query_row(
+            "SELECT blob_index FROM sync_snapshot_exports WHERE id=?1",
+            [&next.snapshot_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(index, 0);
+}
+
+#[test]
+fn ongoing_enrollment_is_not_competed_by_a_recovery_export() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    a.store.begin_snapshot_export("enrollment", "b", 1).unwrap();
+    a.flag("b");
+    assert!(a.store.claim_sync_resnapshot("b", 1).unwrap().is_none());
+    assert_eq!(a.export_state("enrollment").as_deref(), Some("building"));
+}
+
+#[test]
+fn recovery_never_claims_self_unknown_or_revoked_members() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    for member in ["a", "ghost"] {
+        a.flag(member);
+        assert!(a.store.claim_sync_resnapshot(member, 1).unwrap().is_none());
+    }
+    a.flag("b");
+    a.store
+        .connection
+        .execute("UPDATE sync_members SET active=0 WHERE device_id='b'", [])
+        .unwrap();
+    assert!(a.store.claim_sync_resnapshot("b", 1).unwrap().is_none());
+}
+
+#[test]
+fn acknowledged_export_does_not_satisfy_a_later_recovery_generation() {
+    let a = Db::new("a");
+    let b = Db::new("b");
+    pair(&a, &b);
+    a.capture_n("pre", 7);
+    a.flag("b");
+    let first = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    a.capture_n("post", 3);
+    a.mark_export_ready(&first.snapshot_id);
+    a.store
+        .acknowledge_snapshot_export(
+            "b",
+            &first.snapshot_id,
+            &format!("snapshot-end:{}", first.snapshot_id),
+            &a.end_wire_hash(&first.snapshot_id),
+        )
+        .unwrap();
+    assert_eq!(a.watermark("b"), Some(7));
+    assert!(!a.flagged("b"));
+    a.flag("b");
+    // Even before the next tick prepares a recovery, a duplicate old ack
+    // cannot erase the newly detected history gap.
+    a.store
+        .acknowledge_snapshot_export(
+            "b",
+            &first.snapshot_id,
+            &format!("snapshot-end:{}", first.snapshot_id),
+            &a.end_wire_hash(&first.snapshot_id),
+        )
+        .unwrap();
+    assert!(a.flagged("b"));
+    let second = a.store.claim_sync_resnapshot("b", 1).unwrap().unwrap();
+    assert_ne!(first.snapshot_id, second.snapshot_id);
+    a.store
+        .acknowledge_snapshot_export(
+            "b",
+            &first.snapshot_id,
+            &format!("snapshot-end:{}", first.snapshot_id),
+            &a.end_wire_hash(&first.snapshot_id),
+        )
+        .unwrap();
+    assert!(a.flagged("b"));
+    assert_eq!(a.watermark("b"), Some(7));
 }

@@ -153,9 +153,12 @@ void _m3DirtyTabTests() {
     await tester.pumpAndSettle();
     await insertText(tester, '中键未保存');
 
-    // 中键点 tab 标题（chip 内 12.5px，区别于页面大标题 26px）
-    final chipTitle = find.byWidgetPredicate(
-      (w) => w is Text && w.data == '测试页面' && w.style?.fontSize == 12.5,
+    // 中键点 tab 标题（位于顶部 TabsArea 内，不依赖具体字号，区别于详情页大标题）
+    final chipTitle = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == 'TabsArea',
+      ),
+      matching: find.text('测试页面'),
     );
     expect(chipTitle, findsOneWidget);
     await tester.tap(chipTitle, buttons: kMiddleMouseButton);

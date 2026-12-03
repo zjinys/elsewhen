@@ -69,24 +69,18 @@ void main() {
     final metadata = (await api.getAiProviderConfig())!;
     expect(metadata.apiKey, '');
     expect(metadata.baseUrl, 'https://synthetic.invalid/v1');
-    await expectLater(
-      api.saveAiProviderConfig(
-        provider: edited(
-          metadata,
-          url: 'https://other.invalid',
-          key: 'replacement',
-        ),
+    await api.saveAiProviderConfig(
+      provider: edited(
+        metadata,
+        url: 'https://other.invalid',
+        key: 'replacement',
       ),
-      throwsA(anything),
     );
-    expect(
-      (await api.getAiProviderConfig())?.baseUrl,
-      'https://synthetic.invalid/v1',
-    );
-    await repo.recordEvent('while local key is locked');
-    final paused = await api.triggerAnalysis();
-    expect(paused, isA<api.AnalysisTriggerResult_Processed>());
-    expect((paused as api.AnalysisTriggerResult_Processed).count, 0);
+    final offlineEdit = (await api.getAiProviderConfig())!;
+    expect(offlineEdit.baseUrl, 'https://other.invalid');
+    expect(offlineEdit.apiKey, '');
+    expect((await api.getLocalSyncState()).state, 'locked');
+    await repo.recordEvent('while sync is locked');
     await controller.unlock();
     expect(controller.error, isNull);
     expect(controller.state?.state, 'local_ready');
@@ -96,7 +90,7 @@ void main() {
     );
     await api.saveAiProviderConfig(
       provider: edited(
-        metadata,
+        offlineEdit,
         url: 'https://new-config.invalid',
         key: 'NEW_SYNTHETIC_KEY',
       ),
@@ -128,7 +122,10 @@ void main() {
     await controller.lock();
     storage.values.remove('elsewhen.sync.revision.v1.$installation');
     await controller.unlock();
-    expect(resolveNotice(controller.error, AppLocalizationsZh()), contains('受保护的修订记录'));
+    expect(
+      resolveNotice(controller.error, AppLocalizationsZh()),
+      contains('受保护的修订记录'),
+    );
     expect((await api.getLocalSyncState()).state, 'locked');
     expect((await repo.listEvents()).length, 2);
     expect(

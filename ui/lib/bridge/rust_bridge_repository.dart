@@ -39,6 +39,25 @@ part 'rust_bridge_parts/plans.dart';
 
 /// Rust bridge implementation of storage repository
 class RustBridgeRepository implements StorageRepository {
+  Future<Todo?> getDiscussionTodo(String pageId) async {
+    final dto = await api.getDiscussionTodo(pageId: pageId);
+    return dto == null ? null : Todo.fromDto(dto);
+  }
+
+  Future<String> recordTodoResult(
+    String id,
+    String text,
+    String key, {
+    String? correctsEventId,
+  }) => api.recordTodoResult(
+    id: id,
+    text: text,
+    idempotencyKey: key,
+    correctsEventId: correctsEventId,
+  );
+
+  Future<String> getTodoResults(String id) => api.getTodoResults(id: id);
+
   final String? databasePath;
 
   /// 是否启动周期性后台 worker（分析排空 + 知识消化）。
@@ -57,6 +76,16 @@ class RustBridgeRepository implements StorageRepository {
     null,
   );
   bool _initialized = false;
+
+  bool get supportsChatBackgroundTasks => _initialized && !_disposed;
+  Future<List<api.ChatBackgroundTaskDto>> listChatBackgroundTasks() =>
+      api.listChatBackgroundTasks();
+  Future<void> cancelChatBackgroundTask(String taskId) =>
+      api.cancelChatBackgroundTask(taskId: taskId);
+  Future<void> acknowledgeChatBackgroundTask(String taskId) =>
+      api.acknowledgeChatBackgroundTask(taskId: taskId);
+  Future<void> retryChatBackgroundTask(String taskId) =>
+      api.retryChatBackgroundTask(taskId: taskId);
 
   Future<api.UiLanguagePreferenceDto> getUiLanguagePreference() =>
       api.getUiLanguagePreference();
@@ -157,6 +186,8 @@ class RustBridgeRepository implements StorageRepository {
   /// 习惯问候插入/回答后递增，驱动主对话消息重查。
   final ValueNotifier<int> habitNudgeRevision = ValueNotifier(0);
   final ValueNotifier<int> digestInsightRevision = ValueNotifier(0);
+  final ValueNotifier<int> ruleReviewRevision = ValueNotifier(0);
+  final ValueNotifier<int> periodReviewRevision = ValueNotifier(0);
 
   /// 未处理习惯问候数（侧边栏「对话」未读点）。
   final ValueNotifier<int> pendingHabitNudges = ValueNotifier(0);
@@ -224,6 +255,29 @@ class RustBridgeRepository implements StorageRepository {
     }
     _initialized = true;
     // Missing/locked native keys pause sync work, not local storage or browsing.
+    try {
+      final installation = await api.localCredentialInstallation();
+      if (installation != null) {
+        final key = await localSync.keys.load(installation);
+        try {
+          final revision = await localSync.keys.readRevision(installation);
+          final bytes = key.copyBytesForRust();
+          try {
+            await api.restoreLocalCredentials(
+              installation: installation,
+              protectedRevision: revision,
+              key: bytes,
+            );
+          } finally {
+            bytes.fillRange(0, bytes.length, 0);
+          }
+        } finally {
+          key.dispose();
+        }
+      }
+    } catch (_) {
+      debugPrint('Local credential restore unavailable');
+    }
     await localSync.restoreIfConfigured();
     if (!runBackgroundWorker) return;
     // Resume durable work after process restart. The timer also covers retry
@@ -420,6 +474,13 @@ class RustBridgeRepository implements StorageRepository {
   Future<void> dismissDeviation(String reportId, int index) =>
       api.dismissDeviation(reportId: reportId, index: index);
 
+  Future<api.ReviewScheduleSettingsDto> getReviewScheduleSettings() =>
+      api.getReviewScheduleSettings();
+
+  Future<api.ReviewScheduleSettingsDto> setReviewScheduleSettings(
+    api.ReviewScheduleSettingsDto settings,
+  ) => api.setReviewScheduleSettings(settings: settings);
+
   Future<api.DailyReviewResult> generateDailyReview(String date) =>
       api.generateDailyReview(date: date);
 
@@ -522,7 +583,13 @@ class RustBridgeRepository implements StorageRepository {
 
   @override
   Future<api.AnalysisTriggerResult> triggerAnalysis() async {
-    return await api.triggerAnalysis();
+    final result = await api.triggerAnalysis();
+    if (!_disposed &&
+        result is api.AnalysisTriggerResult_Processed &&
+        result.ruleReviewChanged) {
+      ruleReviewRevision.value++;
+    }
+    return result;
   }
 
   /// Schedule analysis without making input persistence wait for the network.
@@ -543,6 +610,7 @@ class RustBridgeRepository implements StorageRepository {
   /// （发现列表页订阅刷新）。
   final ValueNotifier<int> scoutUnreadCount = ValueNotifier(0);
   final ValueNotifier<int> scoutRevision = ValueNotifier(0);
+  final ValueNotifier<int> scoutBriefRevision = ValueNotifier(0);
 
   final ValueNotifier<List<api.DueReminderDto>> dueReminders =
       ValueNotifier<List<api.DueReminderDto>>(const []);
@@ -619,14 +687,10 @@ class RustBridgeRepository implements StorageRepository {
   Future<String> generateReply(
     String conversationId, {
     String? providerType,
-    String? memoryType,
-    int? memoryWindowSize,
   }) async {
     return await api.generateReply(
       conversationId: conversationId,
       providerType: providerType,
-      memoryType: memoryType,
-      memoryWindowSize: memoryWindowSize,
     );
   }
 
@@ -738,6 +802,42 @@ class RustBridgeRepository implements StorageRepository {
     return _fromConversationDto(dto);
   }
 
+  /// 页面列表元数据（sidebar 专用，放在类体内支持测试 Fake 覆写）。
+  Future<List<WikiPageMeta>> listWikiPageMetas({int? limit}) async {
+    final dtos = await api.listWikiPageMetas(limit: limit);
+    return dtos.map(WikiPageMeta.fromDto).toList();
+  }
+
+  /// 列出已归档知识页元数据（不受主列表 500 条限制，排除已拒绝负知识与派生页）。
+  Future<List<WikiPageMeta>> listArchivedWikiPages({
+    String? query,
+    int? offset,
+    int? limit,
+  }) async {
+    final dtos = await api.listArchivedWikiPages(
+      query: query,
+      offset: offset,
+      limit: limit,
+    );
+    return dtos.map(WikiPageMeta.fromDto).toList();
+  }
+
+  /// 归档知识页：退隐出常规列表、AI 召回与依赖检查，保留正文与来源，可随时恢复。
+  Future<WikiPage> archiveWikiPage({required String slug}) async {
+    final dto = await api.archiveWikiPage(slug: slug);
+    return WikiPage.fromDto(dto);
+  }
+
+  /// 取消归档并恢复知识页为活跃状态（负知识 `opinion='reject'` 禁止经此恢复）。
+  Future<WikiPage> unarchiveWikiPage({required String slug}) async {
+    final dto = await api.unarchiveWikiPage(slug: slug);
+    return WikiPage.fromDto(dto);
+  }
+
+  /// 删除知识页（同步库先捕获 deleted 变更再物理删除；不存在返回 false，放在类体内支持测试 Fake 覆写）。
+  Future<bool> deleteWikiPage({required String slug}) =>
+      api.deleteWikiPage(slug: slug);
+
   /// 获取（不存在则创建）目标专属讨论会话；目标页内 AI 讨论走该会话
   /// 待审提议 / 决策回执列表。放在类体内（不放 extension）：
   /// 测试 fake 需覆写它们来拦截 ChatProposalReviewButton 的探测调用。
@@ -751,56 +851,43 @@ class RustBridgeRepository implements StorageRepository {
     limit: limit,
   );
 
-  Future<String> listPersonalMemories(
-    String filterJson, {
-    int offset = 0,
-    int limit = 30,
-  }) => api.listPersonalMemories(
-    filterJson: filterJson,
-    offset: offset,
-    limit: limit,
+  Future<String> getPersonalMemory() => api.getPersonalMemory();
+
+  Future<void> editPersonalMemory(String revision, String content) =>
+      api.editPersonalMemory(expectedRevision: revision, content: content);
+
+  Future<void> forgetPersonalMemory(String revision, String paragraphId) =>
+      api.forgetPersonalMemory(
+        expectedRevision: revision,
+        paragraphId: paragraphId,
+      );
+
+  Future<void> restorePersonalMemory(String revision, String paragraphId) =>
+      api.restorePersonalMemory(
+        expectedRevision: revision,
+        paragraphId: paragraphId,
+      );
+  Future<String> readEpisodicHistory(
+    String target,
+    String conversation,
+    String message,
+    String version,
+    int start,
+  ) => api.readEpisodicHistory(
+    targetConversationId: target,
+    conversationId: conversation,
+    anchorMessageId: message,
+    expectedSourceVersion: version,
+    startChar: start,
   );
 
-  Future<String> getPersonalMemoryDetail(String claimId) =>
-      api.getPersonalMemoryDetail(claimId: claimId);
-
-  Future<void> editPersonalMemory(
-    String claimId,
-    int version,
-    String content,
-  ) => api.editPersonalMemory(
-    claimId: claimId,
-    expectedVersion: version,
-    content: content,
+  Future<String> getMessageMemoryUsage(
+    String conversationId,
+    String messageId,
+  ) => api.getMessageMemoryUsage(
+    conversationId: conversationId,
+    messageId: messageId,
   );
-
-  Future<api.PlanningProfileDto> getPersonalMemoryProfile() =>
-      api.getPlanningProfile();
-
-  Future<void> savePersonalMemoryProfile(api.PlanningProfileDto profile) =>
-      api.savePlanningProfile(profile: profile);
-
-  Future<api.ChatProposalDto> preparePersonalMemoryAction({
-    required String claimId,
-    required int expectedVersion,
-    required String detailToken,
-    required String argsJson,
-  }) => api.preparePersonalMemoryAction(
-    claimId: claimId,
-    expectedVersion: expectedVersion,
-    detailToken: detailToken,
-    argsJson: argsJson,
-  );
-
-  Future<api.ChatDecisionDto> decidePersonalMemoryAction(
-    api.ChatReviewRequest request, {
-    required bool accept,
-  }) => api.decidePersonalMemoryAction(request: request, accept: accept);
-
-  Future<String> inspectPersonalMemoryMaintenance(String conversationId) =>
-      api.inspectPersonalMemoryMaintenance(conversationId: conversationId);
-
-  Future<List<api.GoalDto>> listMemoryLinkGoals() => api.listActiveGoals();
 
   Future<List<api.ChatDecisionDto>> listChatDecisions(
     String? conversationId, {
@@ -932,6 +1019,38 @@ final digestInsightRevisionProvider = Provider<int>((ref) {
   final repo = ref.watch(storageRepositoryProvider);
   if (repo is! RustBridgeRepository) return 0;
   final revision = repo.digestInsightRevision;
+  void onChange() => ref.invalidateSelf();
+  revision.addListener(onChange);
+  ref.onDispose(() => revision.removeListener(onChange));
+  return revision.value;
+});
+
+/// Scout 对话提醒修订号：轮询完成并可能写入新提醒消息时递增，驱动消息列表刷新。
+final scoutBriefRevisionProvider = Provider<int>((ref) {
+  final repo = ref.watch(storageRepositoryProvider);
+  if (repo is! RustBridgeRepository) return 0;
+  final revision = repo.scoutBriefRevision;
+  void onChange() => ref.invalidateSelf();
+  revision.addListener(onChange);
+  ref.onDispose(() => revision.removeListener(onChange));
+  return revision.value;
+});
+
+/// 周期回顾卡片修订号：后台投递新回顾卡后递增，驱动主对话流即时刷新。
+final periodReviewRevisionProvider = Provider<int>((ref) {
+  final repo = ref.watch(storageRepositoryProvider);
+  if (repo is! RustBridgeRepository) return 0;
+  final revision = repo.periodReviewRevision;
+  void onChange() => ref.invalidateSelf();
+  revision.addListener(onChange);
+  ref.onDispose(() => revision.removeListener(onChange));
+  return revision.value;
+});
+
+final ruleReviewRevisionProvider = Provider<int>((ref) {
+  final repo = ref.watch(storageRepositoryProvider);
+  if (repo is! RustBridgeRepository) return 0;
+  final revision = repo.ruleReviewRevision;
   void onChange() => ref.invalidateSelf();
   revision.addListener(onChange);
   ref.onDispose(() => revision.removeListener(onChange));

@@ -1,85 +1,20 @@
 {
+  "narrativeMemoryRevision": "记忆版本",
+  "narrativeMemoryParagraphs": "使用段落",
+  "narrativeMemoryForgotten": "已忘记的内容",
+  "narrativeMemoryRestore": "恢复使用",
+  "narrativeMemoryHelp": "AI 根据你的自述自动整理。临时信息到期后退出当前记忆，历史原文仍可查；稳定偏好和人工编辑不会因时间自动删除。你可以随时纠正或主动忘记。",
+  "narrativeMemoryEmpty": "记忆会随着交流逐渐形成。你也可以直接写下希望 AI 了解的情况。",
+  "narrativeMemoryEdit": "编辑记忆",
+  "narrativeMemoryProtected": "你修改的段落将受到保护，AI 不会自动覆盖。",
+  "narrativeMemoryForget": "忘记这段",
+  "narrativeMemorySources": "来源与更新",
+  "narrativeMemoryCoverage": "这是整理后的个人记忆，不是完整聊天历史。每轮实际使用范围可在回答的记忆使用记录中查看。",
+  "narrativeMemoryManual": "你编辑的内容",
   "@@locale": "zh",
   "appTitle": "Elsewhen",
   "memoryManager": "记忆",
-  "memoryBackList": "返回记忆列表",
-  "memoryMore": "更多记忆操作",
-  "memoryStatus": "记忆状态",
-  "memoryKind": "记忆类型",
-  "memoryManagerHelp": "查看 AI 的记忆、来源和适用范围。修改需核对审阅卡后生效。",
-  "memorySearchHint": "搜索标题、主体或关系",
-  "memoryAll": "全部",
-  "memoryMain": "主对话",
-  "memoryWiki": "知识页讨论",
-  "memoryGoal": "目标讨论",
-  "memoryPending": "待确认",
-  "memoryActive": "已确认",
-  "memoryConflicted": "存在冲突",
-  "memorySuperseded": "已被替代",
-  "memoryDismissed": "已否定",
-  "memoryDeleted": "已删除",
-  "memoryExcluded": "已排除",
-  "memoryIncluded": "未排除",
-  "memorySemantic": "事实记忆",
-  "memoryProcedural": "做法与偏好",
-  "memoryReference": "仅作参考",
-  "memoryConversation": "所属会话",
-  "memoryPersonal": "个人通用",
-  "memoryCurrent": "来源有效",
-  "memoryStale": "来源已变化",
-  "memoryUnavailable": "当前不可用",
-  "memoryUnassessed": "尚未核查证据",
-  "memorySupported": "证据支持",
-  "memoryContradicted": "证据不支持",
-  "memoryInsufficient": "证据不足",
-  "memoryPin": "固定",
-  "memoryUnpin": "取消固定",
-  "memoryExclude": "排除自动使用",
-  "memoryInclude": "恢复自动使用",
-  "memorySalience": "显著性",
-  "memoryLow": "低",
-  "memoryNormal": "普通",
-  "memoryHigh": "高",
-  "memoryConfirm": "确认记忆",
-  "memoryDismiss": "否定记忆",
-  "memoryRestore": "恢复为候选",
-  "memoryConflict": "标记冲突",
-  "memorySupersede": "由新记忆替代",
-  "memoryLinkGoal": "关联目标",
-  "memoryUnlinkGoal": "解除关联",
-  "memoryGoalReason": "说明这条记忆如何适用于该目标",
-  "memoryNoGoals": "暂无可关联的活跃目标",
-  "memoryNoReplacement": "没有符合条件的替代记忆",
-  "memoryChooseReplacement": "选择同会话、同主体关系的新记忆",
-  "memoryEmpty": "没有符合条件的记忆",
-  "memoryEmptyHelp": "请调整搜索词或筛选条件，再查看记忆。",
-  "memoryNoSaved": "尚未创建记忆",
-  "memoryNoSavedHelp": "这里显示已创建的记忆条目，不会自动列出旧聊天或知识页。目前可在对话中请 AI 基于已保存且有来源的知识页提出记忆候选；创建候选不等于确认或允许自动使用。",
-  "memorySelect": "选择一条记忆查看内容",
-  "memorySources": "来源依据",
-  "memoryNoContent": "该版本正文当前不可展示；已删除、否定或正文版本已变化。",
-  "memoryTruncated": "这里只展示部分内容。",
-  "memoryNoSources": "没有可展示的来源摘录",
-  "memorySourceHidden": "来源已变化或条目已停用，摘录不展示。",
-  "memoryDecisions": "最近 20 条人工决定",
-  "memoryNoDecisions": "暂无人工决定",
-  "memoryNoLinks": "暂未关联目标",
-  "memoryScope": "适用范围",
-  "memoryVersion": "版本",
-  "memoryOwnerUnavailable": "所属会话当前不可用，可查看记录；恢复会话后才能审阅修改。",
   "memoryReviewTitle": "核对记忆修改",
-  "memoryReviewHelp": "批准仅应用本次展示的操作和版本。确认、显著性与目标关联都不授予执行权限。",
-  "memoryApprove": "批准修改",
-  "memoryReviewFailed": "修改未完成，请关闭后刷新详情重新审阅。",
-  "memoryDeleteHelp": "删除会停用此记忆并保留人工决定，原始事件与知识页仍保留。",
-  "memoryMaintenance": "检查维护线索",
-  "memoryMaintenanceHelp": "检查此会话可见的最新至多 200 条未删除记忆。重复与断链仅供人工判断，不会自动合并或删除。",
-  "memoryScanned": "已检查条目",
-  "memoryExactDuplicates": "相同正文组",
-  "memorySharedSources": "共享来源组",
-  "memoryNearDuplicates": "词面相近线索",
-  "memoryBrokenSources": "来源变化或不可用",
-  "memoryItems": "条记忆",
   "initializationFailed": "初始化失败",
   "initializationError": "初始化失败：{error}",
   "@initializationError": {
@@ -127,18 +62,11 @@
   "rules": "规则",
   "security": "安全",
   "aiProviders": "AI 提供商",
-  "memoryStrategy": "记忆策略",
   "prompts": "提示词",
-  "memorySaved": "记忆策略已保存",
-  "strategyType": "策略类型",
-  "simpleMemory": "简单记忆 (最近 N 条)",
-  "slidingWindowMemory": "滑动窗口 (Token 限制)",
-  "maximumMessages": "最大消息数",
-  "memoryBudget": "对话记忆预算（可选）",
-  "memoryBudgetHint": "留空按 Provider 上下文窗口推算",
   "themeMode": "主题模式",
   "themeColors": "主题配色",
   "lightTheme": "浅色",
+  "softDarkTheme": "柔暗（护眼）",
   "darkTheme": "深色",
   "amberTheme": "琥珀",
   "indigoTheme": "靛蓝",
@@ -191,7 +119,12 @@
   "apiKeyHintExisting": "留空保持当前密钥不变",
   "chooseFromVault": "从密钥库选择",
   "contextWindow": "上下文窗口（token）",
-  "contextWindowHint": "留空使用保守默认值；中转可填写实测上限",
+  "contextBudgetSettings": "上下文整理",
+  "contextBudgetTrigger": "自动整理触发比例（%）",
+  "contextHistoryTarget": "整理后历史目标（token）",
+  "contextToolLimit": "单次工具结果上限（token）",
+  "contextBudgetHelp": "留空使用自动策略。历史目标仅在整理后生效，不是持续历史或费用上限。工具上限过低可能使查询无法完成。",
+  "contextWindowHint": "留空时按模型取默认值，未知模型使用 32,768。可填写渠道实测上限。",
   "maximumOutput": "输出上限（token）",
   "optional": "可选",
   "selectSecretFirst": "请先选择一个密钥",
@@ -563,6 +496,9 @@
       }
     }
   },
+  "ruleAlwaysCheck": "每次给出建议时核验这条规则",
+  "ruleEvidenceGap": "规则核验有缺口",
+  "ruleEvidenceStale": "规则依据已失效",
   "unverifiedDraft": "未核验草稿 · 不代表操作成功或引用有效",
   "toolRunning": "进行中",
   "toolUncertainNoRetry": "结果待核实；不会自动重做",
@@ -2003,9 +1939,40 @@
   "wikiReadingSettings": "阅读设置",
   "wikiReadingSettingsHelp": "正文阅读设置（字体 / 字号 / 行距）",
   "wikiEditContent": "编辑正文",
-  "wikiDeletePage": "删除页面",
-  "wikiDeleteQuestion": "删除页面？",
-  "wikiDeleteHelp": "「{title}」将被删除，修订历史随之清除，且不可恢复。其他设备同步后同样删除；它们与此页冲突的离线编辑会保留为冲突候选。",
+  "wikiDeletePage": "永久删除",
+  "wikiDeleteQuestion": "永久删除页面？",
+  "wikiDeleteHelp": "「{title}」及其修订历史、附属派生内容将被永久删除，且不可恢复。其他设备同步后同样删除；它们与此页冲突的离线编辑会保留为冲突候选。",
+  "wikiArchivePage": "归档",
+  "wikiUnarchivePage": "取消归档",
+  "wikiArchiveQuestion": "归档此知识页？",
+  "wikiArchiveHelp": "归档后「{title}」将从常规列表、AI 召回与自动整理中退隐；正文、修订历史与来源证据会完整保留，可在侧栏「已归档」中随时查看或恢复。",
+  "@wikiArchiveHelp": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiArchivedBanner": "此页已归档，不参与 AI 召回与自动整理，可随时恢复为活跃状态。",
+  "wikiRejectedArchivedBanner": "此页已被丢弃为负知识，仅作只读归档保留。",
+  "wikiArchivedSuccess": "已归档「{title}」",
+  "@wikiArchivedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiUnarchivedSuccess": "已取消归档「{title}」",
+  "@wikiUnarchivedSuccess": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "archivedWikiPages": "已归档页面",
+  "noArchivedWikiPages": "暂无已归档页面",
   "errorWikiPageChanged": "页面已更新，请重新加载或确认覆盖。",
   "errorWikiMaterialReadonly": "素材原文只读，无法编辑正文。",
   "errorWikiContentRequired": "正文不能为空。",
@@ -3642,7 +3609,7 @@
   "l6TheRosterIncludesHandoffProofWithout363f4": "名册未变更加工设备却携带移交证明。",
   "l6UnlockThisDeviceSSyncKeyse19a6": "本机同步密钥已锁定，请先解锁后再操作。",
   "l6ThisDeviceSSyncIdentityIs5c640": "本机尚未准备同步身份。",
-  "l6TransferThisDeviceSAiAnalysis9e01d": "该设备当前负责 AI 分析，必须先移交职责才能撤销。",
+  "l6TransferThisDeviceSAiAnalysis9e01d": "主设备固定负责 AI 加工，不能撤销。",
   "l6AnotherDeviceUpdatedTheRosterRefreshb7381": "名册刚被其他设备更新，请刷新后重新审阅撤销。",
   "l6OnlyTheDatasetOwnerCanRevoke2ce42": "只有 owner 设备才能撤销成员。",
   "l6ThisDeviceSAccessHasAlreadyb76c9": "该设备已被撤销。",
@@ -4357,6 +4324,47 @@
   "scoutDiscover": "发现线索",
   "scoutStudies": "跟进研究",
   "scoutActivityLog": "原始动态",
+  "scoutWeekly": "周报",
+  "scoutWeeklyEmpty": "还没有周报。每周一 08:00 后，本机同步完上一整周的动态才会生成。",
+  "scoutWeeklyTotals": "这一周 {findings} 条动态，{bucketed} 条可按赛道归类",
+  "@scoutWeeklyTotals": {
+    "placeholders": {
+      "findings": {
+        "type": "int"
+      },
+      "bucketed": {
+        "type": "int"
+      }
+    }
+  },
+  "scoutWeeklyCounts": "本周 {current} 个条目有动态 · 上周 {previous} 个",
+  "@scoutWeeklyCounts": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "previous": {
+        "type": "int"
+      }
+    }
+  },
+  "scoutWeeklyHeating": "升温",
+  "scoutWeeklyCooling": "降温",
+  "scoutWeeklyFlat": "无明显变化",
+  "scoutWeeklyGenerated": "升温／降温判断由 AI 根据下面列出的动态归纳，只覆盖当前监控范围，不代表整个市场。",
+  "scoutWeeklyPending": "判断还在生成，先显示统计。",
+  "scoutWeeklyUnavailable": "这一周没能生成判断，只显示统计。",
+  "scoutWeeklyNotComparable": "上一周的本机数据不完整，这一周不作升温或降温判断。",
+  "scoutWeeklyNoTracks": "这一周没有两条以上动态落在同一赛道，无可比较的赛道。",
+  "scoutWeeklyCoverage": "未覆盖：{text}",
+  "@scoutWeeklyCoverage": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "promptScoutWeeklyContract": "情报周报固定契约",
   "scoutSearchProducts": "搜索产品、用途或关键词",
   "scoutNoProducts": "暂无产品观察，下一轮成功采集后开始积累趋势。",
   "scoutStudy": "加入研究",
@@ -4367,6 +4375,7 @@
   "scoutWindow": "趋势与采样",
   "scoutPriceUnknown": "收费信息待核实",
   "scoutAffiliateConfirmed": "Affiliate · 可申请推广返佣",
+  "scoutAffiliateAlertTitle": "发现新的推广返佣",
   "scoutAffiliateUnknown": "Affiliate 暂未确认",
   "scoutAffiliateUnavailable": "官网明确关闭或不提供 Affiliate",
   "scoutAffiliateStale": "Affiliate 证据待重新核实",
@@ -4576,5 +4585,252 @@
       }
     }
   },
-  "syncLastRound": "最近一轮本机同步已运行"
+  "syncLastRound": "最近一轮本机同步已运行",
+  "textTranslate": "翻译",
+  "textTranslating": "翻译中…",
+  "textShowOriginal": "查看原文",
+  "textShowTranslation": "查看译文",
+  "textMachineTranslation": "AI 译文",
+  "wikiStatsTitle": "知识库规模",
+  "wikiStatsPages": "{count} 页",
+  "@wikiStatsPages": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsDerivatives": "派生 {count}",
+  "@wikiStatsDerivatives": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsArchived": "已归档 {count}",
+  "@wikiStatsArchived": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsIncubating": "孵化中 {count}",
+  "@wikiStatsIncubating": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsCompactChars": "约 {count} 万字",
+  "@wikiStatsCompactChars": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsExactChars": "{count} 字",
+  "@wikiStatsExactChars": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiStatsPartitionTitle": "分区占比",
+  "wikiStatsKindTitle": "类型分布",
+  "wikiStatsOtherKinds": "其他",
+  "wikiStatsExpand": "展开统计图表",
+  "wikiStatsCollapse": "收起统计图表",
+  "wikiTranslateChinese": "译为中文",
+  "wikiTranslateEnglish": "译为英语",
+  "wikiTranslateCompare": "双语对照",
+  "wikiTranslateOriginal": "原文",
+  "reviewScheduleSettingsTitle": "周期回顾推送",
+  "reminders": "提醒",
+  "reviewScheduleSettingsSubtitle": "开启后，后台会在设定时间后按最新已完成窗口生成回顾并主动发到主对话流，对照你的活跃目标复盘实际记录与待办（空窗静默跳过）。",
+  "reviewScheduleDaily": "日回顾",
+  "reviewScheduleWeekly": "周回顾",
+  "reviewScheduleMonthly": "月回顾",
+  "reviewScheduleTriggerTime": "触发时间",
+  "reviewScheduleDayUnit": "{day} 日",
+  "@reviewScheduleDayUnit": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewScheduleHourUnit": "{hour} 时",
+  "@reviewScheduleHourUnit": {
+    "placeholders": {
+      "hour": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewScheduleMinuteUnit": "{minute} 分",
+  "@reviewScheduleMinuteUnit": {
+    "placeholders": {
+      "minute": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewScheduleWeekdayMon": "周一",
+  "reviewScheduleWeekdayTue": "周二",
+  "reviewScheduleWeekdayWed": "周三",
+  "reviewScheduleWeekdayThu": "周四",
+  "reviewScheduleWeekdayFri": "周五",
+  "reviewScheduleWeekdaySat": "周六",
+  "reviewScheduleWeekdaySun": "周日",
+  "reviewScheduleSaved": "已保存周期回顾设置",
+  "reviewScheduleSaveFailed": "保存周期回顾设置失败",
+  "reviewScheduleUnavailable": "当前运行环境不支持周期回顾设置。",
+  "reviewCardDayBadge": "日回顾",
+  "reviewCardWeekBadge": "周回顾",
+  "reviewCardMonthBadge": "月回顾",
+  "reviewCardStatsSummary": "{events} 条记录 · 完成 {todos} 项待办",
+  "@reviewCardStatsSummary": {
+    "placeholders": {
+      "events": {
+        "type": "int"
+      },
+      "todos": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewCardGoalSection": "对照你的目标",
+  "reviewCardNoActiveGoals": "当前暂无活跃目标，只整理这段时间的实际记录与待办进展。",
+  "reviewCardOffGoalLabel": "目标之外",
+  "reviewCardStatusOnTrack": "稳步推进",
+  "reviewCardStatusSlow": "推进偏慢",
+  "reviewCardStatusOffTrack": "存在偏离",
+  "reviewCardStatusStalled": "暂时停滞",
+  "reviewCardStatusNoEvidence": "暂未涉及",
+  "reviewCardNextStepLabel": "下一步：",
+  "reviewCardAddTodo": "记为待办",
+  "reviewCardTodoAdded": "已加入待办清单",
+  "reviewCardOpenGoal": "去目标页",
+  "memoryUsageTitle": "本轮上下文使用记录",
+  "memoryUsageHelp": "记录来自各次模型请求的预算选择。纳入请求不代表模型理解或引用；状态不明不能视为已发送。身份和版本为摘要，不复制原文。",
+  "memoryUsageUnavailable": "这条消息没有可用的使用记录，不能据此判断当时没有使用历史或记忆。",
+  "memoryUsageTruncated": "记录展示有截断，不能视为完整清单。",
+  "memoryUsageIncluded": "已纳入",
+  "memoryUsageOmitted": "已裁剪",
+  "memoryUsageResponse": "已收到响应",
+  "memoryUsageNotSent": "本地拒绝，未发送",
+  "memoryUsageUnknown": "传输结果不明",
+  "taskResults": "记录与查看结果",
+  "taskResultHint": "写下实际做法、观察到的结果或踩坑。可在任务进行中记录，不必填写完整复盘。",
+  "taskResultReported": "用户报告的执行结果，未经外部验证；后台会自动整理有价值的经验。",
+  "taskResultSaved": "结果已保存",
+  "taskReference": "参考知识",
+  "taskDeleted": "原任务已删除，讨论记录保留",
+  "taskDiscussionUnavailable": "任务或页面暂不可用，请等待同步或重新打开",
+  "taskResultPending": "后台整理中",
+  "taskResultNoOutput": "暂无可复用知识产出",
+  "taskResultFailed": "后台整理暂未完成，将按队列策略重试",
+  "taskResultCorrect": "更正这条结果",
+  "taskResultCorrection": "正在补充更正：旧记录会保留，旧结论停止作为有效依据。",
+  "taskResultCorrected": "已有更正，请查看后续记录",
+  "taskResultReview": "知识建议待审阅",
+  "taskResultOrganized": "已有关联知识或待审建议",
+  "taskResultDiscard": "当前结果尚未保存，关闭会丢弃输入。确定关闭？",
+  "pageKindWorkItem": "任务讨论",
+  "taskHistory": "讨论历史",
+  "taskCurrent": "返回待办",
+  "taskLiveState": "当前任务状态（正文中的旧状态仅为历史记录）",
+  "historyOriginalTitle": "历史对话原文",
+  "historyOriginalHelp": "以下为局部原文，保留说话者与回复关系；过去讨论不代表当前认可。",
+  "historyOriginalMore": "继续读取这条消息",
+  "historyOriginalUnavailable": "来源已变化或不可读，请让助手重新检索。",
+  "historyOriginalUser": "用户",
+  "historyOriginalAssistant": "助手",
+  "scoutAcceptThemes": "采用主题建议",
+  "scoutCollectionLimits": "每产品每天最多 4 次，间隔 30 秒；每次最多 256 KiB，保留 8000 字符。仅覆盖所选页面，失败也计入预算。",
+  "scoutCollectionHistory": "本机采集记录与覆盖范围",
+  "scoutCollectionHistoryUnavailable": "采集记录暂不可用，仍可粘贴原文。",
+  "scoutCommercialFacts": "从原文确认价格或评价（可选）",
+  "scoutCommercialFactsHelp": "只记录原文明示字段并附准确引文。标价不代表成交，评价不是销量；未知周期保留未知。",
+  "scoutFactQuote": "依据引文（原文逐字片段）",
+  "scoutPriceAmount": "金额（十进制，不含货币符号）",
+  "scoutPriceCurrency": "币种（如 USD、CNY）",
+  "scoutBillingUnknown": "收费周期未知",
+  "scoutBillingFree": "免费",
+  "scoutBillingOnce": "一次性",
+  "scoutBillingMonth": "每月",
+  "scoutBillingYear": "每年",
+  "scoutBillingUsage": "按用量",
+  "scoutReviewRating": "评分（0–5，可留空）",
+  "scoutEvidenceOriginalId": "平台原始评价/条目 ID（可选）",
+  "scoutFactsInvalid": "请核对金额、币种或评分，并提供至少 8 字符的原文引文。",
+  "scoutCaptureComplete": "已抓取所选页面",
+  "scoutCapturePartial": "已截断，仅覆盖部分正文",
+  "scoutCaptureFailed": "采集失败，可粘贴原文",
+  "scoutCaptureLimited": "已达采集限额，请稍后再试",
+  "scoutCaptureRunning": "正在采集",
+  "scoutCapturedExcerpt": "用户选取的来源摘录",
+  "scoutReuseCapture": "使用已保存正文",
+  "scoutReviseEvidence": "修订证据",
+  "scoutEvidenceRevised": "已修订摘录；原版本保留在研究历史中。",
+  "scoutReviewRatingScale": "评分（可选，0–{maximum}）",
+  "@scoutReviewRatingScale": {
+    "placeholders": {
+      "maximum": {
+        "type": "String"
+      }
+    }
+  },
+  "scoutCollectReviews": "批量采集 App Store 评价",
+  "scoutReviewsHelp": "按国家/地区读取最近评价，每页最多 50 条、最多 10 页；与单页采集共用每日 4 次及 30 秒间隔。仅代表该地区近期样本，不代表全部评价或独立买家。选择后加入研究，每项保留最多 500 字符，研究最多 20 项。",
+  "scoutReviewCountry": "国家/地区代码（如 us、cn）",
+  "scoutReviewCountryInvalid": "请输入两个小写英文字母的地区代码。",
+  "scoutReviewsFirstPage": "读取最新一页",
+  "scoutReviewsNextPage": "读取下一页（先加入或取消所选）",
+  "scoutReviewsSelectAvailable": "选择可加入的评价（最多 20 项）",
+  "scoutReviewsAddSelected": "加入所选评价",
+  "scoutReviewPage": "第 {page} 页",
+  "scoutReviewSkipped": "跳过无效或重复条目：{count}",
+  "scoutReviewWait": "下次可请求时间：{time}",
+  "@scoutReviewPage": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "@scoutReviewSkipped": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "@scoutReviewWait": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "wikiReadingMinutes": "约 {minutes} 分钟阅读",
+  "@wikiReadingMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "wikiLessThanOneMinute": "不足 1 分钟",
+  "wikiOutline": "目录",
+  "wikiNoHeadings": "暂无小节标题",
+  "wikiBackToTop": "回到顶部",
+  "wikiEndOfArticle": "全文完",
+"baiduSearchDescription": "百度千帆网页搜索，需要 API Key",
+"baiduSearchKeyHint": "在 qianfan.cloud.baidu.com 获取千帆 API Key"
 }

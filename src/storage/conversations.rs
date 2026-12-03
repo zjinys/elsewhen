@@ -560,7 +560,7 @@ impl Store {
         // assistant 归入当前 user turn」旧规则；回答消息按 parent 归到同一轮。
         let mut nudge_turns = std::collections::HashMap::<String, usize>::new();
         for (position, message) in messages.into_iter().enumerate() {
-            let answer_turn = (message.role == "assistant")
+            let answer_turn = (message.role == "assistant" && message.kind != "background_result")
                 .then(|| {
                     replies
                         .get(&message.id)
@@ -604,10 +604,38 @@ impl Store {
     ) -> Result<Store> {
         let mut store = Store::open(&self.path)?;
         store.provider_master = self.provider_master;
-        let messages = store.context_for_input(conversation_id, input_message_id)?;
+        let mut messages = store.context_for_input(conversation_id, input_message_id)?;
+        let context_basis_hash = super::chat_runs::context_basis_hash(&messages)?;
+        // A failed/cancelled run is disposable provider context. Remove only
+        // that turn; earlier durable history remains available to normal
+        // budget fitting, which can prune it if needed.
+        if let Some(snapshot) = store.context_snapshot(conversation_id)? {
+            let failed = serde_json::from_str::<serde_json::Value>(&snapshot.state_json)
+                .ok()
+                .and_then(|state| {
+                    state["last_status"]
+                        .as_str()
+                        .map(|s| matches!(s, "failed" | "cancelled"))
+                })
+                .unwrap_or(false);
+            if failed {
+                if let Some(boundary) = snapshot.boundary_message_id.as_deref()
+                    && boundary != input_message_id
+                    && let Some(start) = messages.iter().position(|message| message.id == boundary)
+                {
+                    let end = messages[start + 1..]
+                        .iter()
+                        .position(|message| message.role == "user")
+                        .map(|offset| start + 1 + offset)
+                        .unwrap_or(messages.len());
+                    messages.drain(start..end);
+                }
+            }
+        }
         store.conversation_snapshot = Some(super::ConversationSnapshot {
             conversation_id: conversation_id.to_owned(),
             input_message_id: input_message_id.to_owned(),
+            context_basis_hash: Some(context_basis_hash),
             messages: messages.into(),
         });
         Ok(store)
@@ -650,17 +678,12 @@ impl Store {
     /// 时间线连排（回复提交时刻晚于第二条输入的提交时刻）。AI 因果序仍走
     /// [`Self::list_messages`]（同步时钟序），本函数只服务 UI。
     pub fn list_messages_for_display(&self, conversation_id: &str) -> Result<Vec<MessageSummary>> {
-        if let Some(snapshot) = &self.conversation_snapshot {
-            if snapshot.conversation_id == conversation_id {
-                return Ok(snapshot.messages.to_vec());
-            }
-        }
         let mut statement = self.connection.prepare(
             "SELECT m.id, m.conversation_id, m.parent_message_id, m.role, m.content, m.created_at, l.input_message_id, m.kind, m.ref
          FROM messages m
              LEFT JOIN sync_message_order s ON s.message_id=m.id
              LEFT JOIN message_response_links l ON l.message_id=m.id
-             LEFT JOIN sync_message_order si ON si.message_id=l.input_message_id
+             LEFT JOIN sync_message_order si ON si.message_id=l.input_message_id AND m.kind<>'background_result'
          WHERE m.conversation_id = ?1
          ORDER BY COALESCE(si.logical_clock, s.logical_clock, 0),
              CASE WHEN m.role = 'assistant' THEN 1 ELSE 0 END,

@@ -1,4 +1,4 @@
-//! S03 lifecycle — GC watermarks, catch-up windows, and re-snapshot state.
+//! S03 lifecycle — application watermarks and missing-history recovery.
 //!
 //! The design Note (`2026-09-30-multi-device-sync.md` §5) splits delivery into
 //! three distinct confirmations; this module implements the third one:
@@ -17,8 +17,7 @@
 //!   The owner retains received remote history for downstream delivery. A member row
 //!   missing from `sync_member_state` counts as 0 — a lagging device ALWAYS
 //!   holds back GC (`MIN(...) FILTER` never excludes NULL / missing rows).
-//! * A member whose `confirmed_sequence` falls behind
-//!   `(head_gc_floor - SYNC_GC_CATCH_UP_WINDOW)` is flagged
+//! * A member whose `confirmed_sequence` is below the pruned history floor is flagged
 //!   `needs_resnapshot = 1`. While ANY active member is flagged, GC makes no
 //!   progress at all: old offline ops are never silently dropped; a re-snapshot
 //!   is arranged instead.
@@ -37,10 +36,6 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{OptionalExtension, params};
 
 use crate::storage::Store;
-
-/// How far below the head GC floor a member may lag before it is considered
-/// too far behind for incremental catch-up and flips to `needs_resnapshot`.
-const SYNC_GC_CATCH_UP_WINDOW: i64 = 256;
 
 /// Minimum number of newest applied local operations retained regardless of
 /// member confirmations — a very recent local capture is never trimmed.
@@ -69,19 +64,15 @@ impl Store {
         confirmed_sequence: i64,
     ) -> Result<()> {
         ensure!(confirmed_sequence > 0, "sync_gc_watermark_invalid");
-        let identity = self.sync_identity()?.context("sync_not_initialized")?;
         let floor = self.sync_local_gc_floor()?;
-        let needs: bool = confirmed_sequence < floor.saturating_sub(SYNC_GC_CATCH_UP_WINDOW);
         self.connection.execute(
             "INSERT INTO sync_member_state(device_id,confirmed_sequence,needs_resnapshot)
-             VALUES(?1,?2,?3)
+             VALUES(?1,?2,?2 < ?3)
              ON CONFLICT(device_id) DO UPDATE SET
                confirmed_sequence = MAX(confirmed_sequence, excluded.confirmed_sequence),
-               needs_resnapshot = MAX(needs_resnapshot, excluded.needs_resnapshot)",
-            params![member_device_id, confirmed_sequence, needs as i64],
+               needs_resnapshot = MAX(needs_resnapshot, MAX(confirmed_sequence, excluded.confirmed_sequence) < ?3)",
+            params![member_device_id, confirmed_sequence, floor],
         )?;
-        // self-watermark: the local device trivially applies its own stream.
-        let _ = identity;
         Ok(())
     }
 
@@ -143,16 +134,13 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
 
         let current_floor = self.sync_local_gc_floor()?;
-        let threshold = current_floor.saturating_sub(SYNC_GC_CATCH_UP_WINDOW);
 
-        // Flag any member that has fallen too far behind. Recompute against the
-        // CURRENT floor every pass (a stored needs_resnapshot computed under an
-        // older, lower floor may be stale, but a member now beyond the window
-        // must be flagged regardless of its stored flag).
+        // A snapshot is necessary as soon as confirmed history was pruned.
+        // There is no additional catch-up window below the actual history floor.
         let mut resnapshot_pending = Vec::new();
         for (device_id, confirmed, flagged, never_confirmed) in &members {
             // 从没确认过的设备不标记也不纳入 pending（见上方查询注释）。
-            let needs = !*never_confirmed && (*flagged || *confirmed < threshold);
+            let needs = !*never_confirmed && (*flagged || *confirmed < current_floor);
             if needs && !*flagged {
                 self.connection.execute(
                     "INSERT INTO sync_member_state(device_id,confirmed_sequence,needs_resnapshot)
@@ -291,13 +279,14 @@ impl Store {
     ) -> Result<()> {
         let identity = self.sync_identity()?.context("sync_not_initialized")?;
         let watermark = frontiers.get(&identity.stream_id).copied().unwrap_or(0);
+        let floor = self.sync_local_gc_floor()?;
         self.connection.execute(
             "INSERT INTO sync_member_state(device_id,confirmed_sequence,needs_resnapshot)
-             VALUES(?1,?2,0)
+             VALUES(?1,?2,?2 < ?3)
              ON CONFLICT(device_id) DO UPDATE SET
                confirmed_sequence = MAX(confirmed_sequence, excluded.confirmed_sequence),
-               needs_resnapshot = 0",
-            params![member_device_id, watermark],
+               needs_resnapshot = MAX(confirmed_sequence, excluded.confirmed_sequence) < ?3",
+            params![member_device_id, watermark, floor],
         )?;
         Ok(())
     }

@@ -10,7 +10,6 @@
 //! 本模块：确定性合并、校验、索引与导出。LLM 只提供"提议"，本模块按规则落地。
 
 use crate::ai::memory::ContextMessage;
-use crate::ai::provider::{AiProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider};
 
 use crate::storage::{EventRecord, Store, WikiPage};
 use anyhow::{Context, Result};
@@ -41,12 +40,13 @@ pub const WIKI_KINDS: &[&str] = &[
     // 正文追加必须走单事务 append_wiki_page_content，不走读-改-写乐观锁路径
     // （评审已通过，见 notes/proposed/product/2026-10-19-notepad-memo-pages.md §8）。
     "memo",
+    "work_item",
 ];
 
 /// AI 消化（digest）可写的 kind。memo 被明确排除：它是人类专属的
 /// 记事本，digest 的整篇覆盖写回不能碰（评审 D1）。
 pub fn validate_digest_kind(kind: &str) -> bool {
-    WIKI_KINDS.contains(&kind) && kind != "memo"
+    WIKI_KINDS.contains(&kind) && !matches!(kind, "memo" | "work_item")
 }
 
 /// 认知推微生成时要导航的页面类型（镜像四透镜的取材范围）
@@ -309,18 +309,12 @@ fn redirect_synonym_creates(
 
 #[cfg(not(test))]
 fn call_provider(store: &Store, system: &str, user: &str, max_tokens: u32) -> Result<String> {
-    let ai_config = store
+    let mut ai_config = store
         .active_ai_provider_config()?
         .context("没有可用的 AI Provider 配置，请先 `elsewhen settings` 配置")?;
-    let provider_config = OpenAiCompatibleConfig {
-        base_url: ai_config.base_url,
-        api_key: ai_config.api_key,
-        model: ai_config.model,
-        temperature: 0.3,
-        max_tokens: Some(max_tokens),
-        context_window: None,
-    };
-    let provider = OpenAiCompatibleProvider::new(provider_config)?;
+    ai_config.temperature = 0.3;
+    let provider =
+        crate::ai::provider::configured_provider(store, &ai_config, Some(max_tokens as usize))?;
     provider
         .generate_reply(vec![
             ContextMessage::new("system", system.to_string()),
@@ -351,3 +345,5 @@ pub use tweet_import::*;
 #[cfg(test)]
 #[path = "wiki_tests/mod.rs"]
 mod tests;
+
+pub(crate) mod tags;

@@ -31,21 +31,38 @@ pub struct KnowledgeCitation {
 /// 依据校验）；**按需读取**（get_wiki_page 工具、用户显式 @wiki 引用、
 /// 派生稿采用核对）豁免——用户显式意志高于孵化状态。
 pub fn participating(page: &WikiPage) -> bool {
-    page.status != "archived"
-        && (page.kind != "source" && page.kind != "note"
+    page.kind != "work_item"
+        && !page.tags.iter().any(|t| t.starts_with("work-item-id:"))
+        && page.status != "archived"
+        && (page.kind != "source" && page.kind != "note" && page.kind != "query_result"
             || page.opinion.as_deref() == Some("endorse"))
 }
 
 /// 同谓词的 SQL 形态（`alias` 为 wiki_pages 的表别名或表名）。
 pub(crate) fn sql_participating(alias: &str) -> String {
     format!(
-        "({alias}.status<>'archived' AND ({alias}.kind NOT IN ('source','note') \
+        "({alias}.kind<>'work_item' AND NOT EXISTS(SELECT 1 FROM json_each({alias}.tags) t WHERE t.value LIKE 'work-item-id:%') AND {alias}.status<>'archived' AND ({alias}.kind NOT IN ('source','note','query_result') \
          OR {alias}.opinion='endorse'))"
     )
 }
 
 pub(crate) fn shorten(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
+}
+
+pub(crate) fn explicit_read_receipt(message: &ContextMessage) -> bool {
+    message.role == "tool"
+        || message.role == "system"
+            && [
+                "工具「search_knowledge_base」执行结果：",
+                "工具「get_wiki_page」执行结果：",
+                "工具「synthesize_knowledge」执行结果：",
+                "Result of tool \"search_knowledge_base\": ",
+                "Result of tool \"get_wiki_page\": ",
+                "Result of tool \"synthesize_knowledge\": ",
+            ]
+            .iter()
+            .any(|prefix| message.content.starts_with(prefix))
 }
 
 /// 挂载摘要：AI 产出的 summary 优先（截到 240 字符上限内），空则退回
@@ -259,10 +276,16 @@ pub fn select_knowledge(
 /// 词法索引给出的候选页；索引不可用时是 None。索引出错不算检索失败：只在
 /// 本次运行里提示一次（不带细节——错误文本可能含查询词的编码），细节走
 /// 调试日志。
-fn indexed_candidates(store: &Store, terms: &[String]) -> Option<Vec<WikiPage>> {
+fn indexed_candidates(
+    store: &Store,
+    terms: &[String],
+    active_query: bool,
+    offset: usize,
+) -> Option<Vec<WikiPage>> {
     use std::sync::atomic::{AtomicBool, Ordering};
     static REPORTED: AtomicBool = AtomicBool::new(false);
-    match store.wiki_search_candidates(terms) {
+    match store.wiki_search_candidates_page(terms, active_query, offset) {
+        Ok(Some(pages)) if pages.is_empty() && offset == 0 => None,
         Ok(pages) => pages,
         Err(error) => {
             if !REPORTED.swap(true, Ordering::Relaxed) {
@@ -280,6 +303,15 @@ fn indexed_candidates(store: &Store, terms: &[String]) -> Option<Vec<WikiPage>> 
 /// （主题文本计 4、正文计 1）取前 80。词法索引（`storage/wiki/search.rs`）给出
 /// 同样的候选；它不可用时走这里。
 pub(crate) fn scan_candidates(store: &Store, terms: &[String]) -> Result<Vec<WikiPage>> {
+    scan_candidates_scoped(store, terms, false, 0)
+}
+
+fn scan_candidates_scoped(
+    store: &Store,
+    terms: &[String],
+    active_query: bool,
+    offset: usize,
+) -> Result<Vec<WikiPage>> {
     let prominent = "lower(title||' '||tags||' '||COALESCE((SELECT applicable_when FROM knowledge_metadata WHERE page_id=wiki_pages.id),''))";
     let predicates=terms.iter().enumerate().map(|(i,_)|format!("instr(lower(title||' '||tags||' '||summary||' '||content_md||' '||COALESCE((SELECT applicable_when FROM knowledge_metadata WHERE page_id=wiki_pages.id),'')),?{})>0",i+1)).collect::<Vec<_>>().join(" OR ");
     let score = terms
@@ -294,9 +326,14 @@ pub(crate) fn scan_candidates(store: &Store, terms: &[String]) -> Result<Vec<Wik
         .collect::<Vec<_>>()
         .join("+");
     let sql = format!(
-        "SELECT {} FROM wiki_pages WHERE status!='archived' AND (kind NOT IN ('source','note') OR opinion='endorse')
-        AND ({predicates}) ORDER BY ({score}) DESC,last_seen_at DESC,id LIMIT 80",
-        crate::storage::WIKI_PAGE_COLS
+        "SELECT {} FROM wiki_pages WHERE {eligible}
+        AND ({predicates}) ORDER BY ({score}) DESC,last_seen_at DESC,id LIMIT 80 OFFSET {offset}",
+        crate::storage::WIKI_PAGE_COLS,
+        eligible = if active_query {
+            "(status<>'archived' AND COALESCE(opinion,'')<>'reject')".to_string()
+        } else {
+            sql_participating("wiki_pages")
+        }
     );
     Ok(store
         .connection
@@ -313,17 +350,49 @@ pub(crate) fn scan_candidates(store: &Store, terms: &[String]) -> Result<Vec<Wik
 /// 能覆盖更多页。其余调用方始终拿到 1000 字符的原文词窗，不会把生成摘要
 /// 当成原文摘录。
 fn select_hits(store: &Store, query: &str, search: bool, budget: usize) -> Result<Vec<SearchHit>> {
+    select_hits_bounded(store, query, search, budget.min(12000), 12, 6)
+}
+
+/// Internal discovery batch for summary scheduling. This larger collection is
+/// never a provider result; summary serialization has its own token boundary.
+pub(crate) fn select_summary_candidate_page(
+    store: &Store,
+    query: &str,
+    offset: usize,
+) -> Result<(Vec<SearchHit>, bool)> {
+    select_hit_page(store, query, true, 80, offset)
+}
+
+fn select_hits_bounded(
+    store: &Store,
+    query: &str,
+    search: bool,
+    budget: usize,
+    ranked_limit: usize,
+    result_limit: usize,
+) -> Result<Vec<SearchHit>> {
+    let (hits, _) = select_hit_page(store, query, search, ranked_limit, 0)?;
+    fit(hits.into_iter(), budget, result_limit)
+}
+
+fn select_hit_page(
+    store: &Store,
+    query: &str,
+    search: bool,
+    ranked_limit: usize,
+    offset: usize,
+) -> Result<(Vec<SearchHit>, bool)> {
     let terms = query_terms(query);
-    if terms.is_empty() || budget < 300 {
-        return Ok(vec![]);
+    if terms.is_empty() {
+        return Ok((vec![], false));
     }
-    let budget = budget.min(12000);
     // 候选页优先由词法索引给出（与扫描同语义、同顺序）；索引还没追平、有词项
     // 无法表达、或索引这一步出了任何错，都回落到在全部正文上扫描。
-    let pages = match indexed_candidates(store, &terms) {
+    let pages = match indexed_candidates(store, &terms, search, offset) {
         Some(pages) => pages,
-        None => scan_candidates(store, &terms)?,
+        None => scan_candidates_scoped(store, &terms, search, offset)?,
     };
+    let more = pages.len() == 80;
     let mut ranked = Vec::new();
     for page in pages {
         let metadata = store.knowledge_metadata(&page.slug)?;
@@ -345,7 +414,12 @@ fn select_hits(store: &Store, query: &str, search: bool, budget: usize) -> Resul
         }
         // Applicability is returned with each citation for the answering model
         // to assess. Lexical overlap with conditions is not proof of semantic fit.
-        if let Some(mut citation) = citation_for_page(
+        let make_citation = if search {
+            citation_for_page_explicit
+        } else {
+            citation_for_page
+        };
+        if let Some(mut citation) = make_citation(
             store,
             &page,
             format!("问题与页面主题/正文匹配（{} 处主题线索）", prominent),
@@ -369,6 +443,12 @@ fn select_hits(store: &Store, query: &str, search: bool, budget: usize) -> Resul
                     1000
                 },
             );
+            if search
+                && matches!(page.kind.as_str(), "source" | "note")
+                && page.opinion.as_deref() != Some("endorse")
+            {
+                citation.category = "来源材料/未认可".into();
+            }
             citation.excerpt = excerpt;
             ranked.push((
                 prominent * 4 + body_hits.min(10),
@@ -385,7 +465,14 @@ fn select_hits(store: &Store, query: &str, search: bool, budget: usize) -> Resul
         b.0.cmp(&a.0)
             .then(a.1.citation.page_slug.cmp(&b.1.citation.page_slug))
     });
-    fit(ranked.into_iter().map(|(_, hit)| hit).take(12), budget, 6)
+    Ok((
+        ranked
+            .into_iter()
+            .map(|(_, hit)| hit)
+            .take(ranked_limit)
+            .collect(),
+        more,
+    ))
 }
 
 /// 造引用的默认通道：孵化闸门生效（自动投递路径：召回、挂载、依赖核验、
@@ -417,7 +504,9 @@ fn citation_for_page_inner(
     excerpt_limit: usize,
     allow_incubating: bool,
 ) -> Result<Option<KnowledgeCitation>> {
-    if page.status == "archived"
+    if page.kind == "work_item"
+        || page.tags.iter().any(|t| t.starts_with("work-item-id:"))
+        || page.status == "archived"
         || page.opinion.as_deref() == Some("reject")
         || (!allow_incubating && !participating(page))
         || dependencies::stale(store, &page.id)?
@@ -501,12 +590,29 @@ pub fn current_candidates(
     store: &Store,
     candidates: &[KnowledgeCitation],
 ) -> Result<Vec<KnowledgeCitation>> {
+    current_candidates_scoped(store, candidates, &[])
+}
+
+/// Only the conversation caller supplies candidates actually delivered by read
+/// tools. Automatic consumers retain the default endorsement gate.
+pub(crate) fn current_candidates_scoped(
+    store: &Store,
+    candidates: &[KnowledgeCitation],
+    explicit: &[KnowledgeCitation],
+) -> Result<Vec<KnowledgeCitation>> {
     let mut current = Vec::new();
     for candidate in candidates {
         let Some(page) = store.get_wiki_page(&candidate.page_slug)? else {
             continue;
         };
-        let Some(fresh) = citation_for_page(store, &page, String::new(), 0)? else {
+        let make_citation = if explicit.iter().any(|item| {
+            item.page_slug == candidate.page_slug && item.content_hash == candidate.content_hash
+        }) {
+            citation_for_page_explicit
+        } else {
+            citation_for_page
+        };
+        let Some(fresh) = make_citation(store, &page, String::new(), 0)? else {
             continue;
         };
         if fresh.content_hash == candidate.content_hash

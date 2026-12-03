@@ -75,6 +75,9 @@ Future<void> _openResearchEditor(
       builder: (_) => _ResearchEditor(
         initial: {
           ...draft ?? initial,
+          '_persisted_evidence_ids': (initial['materials'] as List? ?? [])
+              .map((m) => '${m['id']}')
+              .toList(),
           ...?(initialState == null ? null : {'state': initialState}),
         },
       ),
@@ -149,8 +152,9 @@ class ScoutResearchList extends ConsumerWidget {
           .watch(scoutDraftsProvider)
           .when(
             loading: () => const SizedBox.shrink(),
-            error: (e, _) =>
-                Text(context.errorMessage(context.l10n.scoutDrafts, e)),
+            error: (e, _) => Text(
+              context.errorMessage(context.l10n.scoutDrafts, e, log: false),
+            ),
             data: (drafts) => drafts.isEmpty
                 ? const SizedBox.shrink()
                 : ExpansionTile(
@@ -195,17 +199,16 @@ class ScoutResearchList extends ConsumerWidget {
                                       ref.invalidate(scoutDraftsProvider);
                                     } catch (e) {
                                       if (context.mounted) {
-                                        FeedbackToast.of(context)
-                                            .show(
-                                              SnackBar(
-                                                content: Text(
-                                                  context.errorMessage(
-                                                    context.l10n.scoutDrafts,
-                                                    e,
-                                                  ),
-                                                ),
+                                        FeedbackToast.of(context).show(
+                                          SnackBar(
+                                            content: Text(
+                                              context.errorMessage(
+                                                context.l10n.scoutDrafts,
+                                                e,
                                               ),
-                                            );
+                                            ),
+                                          ),
+                                        );
                                       }
                                     }
                                   },
@@ -223,7 +226,13 @@ class ScoutResearchList extends ConsumerWidget {
             .when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(
-                child: Text(context.errorMessage(context.l10n.scoutStudies, e)),
+                child: Text(
+                  context.errorMessage(
+                    context.l10n.scoutStudies,
+                    e,
+                    log: false,
+                  ),
+                ),
               ),
               data: (all) {
                 final query = ref.watch(_studySearchProvider);
@@ -358,6 +367,8 @@ class _ResearchEditorState extends ConsumerState<_ResearchEditor> {
       widget.initial['analysis_decision'] as String?;
   late String? _analysisBasis =
       widget.initial['analysis_selected_basis'] as String?;
+  late bool _acceptAnalysisThemes =
+      widget.initial['accept_analysis_themes'] == true;
   bool _saving = false;
   Timer? _draftTimer;
   Future<void> _draftWrite = Future.value();
@@ -529,19 +540,69 @@ class _ResearchEditorState extends ConsumerState<_ResearchEditor> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: IconButton(
-                        tooltip: context.l10n.scoutRemoveEvidence,
-                        icon: const Icon(Icons.remove_circle_outline),
-                        onPressed: _saving
-                            ? null
-                            : () {
-                                setState(() => _materials.remove(m));
-                                _scheduleDraft();
-                              },
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: context.l10n.scoutReviseEvidence,
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: _saving
+                                ? null
+                                : () async {
+                                    final revised =
+                                        await showDialog<Map<String, dynamic>>(
+                                          context: context,
+                                          builder: (_) => _EvidenceEditor(
+                                            instance:
+                                                '${widget.initial['instance_id']}',
+                                            product:
+                                                '${widget.initial['product_id']}',
+                                            initial: m,
+                                            persisted:
+                                                (widget.initial['_persisted_evidence_ids']
+                                                            as List? ??
+                                                        [])
+                                                    .contains(m['id']),
+                                          ),
+                                        );
+                                    if (revised != null && mounted) {
+                                      final index = _materials.indexOf(m);
+                                      if (index >= 0) {
+                                        setState(
+                                          () => _materials[index] = revised,
+                                        );
+                                        _scheduleDraft();
+                                      }
+                                    }
+                                  },
+                          ),
+                          IconButton(
+                            tooltip: context.l10n.scoutRemoveEvidence,
+                            icon: const Icon(Icons.remove_circle_outline),
+                            onPressed: _saving
+                                ? null
+                                : () {
+                                    setState(() => _materials.remove(m));
+                                    _scheduleDraft();
+                                  },
+                          ),
+                        ],
                       ),
                       children: [
+                        if (m['replaces'] is Map)
+                          Text(context.l10n.scoutEvidenceRevised),
                         SelectableText('${m['body']}'),
                         Text('${m['observed_at']}'),
+                        if (m['facts'] is Map)
+                          SelectableText(
+                            '${m['facts']['amount'] ?? m['facts']['rating'] ?? ''} ${m['facts']['currency'] ?? ''} · ${m['facts']['billing'] ?? ''}\n${m['facts']['quote'] ?? ''}',
+                          ),
+                        if (m['coverage'] != null)
+                          Text(
+                            m['truncated_import'] == true
+                                ? context.l10n.scoutCapturePartial
+                                : context.l10n.scoutCapturedExcerpt,
+                          ),
                         if ('${m['author'] ?? ''}'.isNotEmpty)
                           Text('${m['author']}'),
                         if ('${m['published_at'] ?? ''}'.isNotEmpty)
@@ -557,7 +618,11 @@ class _ResearchEditorState extends ConsumerState<_ResearchEditor> {
                             final evidence =
                                 await showDialog<Map<String, dynamic>>(
                                   context: context,
-                                  builder: (_) => const _EvidenceEditor(),
+                                  builder: (_) => _EvidenceEditor(
+                                    instance:
+                                        '${widget.initial['instance_id']}',
+                                    product: '${widget.initial['product_id']}',
+                                  ),
                                 );
                             if (evidence != null &&
                                 mounted &&
@@ -571,6 +636,50 @@ class _ResearchEditorState extends ConsumerState<_ResearchEditor> {
                     icon: const Icon(Icons.add_link),
                     label: Text(context.l10n.scoutAddEvidence),
                   ),
+                  if ('${widget.initial['product_id']}'.startsWith(
+                    '["appstore",',
+                  ))
+                    TextButton.icon(
+                      onPressed: _saving
+                          ? null
+                          : () async {
+                              final selected =
+                                  await showDialog<List<Map<String, dynamic>>>(
+                                    context: context,
+                                    builder: (_) => _PlatformReviewCollector(
+                                      instance:
+                                          '${widget.initial['instance_id']}',
+                                      product:
+                                          '${widget.initial['product_id']}',
+                                      existing: _materials,
+                                      persistedIds:
+                                          (widget.initial['_persisted_evidence_ids']
+                                                      as List? ??
+                                                  [])
+                                              .map((id) => '$id')
+                                              .toSet(),
+                                    ),
+                                  );
+                              if (selected != null && mounted) {
+                                setState(() {
+                                  for (final item in selected) {
+                                    _materials.removeWhere(
+                                      (old) =>
+                                          old['id'] ==
+                                              (item['replaces']
+                                                  as Map?)?['id'] ||
+                                          old['source_key'] ==
+                                              item['source_key'],
+                                    );
+                                    _materials.add(item);
+                                  }
+                                });
+                                _scheduleDraft();
+                              }
+                            },
+                      icon: const Icon(Icons.reviews_outlined),
+                      label: Text(context.l10n.scoutCollectReviews),
+                    ),
                   CheckboxListTile(
                     value: _analysis,
                     onChanged: _saving
@@ -592,6 +701,13 @@ class _ResearchEditorState extends ConsumerState<_ResearchEditor> {
                           _analysisBasis = basis;
                           _scheduleDraft();
                         });
+                      },
+                      onAcceptThemes: (basis) {
+                        setState(() {
+                          _analysisBasis = basis;
+                          _acceptAnalysisThemes = true;
+                        });
+                        _scheduleDraft();
                       },
                       onReject: () {
                         setState(() => _analysisDecision = 'rejected');
@@ -661,6 +777,7 @@ class _ResearchEditorState extends ConsumerState<_ResearchEditor> {
     if (_preferencesBasis != null) 'preferences_basis': _preferencesBasis,
     'materials': _materials,
     'analysis_enabled': _analysis,
+    'accept_analysis_themes': _acceptAnalysisThemes,
     if (_analysisBasis != null) 'analysis_selected_basis': _analysisBasis,
     if (_analysisDecision != null) 'analysis_decision': _analysisDecision,
     for (final e in _fields.entries) e.key: e.value.text.trim(),
@@ -719,8 +836,25 @@ String _evidenceType(BuildContext context, String value) => switch (value) {
   _ => context.l10n.scoutEvidenceOther,
 };
 
+String _collectionStatus(BuildContext context, Object? status) =>
+    switch (status) {
+      'complete' => context.l10n.scoutCaptureComplete,
+      'partial' => context.l10n.scoutCapturePartial,
+      'failed' => context.l10n.scoutCaptureFailed,
+      'limited' => context.l10n.scoutCaptureLimited,
+      _ => context.l10n.scoutCaptureRunning,
+    };
+
 class _EvidenceEditor extends ConsumerStatefulWidget {
-  const _EvidenceEditor();
+  const _EvidenceEditor({
+    required this.instance,
+    required this.product,
+    this.initial,
+    this.persisted = false,
+  });
+  final String instance, product;
+  final Map<String, dynamic>? initial;
+  final bool persisted;
   @override
   ConsumerState<_EvidenceEditor> createState() => _EvidenceEditorState();
 }
@@ -730,11 +864,69 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
       _body = TextEditingController(),
       _author = TextEditingController(),
       _language = TextEditingController(),
-      _published = TextEditingController();
+      _published = TextEditingController(),
+      _originalId = TextEditingController(),
+      _quote = TextEditingController(),
+      _amount = TextEditingController(),
+      _currency = TextEditingController(),
+      _rating = TextEditingController();
+  String _billing = 'unknown';
+  num _bestRating = 5;
+  String? _factError;
+  Map<String, dynamic>? _capture;
+  List<dynamic>? _requests;
+  String? _collectionMessage;
+  late final Future<Map<String, dynamic>> _coverage;
   String? _urlError;
   String _type = 'review';
   bool _fetching = false;
   bool _truncated = false;
+  void _useCapture(Map<String, dynamic> capture) {
+    _capture = capture;
+    _url.text = capture['url'] as String;
+    _truncated = capture['truncated'] == true;
+    _body.text = capture['body'] as String;
+    _urlError = null;
+    _factError = null;
+    _collectionMessage = _collectionStatus(context, capture['status']);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      for (final entry in {
+        'url': _url,
+        'body': _body,
+        'author': _author,
+        'language': _language,
+        'published_at': _published,
+        'original_id': _originalId,
+      }.entries) {
+        entry.value.text = '${initial[entry.key] ?? ''}';
+      }
+      _type = '${initial['type'] ?? 'other'}';
+      final facts = initial['facts'] as Map?;
+      _quote.text = '${facts?['quote'] ?? ''}';
+      _amount.text = '${facts?['amount'] ?? ''}';
+      _currency.text = '${facts?['currency'] ?? ''}';
+      _rating.text = '${facts?['rating'] ?? ''}';
+      _bestRating = facts?['best_rating'] as num? ?? 5;
+      _billing = '${facts?['billing'] ?? 'unknown'}';
+      _truncated = initial['truncated_import'] == true;
+      if (initial['capture'] is Map) {
+        _capture = {
+          ...Map<String, dynamic>.from(initial['capture'] as Map),
+          'body': initial['body'],
+        };
+      }
+    }
+    _coverage = ref
+        .read(scoutResearchRepositoryProvider)
+        .evidenceCoverage(widget.instance, widget.product);
+  }
+
   @override
   void dispose() {
     _url.dispose();
@@ -742,12 +934,19 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
     _author.dispose();
     _language.dispose();
     _published.dispose();
+    for (final field in [_originalId, _quote, _amount, _currency, _rating]) {
+      field.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.l10n.scoutAddEvidence),
+    title: Text(
+      widget.initial == null
+          ? context.l10n.scoutAddEvidence
+          : context.l10n.scoutReviseEvidence,
+    ),
     content: SizedBox(
       width: 600,
       child: SingleChildScrollView(
@@ -756,6 +955,12 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
           children: [
             TextField(
               controller: _url,
+              enabled: !_fetching,
+              onChanged: (_) => setState(() {
+                _capture = null;
+                _truncated = false;
+                _urlError = null;
+              }),
               decoration: InputDecoration(
                 labelText: context.l10n.scoutEvidenceUrl,
                 errorText: _urlError,
@@ -767,16 +972,33 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
                   : () async {
                       setState(() => _fetching = true);
                       try {
-                        final text = await ref
-                            .read(scoutResearchRepositoryProvider)
-                            .fetchEvidence(_url.text.trim());
+                        final repository = ref.read(
+                          scoutResearchRepositoryProvider,
+                        );
+                        final capture = await repository.fetchEvidence(
+                          widget.instance,
+                          widget.product,
+                          _url.text.trim(),
+                        );
                         if (mounted) {
                           setState(() {
-                            _truncated = text.runes.length > 8000;
-                            _body.text = String.fromCharCodes(
-                              text.runes.take(8000),
-                            );
+                            _collectionMessage =
+                                '${_collectionStatus(context, capture['status'])} · ${capture['error'] ?? ''}';
+                            if (capture['body'] is String) _useCapture(capture);
                           });
+                        }
+                        try {
+                          final history = await repository.evidenceCoverage(
+                            widget.instance,
+                            widget.product,
+                          );
+                          if (mounted) {
+                            setState(
+                              () => _requests = history['requests'] as List?,
+                            );
+                          }
+                        } catch (_) {
+                          // A history refresh must not discard a successful capture.
                         }
                       } catch (e) {
                         if (context.mounted) {
@@ -796,6 +1018,44 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
                       }
                     },
               child: Text(context.l10n.scoutFetchEvidence),
+            ),
+            Text(context.l10n.scoutCollectionLimits),
+            if (_collectionMessage != null) SelectableText(_collectionMessage!),
+            FutureBuilder<Map<String, dynamic>>(
+              future: _coverage,
+              builder: (context, snapshot) => ExpansionTile(
+                title: Text(context.l10n.scoutCollectionHistory),
+                children: [
+                  if (snapshot.hasError)
+                    Text(context.l10n.scoutCollectionHistoryUnavailable),
+                  for (final request
+                      in _requests ??
+                          snapshot.data?['requests'] as List? ??
+                          const [])
+                    ListTile(
+                      title: SelectableText(
+                        '${_collectionStatus(context, request['status'])} · ${request['url']}',
+                      ),
+                      subtitle: SelectableText(
+                        '${request['error'] ?? DateTime.fromMillisecondsSinceEpoch((request['started_at'] as int) * 1000).toLocal()}',
+                      ),
+                      trailing: request['result']?['body'] is String
+                          ? TextButton(
+                              onPressed: _fetching
+                                  ? null
+                                  : () => setState(() {
+                                      _useCapture(
+                                        Map<String, dynamic>.from(
+                                          request['result'] as Map,
+                                        ),
+                                      );
+                                    }),
+                              child: Text(context.l10n.scoutReuseCapture),
+                            )
+                          : null,
+                    ),
+                ],
+              ),
             ),
             DropdownButtonFormField<String>(
               initialValue: _type,
@@ -824,11 +1084,84 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
               decoration: InputDecoration(
                 labelText: context.l10n.scoutEvidenceBody,
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() {
+                if (_capture != null &&
+                    !(_capture!['body'] as String).contains(
+                      _body.text.trim(),
+                    )) {
+                  _capture = null;
+                }
+              }),
             ),
+            if (_type != 'other')
+              ExpansionTile(
+                title: Text(context.l10n.scoutCommercialFacts),
+                children: [
+                  Text(context.l10n.scoutCommercialFactsHelp),
+                  TextField(
+                    controller: _quote,
+                    maxLength: 1000,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.scoutFactQuote,
+                      errorText: _factError,
+                    ),
+                  ),
+                  if (_type == 'pricing') ...[
+                    TextField(
+                      controller: _amount,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.scoutPriceAmount,
+                      ),
+                    ),
+                    TextField(
+                      controller: _currency,
+                      maxLength: 3,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.scoutPriceCurrency,
+                      ),
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: _billing,
+                      items: [
+                        for (final entry in <String, String>{
+                          'unknown': context.l10n.scoutBillingUnknown,
+                          'free': context.l10n.scoutBillingFree,
+                          'once': context.l10n.scoutBillingOnce,
+                          'month': context.l10n.scoutBillingMonth,
+                          'year': context.l10n.scoutBillingYear,
+                          'usage': context.l10n.scoutBillingUsage,
+                        }.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _billing = v!),
+                    ),
+                  ],
+                  if (_type == 'review')
+                    TextField(
+                      controller: _rating,
+                      decoration: InputDecoration(
+                        labelText: _bestRating == 5
+                            ? context.l10n.scoutReviewRating
+                            : context.l10n.scoutReviewRatingScale(
+                                '$_bestRating',
+                              ),
+                      ),
+                    ),
+                ],
+              ),
             ExpansionTile(
               title: Text(context.l10n.scoutEvidenceMetadata),
               children: [
+                TextField(
+                  controller: _originalId,
+                  maxLength: 300,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.scoutEvidenceOriginalId,
+                  ),
+                ),
                 TextField(
                   controller: _author,
                   maxLength: 300,
@@ -877,10 +1210,97 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
                   return;
                 }
                 final body = _body.text.trim();
+                Map<String, dynamic>? facts;
+                if (_type != 'other' &&
+                    (_quote.text.trim().isNotEmpty ||
+                        (_type == 'pricing'
+                            ? _amount.text.trim().isNotEmpty ||
+                                  _currency.text.trim().isNotEmpty
+                            : _rating.text.trim().isNotEmpty))) {
+                  final quote = _quote.text.trim();
+                  final amount = double.tryParse(_amount.text.trim());
+                  final rating = double.tryParse(_rating.text.trim());
+                  if (quote.length < 8 ||
+                      !body.contains(quote) ||
+                      (_type == 'pricing' &&
+                          (amount == null ||
+                              !amount.isFinite ||
+                              amount < 0 ||
+                              !RegExp(r'^\d+(\.\d+)?$')
+                                  .hasMatch(_amount.text.trim()) ||
+                              !RegExp(r'^[A-Z]{3}$')
+                                  .hasMatch(_currency.text.trim()) ||
+                              (_billing == 'free' && amount != 0))) ||
+                      (_type == 'review' &&
+                          _rating.text.trim().isNotEmpty &&
+                          (rating == null ||
+                              !rating.isFinite ||
+                              rating < 0 ||
+                              rating > _bestRating))) {
+                    setState(() => _factError = context.l10n.scoutFactsInvalid);
+                    return;
+                  }
+                  facts = {
+                    'quote': quote,
+                    if (_type == 'pricing') ...{
+                      'amount': _amount.text.trim(),
+                      'currency': _currency.text.trim(),
+                      'billing': _billing,
+                    },
+                    if (_type == 'review' && rating != null) ...{
+                      'rating': rating,
+                      'best_rating': _bestRating,
+                    },
+                  };
+                }
+                final initial = widget.initial;
+                if (initial != null &&
+                    initial['url'] == url.toString() &&
+                    initial['body'] == body &&
+                    (initial['type'] ?? 'other') == _type &&
+                    '${initial['author'] ?? ''}' == _author.text.trim() &&
+                    '${initial['language'] ?? ''}' == _language.text.trim() &&
+                    '${initial['published_at'] ?? ''}' ==
+                        _published.text.trim() &&
+                    '${initial['original_id'] ?? ''}' ==
+                        _originalId.text.trim() &&
+                    ((initial['facts'] == null && facts == null) ||
+                        (initial['facts'] is Map &&
+                            facts != null &&
+                            (initial['facts'] as Map).length == facts.length &&
+                            facts.entries.every(
+                              (entry) =>
+                                  initial['facts'][entry.key] == entry.value,
+                            )))) {
+                  Navigator.pop(context, initial);
+                  return;
+                }
                 Navigator.pop(context, {
                   'id': sha256
-                      .convert(utf8.encode('${url.toString()}\n$body'))
+                      .convert(
+                        utf8.encode(
+                          jsonEncode([
+                            url.toString(),
+                            body,
+                            _type,
+                            _author.text.trim(),
+                            _originalId.text.trim(),
+                            _language.text.trim(),
+                            _published.text.trim(),
+                            widget.initial?['id'],
+                            facts,
+                          ]),
+                        ),
+                      )
                       .toString(),
+                  if (widget.initial != null &&
+                      (widget.persisted || widget.initial!['replaces'] != null))
+                    'replaces': !widget.persisted
+                        ? widget.initial!['replaces']
+                        : {
+                            'id': widget.initial!['id'],
+                            'content_hash': widget.initial!['content_hash'],
+                          },
                   'url': url.toString(),
                   'body': body,
                   'type': _type,
@@ -889,6 +1309,16 @@ class _EvidenceEditorState extends ConsumerState<_EvidenceEditor> {
                   'published_at': _published.text.trim(),
                   'observed_at': DateTime.now().toUtc().toIso8601String(),
                   'origin': 'user-confirmed-excerpt',
+                  'original_id': _originalId.text.trim(),
+                  'facts': ?facts,
+                  if (_capture != null)
+                    'capture': {
+                      for (final entry in _capture!.entries)
+                        if (entry.key != 'body') entry.key: entry.value,
+                    },
+                  'coverage': _truncated
+                      ? 'partial-excerpt'
+                      : 'selected-excerpt',
                   'truncated_import': _truncated,
                 });
               },
@@ -902,10 +1332,12 @@ class _AnalysisCandidate extends ConsumerWidget {
   final String slug;
   final void Function(String, String) onAccept;
   final VoidCallback onReject;
+  final void Function(String) onAcceptThemes;
   const _AnalysisCandidate({
     required this.slug,
     required this.onAccept,
     required this.onReject,
+    required this.onAcceptThemes,
   });
   @override
   Widget build(BuildContext context, WidgetRef ref) => ref
@@ -926,6 +1358,38 @@ class _AnalysisCandidate extends ConsumerWidget {
                   child: SelectableText(
                     '${claim['text']}\n“${claim['quote']}” · ${claim['evidence_id']}',
                   ),
+                ),
+              for (final theme in (result['themes'] as List? ?? []))
+                ListTile(
+                  title: SelectableText('${theme['name']}'),
+                  subtitle: SelectableText(
+                    '${theme['reason']} · ${(theme['support'] as List? ?? []).join(', ')}',
+                  ),
+                ),
+              if ((result['themes'] as List? ?? []).isNotEmpty)
+                TextButton(
+                  onPressed: data['stale'] == true
+                      ? null
+                      : () => onAcceptThemes('${data['basis']}'),
+                  child: Text(context.l10n.scoutAcceptThemes),
+                ),
+              for (final source in (data['evidence'] as List? ?? []))
+                ListTile(
+                  title: SelectableText(
+                    '${source['id']} · ${source['url'] ?? ''}',
+                  ),
+                  subtitle: SelectableText('${source['body'] ?? ''}'),
+                  trailing:
+                      [
+                        'http',
+                        'https',
+                      ].contains(Uri.tryParse('${source['url']}')?.scheme)
+                      ? IconButton(
+                          icon: const Icon(Icons.open_in_new),
+                          onPressed: () =>
+                              launchUrl(Uri.parse('${source["url"]}')),
+                        )
+                      : null,
                 ),
               Text('${result['coverage']}'),
               for (final h in (result['hypotheses'] as List? ?? []))

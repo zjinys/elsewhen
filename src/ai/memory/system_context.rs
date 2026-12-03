@@ -1,6 +1,6 @@
 //! system 上下文组装：基础设定、背景记忆与内容对话提示。
 
-use super::prompts::{SYSTEM_PROMPT_BASE, TOOL_GUIDES};
+use super::prompts::TOOL_GUIDES;
 use super::*;
 
 /// Stable instructions and live application state have separate provenance and budgets.
@@ -51,13 +51,7 @@ pub(crate) fn build_system_context(
     let mut prompt = String::new();
     let mut is_knowledge_mentor = false;
     let mut is_studio = false;
-    let mut goal_chat: Option<(
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    )> = None;
+    let mut goal_chat = None;
     if let Some(conversation) = store.get_conversation(conversation_id)? {
         is_knowledge_mentor = conversation.assistant_mode == "knowledge_mentor"
             || conversation.wiki_page_slug.is_some();
@@ -70,34 +64,46 @@ pub(crate) fn build_system_context(
         if conversation.assistant_mode == "goal_mentor" {
             if let Some(goal_id) = &conversation.goal_id {
                 if let Some(goal) = store.get_goal(goal_id)? {
-                    goal_chat = Some((
-                        goal.id.clone(),
-                        goal.why.clone(),
-                        goal.current_focus.clone(),
-                        goal.blocker.clone(),
-                        goal.done_criteria.clone(),
-                    ));
+                    goal_chat = Some(goal.id.clone());
                     prompt.push_str(&strings.render(
                         "goal_mentor",
                         &[
-                            ("goal", goal.content.clone()),
+                            ("goal", crate::knowledge::shorten(&goal.content, 360)),
                             ("phase", strings.literal(goal.phase.as_str())?.to_string()),
                         ],
                     )?);
+                    prompt.push_str(&format!(
+                        "\n[goal_id={} revision={} content_range=0..{}/{} read_tool=list_goals]",
+                        goal.id,
+                        goal.updated_at,
+                        goal.content.chars().count().min(360),
+                        goal.content.chars().count()
+                    ));
                     if let Some(why) = &goal.why {
-                        prompt.push_str(&strings.render("why", &[("value", (why).to_string())])?);
-                    }
-                    if let Some(focus) = &goal.current_focus {
-                        prompt
-                            .push_str(&strings.render("focus", &[("value", (focus).to_string())])?);
-                    }
-                    if let Some(blocker) = &goal.blocker {
                         prompt.push_str(
-                            &strings.render("blocker", &[("value", (blocker).to_string())])?,
+                            &strings
+                                .render("why", &[("value", crate::knowledge::shorten(why, 240))])?,
                         );
                     }
+                    if let Some(focus) = &goal.current_focus {
+                        prompt.push_str(&strings.render(
+                            "focus",
+                            &[("value", crate::knowledge::shorten(focus, 240))],
+                        )?);
+                    }
+                    if let Some(blocker) = &goal.blocker {
+                        prompt.push_str(&strings.render(
+                            "blocker",
+                            &[("value", crate::knowledge::shorten(blocker, 240))],
+                        )?);
+                    }
                     if let Some(done) = &goal.done_criteria {
-                        prompt.push_str(&strings.render("done", &[("value", (done).to_string())])?);
+                        prompt.push_str(
+                            &strings.render(
+                                "done",
+                                &[("value", crate::knowledge::shorten(done, 240))],
+                            )?,
+                        );
                     }
                     // 同计划前序承接：步骤推进时实质讨论常在前一步的会话里，
                     // 不注入则新步骤的幕僚「从零开始」失忆。只注入有界尾部
@@ -107,7 +113,10 @@ pub(crate) fn build_system_context(
                         prompt.push_str(&strings.render(
                             "goal_predecessor",
                             &[
-                                ("goal", predecessor.goal_content.clone()),
+                                (
+                                    "goal",
+                                    crate::knowledge::shorten(&predecessor.goal_content, 240),
+                                ),
                                 ("count", predecessor.message_count.to_string()),
                             ],
                         )?);
@@ -141,7 +150,7 @@ pub(crate) fn build_system_context(
             .as_deref()
             .unwrap_or(strings.literal("untitled")?);
         prompt.push_str(strings.literal("conversation")?);
-        prompt.push_str(title);
+        prompt.push_str(&crate::knowledge::shorten(title, 160));
         if let Some(tag) = &conversation.tag {
             prompt.push_str(strings.literal("tag")?);
             prompt.push_str(tag);
@@ -154,6 +163,9 @@ pub(crate) fn build_system_context(
     // 目标专属讨论与立项工作室同样不记事件（属于目标域，不属于原始记录流）。
     let is_goal_mentor = goal_chat.is_some() || is_studio;
     if is_goal_mentor {
+        if let Some(profile) = personal_profile_context(store, conversation_id)? {
+            context.push(profile);
+        }
         prompt.push_str(strings.literal("auto_references")?);
         let (profile, _) = store.planning_profile()?;
         let missing = [
@@ -192,23 +204,20 @@ pub(crate) fn build_system_context(
         prompt.push_str(strings.literal("profile_sufficiency")?);
     }
 
-    if let Some(profile) = personal_profile_context(store, conversation_id)? {
-        context.push(profile);
-    }
-    if let Some((goal_id, ..)) = &goal_chat {
+    if let Some(goal_id) = &goal_chat {
         if let Ok((references, _)) = store.goal_references(goal_id) {
             if !references.is_empty() {
                 prompt.push_str(strings.literal("references")?);
             }
-            for reference in references {
+            for reference in references.into_iter().take(3) {
                 prompt.push_str(&strings.render(
                     "reference",
                     &[
-                        ("slug", (reference.slug).to_string()),
-                        ("title", (reference.title).to_string()),
+                        ("slug", reference.slug),
+                        ("title", crate::knowledge::shorten(&reference.title, 120)),
                         (
                             "summary",
-                            (reference.summary.chars().take(400).collect::<String>()).to_string(),
+                            crate::knowledge::shorten(&reference.summary, 240),
                         ),
                     ],
                 )?);
@@ -253,45 +262,56 @@ pub(crate) fn build_system_context(
         prompt.push_str(strings.literal("no_goals")?);
     } else {
         prompt.push_str(strings.literal("active_goals")?);
+        let mut truncated = false;
+        let mut preview = |text: &str| {
+            let mut chars = text.chars();
+            let mut snippet: String = chars.by_ref().take(120).collect();
+            if chars.next().is_some() {
+                truncated = true;
+                snippet.push('…');
+            }
+            snippet
+        };
         for goal in &active_goals {
             prompt.push_str(&strings.render(
                 "active_goal",
                 &[
                     ("phase", strings.literal(goal.phase.as_str())?.to_string()),
                     ("id", (goal.id).to_string()),
-                    ("goal", (goal.content).to_string()),
+                    ("goal", preview(&goal.content)),
                 ],
             )?);
             if let Some(why) = &goal.why {
                 if !why.trim().is_empty() {
                     prompt.push_str(
-                        &strings.render("active_why", &[("value", (why.trim()).to_string())])?,
+                        &strings.render("active_why", &[("value", preview(why.trim()))])?,
                     );
                 }
             }
             if let Some(focus) = &goal.current_focus {
                 if !focus.trim().is_empty() {
                     prompt.push_str(
-                        &strings
-                            .render("active_focus", &[("value", (focus.trim()).to_string())])?,
+                        &strings.render("active_focus", &[("value", preview(focus.trim()))])?,
                     );
                 }
             }
             if let Some(blocker) = &goal.blocker {
                 if !blocker.trim().is_empty() {
                     prompt.push_str(
-                        &strings
-                            .render("active_blocker", &[("value", (blocker.trim()).to_string())])?,
+                        &strings.render("active_blocker", &[("value", preview(blocker.trim()))])?,
                     );
                 }
             }
             if let Some(done) = &goal.done_criteria {
                 if !done.trim().is_empty() {
                     prompt.push_str(
-                        &strings.render("active_done", &[("value", (done.trim()).to_string())])?,
+                        &strings.render("active_done", &[("value", preview(done.trim()))])?,
                     );
                 }
             }
+        }
+        if truncated {
+            prompt.push_str("\n… → enable_tools → list_goals\n");
         }
     }
 
@@ -310,24 +330,9 @@ pub(crate) fn build_system_context(
     let rules_note = if rule_count == 0 {
         strings.literal("rules_empty")?.to_string()
     } else {
-        // essence 轻量注入：每条规则的语义标签一句话，让模型在对话中按本质
-        // 匹配到相关规则，而不是靠「觉得需要」才调 list_rules。
-        let rules = store.list_active_rules()?;
-        let essences: Vec<String> = rules
-            .iter()
-            .filter_map(|r| r.essence.as_deref().map(|e| format!("- {e}")))
-            .collect();
-        let essence_block = if essences.is_empty() {
-            String::new()
-        } else {
-            strings.render("rule_tags", &[("value", (essences.join("\n")).to_string())])?
-        };
         strings.render(
             "rules",
-            &[
-                ("count", (rule_count.to_string()).to_string()),
-                ("tags", (essence_block).to_string()),
-            ],
+            &[("count", rule_count.to_string()), ("tags", String::new())],
         )?
     };
     prompt.push_str(&rules_note);
@@ -370,6 +375,11 @@ pub(crate) fn personal_profile_context(
                         ("value", value.chars().take(500).collect()),
                     ],
                 )?);
+                text.push_str(&format!(
+                    "\n[profile/me field={key} content_hash={} range=0..{}/{} read_tool=get_wiki_page]\n",
+                    crate::storage::knowledge::content_hash(&value),
+                    value.chars().count().min(500), value.chars().count()
+                ));
             }
         }
     }
@@ -380,41 +390,6 @@ pub(crate) fn personal_profile_context(
         Some("profile/me"),
         OmissionPolicy::Required,
     )))
-}
-
-pub(crate) fn recent_background(
-    store: &Store,
-    conversation_id: &str,
-) -> Result<Option<ContextMessage>> {
-    let resources = store.prompt_for_run("chat.context.fixed_contract")?;
-    let strings = crate::storage::prompts::render::TextResources::parse(&resources)?;
-    // goal_mentor 会话同样跳过跨对话背景：目标讨论不掺入其他对话的回忆噪声。
-    let is_knowledge_mentor = store.get_conversation(conversation_id)?.is_some_and(|c| {
-        c.assistant_mode == "knowledge_mentor"
-            || c.wiki_page_slug.is_some()
-            || c.assistant_mode == "goal_mentor"
-    });
-    let recent = if is_knowledge_mentor {
-        Vec::new()
-    } else {
-        store.recent_user_messages_for_context(6, 160, Some(conversation_id))?
-    };
-    if recent.is_empty() {
-        return Ok(None);
-    }
-    let mut prompt = String::from(strings.literal("recent_background")?);
-    for msg in recent {
-        prompt.push_str("- ");
-        prompt.push_str(&msg.content);
-        prompt.push('\n');
-    }
-    let message = ContextMessage::new("system", prompt).with_segment(
-        SegmentPurpose::CrossConversation,
-        SegmentOrigin::StoredMessage,
-        Some("recent-other-conversations"),
-        OmissionPolicy::OptionalBackground,
-    );
-    Ok(Some(message))
 }
 
 /// 今日记忆真检索（决策辅助 D6，合并今日记忆提案）：把今天记录下来的
@@ -437,7 +412,7 @@ pub(crate) fn today_memory_background(
         return Ok(None);
     }
     let today = chrono::Local::now().date_naive();
-    let mut entries: Vec<(String, String)> = store
+    let mut entries: Vec<(String, String, String)> = store
         .daily_entries(today)?
         .into_iter()
         .filter(|entry| {
@@ -447,7 +422,7 @@ pub(crate) fn today_memory_background(
                     .memory_source_suppressed("event", &entry.event_id)
                     .unwrap_or(true)
         })
-        .map(|entry| (entry.recorded_at, entry.raw_text))
+        .map(|entry| (entry.event_id, entry.recorded_at, entry.raw_text))
         .collect();
     if entries.is_empty() {
         return Ok(None);
@@ -456,12 +431,16 @@ pub(crate) fn today_memory_background(
     entries.reverse();
     let mut prompt = String::from(strings.literal("personal_today")?);
     let mut count = 0;
-    for (recorded_at, raw_text) in entries {
+    for (event_id, recorded_at, raw_text) in entries {
         let time = chrono::DateTime::parse_from_rfc3339(&recorded_at)
             .map(|dt| dt.with_timezone(&chrono::Local).format("%H:%M").to_string())
             .unwrap_or_else(|_| String::new());
         let text: String = raw_text.chars().take(160).collect();
-        prompt.push_str(&format!("- {time} {text}\n"));
+        prompt.push_str(&format!(
+            "- {time} {text} [event_id={event_id} content_hash={} range=0..{}/{}]\n",
+            crate::storage::knowledge::content_hash(&raw_text),
+            raw_text.chars().count().min(160), raw_text.chars().count()
+        ));
         count += 1;
         if count >= 12 {
             break;
@@ -474,75 +453,4 @@ pub(crate) fn today_memory_background(
         OmissionPolicy::OptionalBackground,
     );
     Ok(Some(message))
-}
-
-/// 知识库认知画像阶段（2026-11-05 洞见浮现提案 §6）：把近期活跃的高价值
-/// 提炼（认知洞察/新习惯/重复固定成本）作为长期记忆注入，让主对话 AI 具备
-/// 对用户生活节奏的常识记忆，与卡片浮现形成「即时感知 + 长效唤醒」双轨。
-/// knowledge_mentor / goal_mentor / 知识页会话跳过（与 today_memory_background
-/// 同口径）；总量限 300 字符，内容只是提示，不要求模型复述。
-pub(crate) fn user_cognition_profile_background(
-    store: &Store,
-    conversation_id: &str,
-) -> Result<Option<ContextMessage>> {
-    let resources = store.prompt_for_run("chat.context.fixed_contract")?;
-    let strings = crate::storage::prompts::render::TextResources::parse(&resources)?;
-    let is_isolated = store.get_conversation(conversation_id)?.is_some_and(|c| {
-        c.assistant_mode == "knowledge_mentor"
-            || c.wiki_page_slug.is_some()
-            || c.assistant_mode == "goal_mentor"
-    });
-    if is_isolated {
-        return Ok(None);
-    }
-    let messages = super::history::messages(store, conversation_id)?;
-    let query = messages
-        .iter()
-        .rev()
-        .find(|message| message.role == "user")
-        .map(|message| message.content.clone())
-        .unwrap_or_default();
-    let mut facts = Vec::new();
-    for citation in crate::knowledge::select_knowledge(store, &query, "personal-background", 2400)?
-    {
-        let Some(page) = store.get_wiki_page(&citation.page_slug)? else {
-            continue;
-        };
-        if !matches!(page.kind.as_str(), "insight" | "habit" | "recurring_cost") {
-            continue;
-        }
-        facts.push(citation);
-        if facts.len() == 3 {
-            break;
-        }
-    }
-    if facts.is_empty() {
-        return Ok(None);
-    }
-    // Reuse the evidence envelope so citation/version checks and usage do not
-    // treat these generated patterns as established personal facts.
-    let _ = strings;
-    let message = ContextMessage::new(
-        "system",
-        crate::knowledge::context_text_for_run(store, &facts)?,
-    )
-    .with_segment(
-        SegmentPurpose::CrossConversation,
-        SegmentOrigin::KnowledgeSelection,
-        Some("user-cognition-profile"),
-        OmissionPolicy::OptionalBackground,
-    );
-    Ok(Some(message))
-}
-
-/// 组装 system 消息：基础角色设定 + 一段抓取内容（内容对话用，
-/// 让 AI 围绕抓取到的原文回答问题，不评价来源平台）
-pub fn build_content_system_prompt(content: &str) -> ContextMessage {
-    let mut prompt = SYSTEM_PROMPT_BASE.to_string();
-    prompt.push_str(
-        "\n\n你当前扮演专业内容导师，而不是主对话秘书。请围绕下面的原始材料进行审阅、解释和提炼：主动区分材料中的事实、观点、推断和缺失依据；指出矛盾、模糊处和未经证实的结论；不要为了迎合用户而泛泛附和，也不要把材料内容自动记录成用户个人事件。保持尊重但可以直接提出质疑。",
-    );
-    prompt.push_str("\n\n【本次要讨论的抓取内容（原始文本，请围绕它回答用户的问题）】\n");
-    prompt.push_str(content);
-    ContextMessage::new("system", prompt)
 }

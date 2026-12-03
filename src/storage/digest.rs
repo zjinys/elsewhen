@@ -162,7 +162,8 @@ impl Store {
                     (SELECT json_extract(a.result_json,'$.kind') FROM event_analyses a
                       WHERE a.event_id=j.event_id ORDER BY a.created_at DESC, a.id DESC LIMIT 1)
              FROM knowledge_digest_jobs j
-             WHERE j.digest_version=?1 AND j.status IN ('pending','retry') AND j.available_at<=?2",
+             WHERE j.digest_version=?1 AND j.status IN ('pending','retry') AND j.available_at<=?2
+               AND NOT EXISTS(SELECT 1 FROM input_records c WHERE c.source='task_result' AND json_extract(c.todo_context,'$.corrects_event_id')=j.event_id)",
             )?;
             let rows = statement.query_map(params![DIGEST_VERSION, now], |row| {
                 Ok((
@@ -175,7 +176,7 @@ impl Store {
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
-        let mut skipped = 0;
+        let mut skipped = tx.execute("UPDATE knowledge_digest_jobs SET status='skipped',last_error='task_result_corrected',updated_at=?1 WHERE status IN ('pending','retry') AND EXISTS(SELECT 1 FROM input_records c WHERE c.source='task_result' AND json_extract(c.todo_context,'$.corrects_event_id')=knowledge_digest_jobs.event_id)", [&now])?;
         for (job_id, manual, manual_kind, analyzed, analyzed_kind) in candidates {
             let reason = match (manual, analyzed) {
                 (Some(false), _) => Some(format!(
@@ -225,6 +226,7 @@ impl Store {
              JOIN events e ON e.id=j.event_id
              LEFT JOIN analysis_jobs aj ON aj.event_id=j.event_id
              WHERE j.digest_version=?1 AND j.status IN ('pending','retry') AND j.available_at<=?2
+               AND NOT EXISTS(SELECT 1 FROM input_records c WHERE c.source='task_result' AND json_extract(c.todo_context,'$.corrects_event_id')=j.event_id)
                AND NOT EXISTS(SELECT 1 FROM event_reading_tasks t WHERE t.event_id=j.event_id AND t.bundle_id=j.prompt_bundle_id AND t.status IN ('active','ready'))
                AND (
                  EXISTS (SELECT 1 FROM event_recordability_decisions d WHERE d.event_id=j.event_id)
@@ -379,6 +381,12 @@ impl Store {
         )?;
         let mut outcome = DigestBatchOutcome::default();
         for draft in drafts {
+            for event_id in &draft.source_event_ids {
+                anyhow::ensure!(
+                    self.recordable_event(event_id)?,
+                    "digest_source_no_longer_valid"
+                );
+            }
             let result = self.upsert_wiki_page_in_tx(draft, ContentPolicy::PreserveHumanEdits)?;
             let bucket = if result.protected {
                 &mut outcome.protected

@@ -29,18 +29,26 @@ impl Default for OllamaConfig {
 /// Ollama local provider
 pub struct OllamaProvider {
     config: OllamaConfig,
-    client: reqwest::blocking::Client,
+    capacity: crate::ai::capacity::RequestCapacity,
     /// 运行时输出档位覆盖：None = 生成档；聊天路径构造后切低预留档（同 OpenAI 侧）。
     output_reserve_override: Option<usize>,
 }
 
 impl OllamaProvider {
+    pub(crate) fn with_capacity(mut self, capacity: crate::ai::capacity::RequestCapacity) -> Self {
+        self.capacity = capacity;
+        self
+    }
     pub fn new(config: OllamaConfig) -> Result<Self> {
-        let client = shared_blocking_client(120)?;
+        let capacity = crate::ai::capacity::RequestCapacity::resolve(
+            &config.model,
+            config.context_window.map(i64::from),
+            config.max_tokens.map(i64::from),
+        )?;
 
         Ok(Self {
             config,
-            client,
+            capacity,
             output_reserve_override: None,
         })
     }
@@ -51,10 +59,11 @@ impl OllamaProvider {
         self
     }
 
-    /// 运行时输出预留：provider 配置不再提供输出上限，按模型族系统默认。
     fn output_reserve(&self) -> usize {
-        self.output_reserve_override
-            .unwrap_or_else(|| crate::ai::budget::default_output(&self.config.model))
+        let target = self
+            .output_reserve_override
+            .unwrap_or_else(|| crate::ai::budget::default_output(&self.config.model));
+        self.capacity.output(target)
     }
 }
 
@@ -170,6 +179,45 @@ fn ollama_response_tool_calls(raw: Vec<OllamaResponseToolCall>) -> Vec<ToolCall>
 }
 
 impl AiProvider for OllamaProvider {
+    fn request_budget_report(
+        &self,
+        messages: &[ContextMessage],
+        tools: Option<&[ToolSpec]>,
+    ) -> Result<Option<crate::ai::budget::BudgetReport>> {
+        let (mut payload, mut policies) = self.request_parts(messages.to_vec(), tools)?;
+        let (_, mut report) = policies.fit_reported(
+            &self.config.model,
+            &mut payload,
+            self.capacity.window,
+            self.output_reserve(),
+        );
+        self.capacity.annotate(&mut report);
+        Ok(Some(report))
+    }
+
+    fn reserve_tool_results(
+        &self,
+        messages: &mut Vec<ContextMessage>,
+        tools: Option<&[ToolSpec]>,
+        reserve: usize,
+    ) -> Result<()> {
+        let mut enriched = crate::ai::time_context::enrich_history(
+            messages.clone(),
+            &crate::ai::time_context::SystemClock,
+        );
+        let (payload, policies) = self.request_parts(enriched.clone(), tools)?;
+        policies.reserve_tool_results(
+            &self.config.model,
+            &payload,
+            &mut enriched,
+            self.capacity.window,
+            self.output_reserve(),
+            reserve,
+        )?;
+        *messages = enriched;
+        Ok(())
+    }
+
     fn visit_request_budgets(
         &self,
         visitor: &mut dyn FnMut(&RequestFit<'_>) -> Result<()>,
@@ -180,10 +228,9 @@ impl AiProvider for OllamaProvider {
     fn fits_request(&self, messages: &[ContextMessage]) -> Result<bool> {
         crate::ai::budget::validate_context_exchanges(messages)?;
         let (payload, _) = self.request_parts(messages.to_vec(), None)?;
-        let limit = crate::ai::budget::input_limit(
-            self.config.context_window.unwrap_or(32768) as usize,
-            self.output_reserve(),
-        )?;
+        let limit = self
+            .capacity
+            .input(self.capacity.window, self.output_reserve())?;
         Ok(
             crate::ai::budget::input_tokens(&self.config.model, &payload).saturating_add(512)
                 <= limit,
@@ -197,10 +244,9 @@ impl AiProvider for OllamaProvider {
     ) -> Result<Option<(usize, String)>> {
         crate::ai::budget::validate_context_exchanges(messages)?;
         let (payload, _) = self.request_parts(messages.to_vec(), tools)?;
-        let limit = crate::ai::budget::input_limit(
-            self.config.context_window.unwrap_or(32768) as usize,
-            self.output_reserve(),
-        )?;
+        let limit = self
+            .capacity
+            .input(self.capacity.window, self.output_reserve())?;
         Ok(Some((
             limit.saturating_sub(crate::ai::budget::input_tokens(
                 &self.config.model,
@@ -215,7 +261,7 @@ impl AiProvider for OllamaProvider {
         messages: Vec<ContextMessage>,
         tools: Option<&[ToolSpec]>,
     ) -> Result<AiReply> {
-        self.generate_impl(messages, tools, None)
+        self.generate_observed(messages, tools, &mut |_| Ok(()))
     }
 
     fn generate_observed(
@@ -224,7 +270,7 @@ impl AiProvider for OllamaProvider {
         tools: Option<&[ToolSpec]>,
         observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
     ) -> Result<AiReply> {
-        self.generate_impl(messages, tools, Some(observer))
+        self.generate_impl(messages, tools, observer)
             .map_err(|error| error.context(ObservedRequestFailure))
     }
 }
@@ -239,7 +285,9 @@ impl OllamaProvider {
             messages,
             &crate::ai::time_context::SystemClock,
         );
-        let policies = crate::ai::budget::RequestPolicies::from_context(&messages);
+        let mut policies = crate::ai::budget::RequestPolicies::from_context(&messages);
+        policies.input_cap = self.capacity.input_limit;
+        policies.set_readonly_tools(tools.into_iter().flatten());
         let ollama_messages: Vec<OllamaMessage> = messages
             .into_iter()
             .map(|m| OllamaMessage {
@@ -255,7 +303,7 @@ impl OllamaProvider {
             stream: false,
             options: OllamaOptions {
                 temperature: self.config.temperature,
-                num_ctx: self.config.context_window.unwrap_or(32768) as usize,
+                num_ctx: self.capacity.window,
                 num_predict: self.output_reserve(),
             },
             tools: None,
@@ -273,44 +321,48 @@ impl OllamaProvider {
         &self,
         messages: Vec<ContextMessage>,
         tools: Option<&[ToolSpec]>,
-        mut observer: Option<&mut dyn FnMut(ProviderEvent<'_>) -> Result<()>>,
+        observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
     ) -> Result<AiReply> {
         let (mut payload, mut policies) = self.request_parts(messages, tools)?;
-        let window = self.config.context_window.unwrap_or(32768) as usize;
+        let mut window = self.capacity.window;
         let output = self.output_reserve();
         let url = format!("{}/api/chat", self.config.base_url.trim_end_matches('/'));
-        if let Some(observer) = observer.as_deref_mut() {
-            observer(ProviderEvent::Poll)?;
-            let (result, report) =
-                policies.fit_reported(&self.config.model, &mut payload, window, output);
-            observer(ProviderEvent::Budget {
-                attempt: 1,
-                trigger: "initial",
-                report: &report,
-            })?;
-            result?;
-        } else {
-            policies.fit(&self.config.model, &mut payload, window, output)?;
-        }
-        let ollama_response: OllamaResponse = if let Some(observer) = observer {
-            serde_json::from_value(streaming::cancellable_json(&url, &payload, observer)?)?
-        } else {
-            let response = self
-                .client
-                .post(&url)
-                .header("Content-Type", "application/json")
-                .json(&payload)
-                .send()
-                .context("Failed to send request to Ollama")?;
-            if !response.status().is_success() {
-                let status = response.status();
-                let body = response.text().unwrap_or_default();
-                anyhow::bail!(
-                    "Ollama returned error {}",
-                    provider_error_body(status, &body)
-                );
+        let ollama_response: OllamaResponse = {
+            let mut attempt = 1;
+            loop {
+                observer(ProviderEvent::Poll)?;
+                payload["options"]["num_ctx"] = serde_json::json!(window);
+                let (result, mut report) =
+                    policies.fit_reported(&self.config.model, &mut payload, window, output);
+                self.capacity.annotate(&mut report);
+                observer(ProviderEvent::Budget {
+                    attempt,
+                    trigger: if attempt == 1 {
+                        "initial"
+                    } else {
+                        "upstream_context_window_rejection"
+                    },
+                    report: &report,
+                })?;
+                result?;
+                match streaming::cancellable_json(&url, &payload, observer) {
+                    Ok(value) => break serde_json::from_value(value)?,
+                    Err(error) if error.is::<UpstreamContextOverflow>() && attempt == 1 => {
+                        window = (crate::ai::budget::input_tokens(&self.config.model, &payload)
+                            + output)
+                            .min(window)
+                            / 2;
+                        attempt += 1;
+                    }
+                    Err(error) if error.is::<UpstreamContextOverflow>() => {
+                        return Err(crate::ai::budget::RequestBudgetError(
+                            "Ollama 上下文恢复后仍被拒绝".into(),
+                        )
+                        .into());
+                    }
+                    Err(error) => return Err(error),
+                }
             }
-            response.json().context("Failed to parse Ollama response")?
         };
 
         let usage = match (

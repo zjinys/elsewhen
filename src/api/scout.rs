@@ -178,8 +178,8 @@ pub fn poll_scout_now() -> Result<ScoutPollResultDto> {
     let watermark = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
     store.touch_scout_polled_at(&watermark)?;
     let unread_total = store.scout_unread_count()?;
-    // Refresh a bounded, already-ranked signal page independently of the open UI.
-    // Signal failures must never turn a successful findings sync into a failed sync.
+    // Refresh bounded discovery views independently of the open UI.
+    // Signal/product failures must never turn a successful findings sync into a failed sync.
     match client.research_get(&token, "/v1/products?view=signals") {
         Ok(page) => {
             if let Some(instance) = page["instance_id"].as_str() {
@@ -195,6 +195,25 @@ pub fn poll_scout_now() -> Result<ScoutPollResultDto> {
             }
         }
         Err(error) => crate::logging::log_always(&format!("[scout] signals unavailable: {error}")),
+    }
+    match client.research_get(&token, "/v1/products?q=&source=&before=&as_of=&view=all") {
+        Ok(page) => {
+            if let Some(instance) = page["instance_id"].as_str()
+                && let Err(error) = store.cache_scout_products(
+                    "/v1/products?q=&source=&before=&as_of=&view=all",
+                    instance,
+                    &page.to_string(),
+                )
+            {
+                crate::logging::log_always(&format!("[scout] all-products cache: {error}"));
+            }
+        }
+        Err(error) => {
+            crate::logging::log_always(&format!("[scout] all-products unavailable: {error}"));
+        }
+    }
+    if let Err(error) = store.tick_scout_affiliate_alerts() {
+        crate::logging::log_always(&format!("[scout] affiliate alert: {error}"));
     }
     Ok(ScoutPollResultDto {
         fetched,
@@ -335,6 +354,100 @@ pub fn clear_scout_mirror() -> Result<()> {
     store.clear_scout_mirror()
 }
 
+fn products_path(
+    query: &str,
+    source: Option<&str>,
+    cursor: Option<&str>,
+    as_of: Option<&str>,
+    view: Option<&str>,
+) -> String {
+    format!(
+        "/v1/products?q={}&source={}&before={}&as_of={}&view={}",
+        crate::web_search::urlencoding_simple(query),
+        crate::web_search::urlencoding_simple(source.unwrap_or("")),
+        crate::web_search::urlencoding_simple(cursor.unwrap_or("")),
+        crate::web_search::urlencoding_simple(as_of.unwrap_or("")),
+        crate::web_search::urlencoding_simple(view.unwrap_or("signals"))
+    )
+}
+
+fn products_fallback_path(
+    query: &str,
+    source: Option<&str>,
+    cursor: Option<&str>,
+    as_of: Option<&str>,
+    view: Option<&str>,
+) -> Option<&'static str> {
+    let default_signals = query.is_empty()
+        && source.unwrap_or("").is_empty()
+        && cursor.is_none()
+        && as_of.is_none()
+        && view.unwrap_or("signals") == "signals";
+    default_signals.then_some("/v1/products?view=signals")
+}
+
+fn detail_path(product_id: &str, before: Option<i64>) -> String {
+    format!(
+        "/v1/products/detail?id={}&before={}",
+        crate::web_search::urlencoding_simple(product_id),
+        before.unwrap_or(i64::MAX)
+    )
+}
+
+fn lookup_cached_scout_json(
+    store: &crate::storage::Store,
+    primary_key: &str,
+    fallback_key: Option<&str>,
+) -> Result<Option<serde_json::Value>> {
+    let cache: serde_json::Value = serde_json::from_str(&store.cached_scout_products()?)?;
+    Ok(cache
+        .get(primary_key)
+        .or_else(|| fallback_key.and_then(|key| cache.get(key)))
+        .cloned())
+}
+
+/// 纯本地读取产品发现缓存，不发网络请求（UI 首屏秒开用）。
+pub fn scout_products_cached(
+    query: String,
+    source: Option<String>,
+    cursor: Option<String>,
+    as_of: Option<String>,
+    view: Option<String>,
+) -> Result<Option<String>> {
+    let store = open_store()?;
+    if store.scout_settings()?.is_none() {
+        return Ok(None);
+    }
+    let path = products_path(
+        &query,
+        source.as_deref(),
+        cursor.as_deref(),
+        as_of.as_deref(),
+        view.as_deref(),
+    );
+    let fallback = products_fallback_path(
+        &query,
+        source.as_deref(),
+        cursor.as_deref(),
+        as_of.as_deref(),
+        view.as_deref(),
+    );
+    Ok(lookup_cached_scout_json(&store, &path, fallback)?.map(|v| v.to_string()))
+}
+
+/// 纯本地读取产品详情缓存，不发网络请求。
+pub fn scout_product_detail_cached(
+    product_id: String,
+    before: Option<i64>,
+) -> Result<Option<String>> {
+    let store = open_store()?;
+    if store.scout_settings()?.is_none() {
+        return Ok(None);
+    }
+    let path = detail_path(&product_id, before);
+    Ok(lookup_cached_scout_json(&store, &path, None)?.map(|v| v.to_string()))
+}
+
 /// Product discovery cache. Network failure returns the last successful local view with stale=true.
 pub fn scout_products(
     query: String,
@@ -349,21 +462,28 @@ pub fn scout_products(
         .ok_or_else(|| anyhow::anyhow!("scout_not_configured"))?;
     let token = resolve_token(&store, &settings)?;
     let client = crate::scout::ScoutClient::new(&settings.base_url)?;
-    let path = format!(
-        "/v1/products?q={}&source={}&before={}&as_of={}&view={}",
-        crate::web_search::urlencoding_simple(&query),
-        crate::web_search::urlencoding_simple(source.as_deref().unwrap_or("")),
-        crate::web_search::urlencoding_simple(cursor.as_deref().unwrap_or("")),
-        crate::web_search::urlencoding_simple(as_of.as_deref().unwrap_or("")),
-        crate::web_search::urlencoding_simple(view.as_deref().unwrap_or("signals"))
+    let path = products_path(
+        &query,
+        source.as_deref(),
+        cursor.as_deref(),
+        as_of.as_deref(),
+        view.as_deref(),
     );
-    scout_cached_get(&store, &client, &token, &path)
+    let fallback = products_fallback_path(
+        &query,
+        source.as_deref(),
+        cursor.as_deref(),
+        as_of.as_deref(),
+        view.as_deref(),
+    );
+    scout_cached_get(&store, &client, &token, &path, fallback)
 }
 fn scout_cached_get(
     store: &crate::storage::Store,
     client: &crate::scout::ScoutClient,
     token: &str,
     path: &str,
+    fallback: Option<&str>,
 ) -> Result<String> {
     match client.research_get(token, path) {
         Ok(value) => {
@@ -375,9 +495,7 @@ fn scout_cached_get(
             Ok(value.to_string())
         }
         Err(error) => {
-            let cache: serde_json::Value = serde_json::from_str(&store.cached_scout_products()?)?;
-            if let Some(cached) = cache.get(path) {
-                let mut value = cached.clone();
+            if let Some(mut value) = lookup_cached_scout_json(store, path, fallback)? {
                 value["stale"] = serde_json::json!(true);
                 Ok(value.to_string())
             } else {
@@ -398,11 +516,8 @@ pub fn scout_product_detail(product_id: String, before: Option<i64>) -> Result<S
         &store,
         &client,
         &token,
-        &format!(
-            "/v1/products/detail?id={}&before={}",
-            crate::web_search::urlencoding_simple(&product_id),
-            before.unwrap_or(i64::MAX)
-        ),
+        &detail_path(&product_id, before),
+        None,
     )
 }
 
@@ -430,6 +545,16 @@ pub fn tick_scout_research() -> Result<bool> {
 /// Candidate analysis stays separate from human decisions and is marked stale on evidence change.
 pub fn scout_research_analysis(study_slug: String) -> Result<String> {
     Ok(crate::scout::analysis::result(&open_store()?, &study_slug)?.to_string())
+}
+
+/// 周报后台一拍：为最近一个完整周建立分桶统计，并在有可用 AI 渠道时为
+/// 最新一份请求一次升温／降温判断。无新进展返回 false。
+pub fn tick_scout_weekly() -> Result<bool> {
+    crate::scout::weekly::tick(&open_store()?)
+}
+/// 当前服务实例最近的周报（JSON 数组，新的在前）；统计不依赖模型判断。
+pub fn scout_weekly_reports() -> Result<String> {
+    Ok(crate::scout::weekly::reports(&open_store()?)?.to_string())
 }
 
 /// Explicit personal criteria, held in synchronized human-authored knowledge.
@@ -463,4 +588,65 @@ pub fn save_scout_research_draft(document_json: String) -> Result<()> {
 }
 pub fn delete_scout_research_draft(instance_id: String, product_id: String) -> Result<()> {
     open_store()?.delete_scout_research_draft(&instance_id, &product_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Store;
+
+    #[test]
+    fn default_signals_lookup_reuses_poll_precache() {
+        let path = std::env::temp_dir().join(format!("scout-cache-{}.db", uuid::Uuid::new_v4()));
+        let store = Store::open(&path).unwrap();
+        let payload = serde_json::json!({"instance_id": "inst-1", "items": [{"product_id": "p1"}]});
+        store
+            .cache_scout_products("/v1/products?view=signals", "inst-1", &payload.to_string())
+            .unwrap();
+
+        let query_path = products_path("", None, None, None, Some("signals"));
+        let fallback = products_fallback_path("", None, None, None, Some("signals"));
+        let hit = lookup_cached_scout_json(&store, &query_path, fallback).unwrap();
+        assert_eq!(hit.unwrap()["items"][0]["product_id"], "p1");
+
+        // 带具体筛选条件时不得误命中全量预缓存。
+        let filtered_path = products_path("rust", None, None, None, Some("signals"));
+        let filtered_fallback = products_fallback_path("rust", None, None, None, Some("signals"));
+        assert!(
+            lookup_cached_scout_json(&store, &filtered_path, filtered_fallback)
+                .unwrap()
+                .is_none()
+        );
+        drop(store);
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// Fetch one explicitly requested source page under a durable per-product budget.
+pub fn collect_scout_evidence(
+    instance_id: String,
+    product_id: String,
+    url: String,
+) -> Result<String> {
+    Ok(
+        crate::scout::evidence::collect(&open_store()?, &instance_id, &product_id, &url)?
+            .to_string(),
+    )
+}
+/// Local collection coverage and failures; selected excerpts travel with saved research.
+pub fn scout_evidence_coverage(instance_id: String, product_id: String) -> Result<String> {
+    Ok(crate::scout::evidence::coverage(&open_store()?, &instance_id, &product_id)?.to_string())
+}
+
+/// Collect one bounded page of recent public App Store reviews for explicit research.
+pub fn collect_scout_reviews(
+    instance_id: String,
+    product_id: String,
+    country: String,
+    page: u8,
+) -> Result<String> {
+    Ok(
+        crate::scout::reviews::collect(&open_store()?, &instance_id, &product_id, &country, page)?
+            .to_string(),
+    )
 }

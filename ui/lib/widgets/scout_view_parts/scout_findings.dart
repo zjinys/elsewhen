@@ -86,7 +86,13 @@ class ScoutFindingsPane extends ConsumerWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(context.errorMessage(context.l10n.scoutFindings, e)),
+                      Text(
+                        context.errorMessage(
+                          context.l10n.scoutFindings,
+                          e,
+                          log: false,
+                        ),
+                      ),
                       TextButton(
                         onPressed: () => ref.invalidate(scoutFindingsProvider),
                         child: Text(context.l10n.scoutRetry),

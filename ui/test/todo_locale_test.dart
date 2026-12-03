@@ -1,4 +1,5 @@
 import 'support/localizations.dart';
+
 import 'package:elsewhen_ui/l10n/app_localizations.dart';
 import 'package:elsewhen_ui/models/todo.dart';
 import 'package:elsewhen_ui/providers/todo_provider.dart';
@@ -63,6 +64,34 @@ void main() {
       },
     );
   }
+
+  testWidgets('discussion history is available without creating task pages', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          todosProvider.overrideWith((ref) async => []),
+          taskDiscussionHistoryProvider.overrideWith((ref) async => []),
+        ],
+        child: MaterialApp(
+          locale: const Locale('zh'),
+          localizationsDelegates: appTestLocalizationDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: TodoListView()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('讨论历史'));
+    await tester.pumpAndSettle();
+    expect(find.text('返回待办'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('返回待办'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'English empty state and unfinished input survive a display language switch',

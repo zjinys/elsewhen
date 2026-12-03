@@ -28,18 +28,17 @@ pub use conflicts::{
 };
 pub use datasets::{
     ProviderConflictProfileDto, ProviderSyncConflictDto, SyncDatasetCleanupDto, SyncRosterDto,
-    SyncRosterMemberDto, WikiPageConflictDto, WikiPageConflictSideDto, approve_processor_handoff,
-    cleanup_sync_dataset_copy, confirm_processor_takeover, finish_sync_dataset_cleanup,
-    get_processor_handoff_state, get_sync_roster, list_sync_dataset_cleanup, list_sync_datasets,
+    SyncRosterMemberDto, WikiPageConflictDto, WikiPageConflictSideDto, cleanup_sync_dataset_copy,
+    finish_sync_dataset_cleanup, get_sync_roster, list_sync_dataset_cleanup, list_sync_datasets,
     list_sync_provider_conflicts, rename_sync_device, resolve_sync_provider_conflict,
-    revoke_sync_member, select_default_sync_dataset, select_sync_dataset, yield_sync_processor,
+    revoke_sync_member, select_default_sync_dataset, select_sync_dataset,
 };
 pub use invite::{
-    LocalSyncStateDto, ProcessingYieldProofDto, ProcessorHandoffStateDto, SyncInvitationOfferDto,
-    SyncInvitationPreviewDto, SyncKeyCommitDto, SyncKeyRequestDto, approve_owner_sync_invitation,
-    cancel_owner_sync_invitation, confirm_sync_key, create_owner_sync_invitation,
-    get_local_sync_state, inspect_owner_sync_invitation, install_sync_key, lock_local_sync,
-    prepare_sync_key_request, release_sync_key_request, send_owner_sync_approval,
+    LocalSyncStateDto, SyncInvitationOfferDto, SyncInvitationPreviewDto, SyncKeyCommitDto,
+    SyncKeyRequestDto, approve_owner_sync_invitation, cancel_owner_sync_invitation,
+    confirm_sync_key, create_owner_sync_invitation, get_local_sync_state,
+    inspect_owner_sync_invitation, install_sync_key, lock_local_sync, prepare_sync_key_request,
+    release_sync_key_request, send_owner_sync_approval,
 };
 pub use join::{
     SyncDatasetEntryDto, SyncEnrollmentStateDto, SyncJoinEntryDto, SyncJoinStateDto,

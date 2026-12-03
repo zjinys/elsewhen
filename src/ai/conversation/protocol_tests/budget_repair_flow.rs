@@ -375,7 +375,7 @@ fn missing_call_recovers_through_text_tools_without_duplicate_drafts() {
             .count(),
         0
     );
-    for request in &requests[1..] {
+    for request in &requests[1..2] {
         assert_eq!(
             request
                 .0
@@ -397,6 +397,7 @@ fn missing_call_recovers_through_text_tools_without_duplicate_drafts() {
             .iter()
             .any(|m| m.content.contains("视频方案") && m.role == "system")
     );
+    assert!(!requests[2].1, "最终答复轮不应提供工具");
     assert_eq!(
         store.pending_actions_for_conversation(&conv).unwrap().len(),
         1
@@ -448,4 +449,189 @@ fn repeated_missing_calls_finalize_in_three_requests_with_original_task() {
     );
     drop(store);
     let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn oversized_activation_rejects_batch_before_first_write() {
+    for native in [true, false] {
+        let write = json!({"name":"save_knowledge_draft","arguments":{"title":"额度预检","content_md":"先检查整批额度"}});
+        let enable = json!({"name":"enable_tools","arguments":{"skills":["goal-management"]}});
+        let message = if native {
+            let calls = [write,enable].iter().enumerate().map(|(i,call)| json!({"id":format!("c{i}"),"type":"function","function":{"name":call["name"],"arguments":call["arguments"].to_string()}})).collect::<Vec<_>>();
+            json!({"tool_calls":calls})
+        } else {
+            json!({"content":format!("[工具调用]{write}\n[工具调用]{enable}")})
+        };
+        let (url, server) = protocol_http_fixture(vec![(
+            200,
+            json!({"choices":[{"message":message,"finish_reason":if native {"tool_calls"} else {"stop"}}]}),
+        )]);
+        let (store, path) = temporary_database();
+        let mut settings = store.context_budget_settings().unwrap();
+        settings.tool_result_limit = Some(1);
+        store.save_context_budget_settings(settings).unwrap();
+        store
+            .upsert_ai_provider_config(&url, "fixture", "fixture-key")
+            .unwrap();
+        let conv = store.create_conversation(None, None).unwrap();
+        store
+            .send_message(&conv, "user", "整理方案并保存草稿", None)
+            .unwrap();
+        let answer = generate_conversation_reply(&conv, &store, None).unwrap();
+        assert!(answer.contains("save_knowledge_draft") && answer.contains("enable_tools"));
+        assert_eq!(server.join().unwrap().len(), 1);
+        assert!(
+            store
+                .pending_actions_for_conversation(&conv)
+                .unwrap()
+                .is_empty()
+        );
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[test]
+fn smaller_failover_channel_reprojects_saved_rule_and_pairs_write_receipt() {
+    let (mut store, _path) = temporary_database();
+    let conv = store.create_conversation(None, None).unwrap();
+    let input = store
+        .send_message(
+            &conv,
+            "user",
+            "帮我草拟周末发通知的待办并参考相关条款",
+            None,
+        )
+        .unwrap();
+    let run = store
+        .create_chat_run(&conv, &input, "two windows", "owner")
+        .unwrap();
+    store.chat_run_identity = Some(crate::ai::generation::RunIdentity {
+        id: run.id.clone(),
+        owner: "owner".into(),
+        started_at: std::time::Instant::now(),
+    });
+    store
+        .add_rule(
+            &"行文中需要明确授权条件。".repeat(5000),
+            crate::storage::RuleStatus::Active,
+            None,
+        )
+        .unwrap();
+    let calls=[("en","enable_tools",json!({"skills":["todo-actions"]})),("write","create_todo",json!({"title":"起草通知"})),("rule","list_rules",json!({}))].map(|(id,name,args)| json!({"id":id,"type":"function","function":{"name":name,"arguments":args.to_string()}}));
+    let (large, server_a) = protocol_http_fixture(vec![
+        (
+            200,
+            json!({"choices":[{"message":{"tool_calls":calls},"finish_reason":"tool_calls"}]}),
+        ),
+        (503, json!({"error":{"message":"temporarily unavailable"}})),
+    ]);
+    let (small, server_b) = protocol_http_fixture(vec![(
+        200,
+        json!({"choices":[{"message":{"content":"这条待办已草拟，请在审批卡中核对。"},"finish_reason":"stop"}]}),
+    )]);
+    store
+        .upsert_ai_provider_config(&large, "deepseek-flash", "fixture")
+        .unwrap();
+    store
+        .save_ai_provider_config(
+            None,
+            "small",
+            "openai-compatible",
+            &small,
+            "deepseek-flash",
+            "fixture",
+            0.0,
+            Some(4096),
+        )
+        .unwrap();
+    let mut configs = store.list_ai_provider_configs_for_runtime().unwrap();
+    for c in &mut configs {
+        c.context_window = Some(if c.base_url == large { 128000 } else { 24000 });
+    }
+    configs.sort_by_key(|c| c.base_url != large);
+    generate_with_provider_configs(
+        &conv,
+        &store,
+        Some(ConversationConfig {
+            memory_type: MemoryType::Simple { max_messages: 5 },
+            ..Default::default()
+        }),
+        configs,
+    )
+    .unwrap();
+    let sent = server_a.join().unwrap();
+    let next = server_b.join().unwrap();
+    let original = sent[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["tool_call_id"] == "rule")
+        .unwrap()["content"]
+        .as_str()
+        .unwrap();
+    let messages = next[0]["messages"].as_array().unwrap();
+    let receipt = messages
+        .iter()
+        .find(|m| m["tool_call_id"] == "rule")
+        .unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(
+        receipt.len() < original.len(),
+        "first small-channel request should use compact receipt"
+    );
+    let receipt: Value = serde_json::from_str(receipt).unwrap();
+    let saved = store
+        .completed_tool_exchange(&conv, receipt["message_id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(receipt["content_hash"], saved.basis);
+    assert_eq!(
+        serde_json::from_str::<Value>(&saved.content).unwrap()["result"]["content"],
+        original
+    );
+    for id in ["write", "rule"] {
+        let index = messages
+            .iter()
+            .position(|m| m["tool_call_id"] == id)
+            .unwrap();
+        assert_eq!(messages[index - 1]["tool_calls"][0]["id"], id);
+    }
+    assert_eq!(
+        store.pending_actions_for_conversation(&conv).unwrap().len(),
+        1
+    );
+    let used = crate::ai::budget::input_tokens("deepseek-flash", &next[0]);
+    assert!(used + next[0]["max_tokens"].as_u64().unwrap() as usize <= 24000);
+}
+
+#[test]
+fn repeated_oversized_read_batch_stops_with_gap_in_both_protocols() {
+    for native in [true, false] {
+        let call = json!({"name":"list_rules","arguments":{}});
+        let message = if native {
+            json!({"tool_calls":[{"id":"read1","type":"function","function":{"name":"list_rules","arguments":"{}"}}]})
+        } else {
+            json!({"content":format!("[工具调用]{call}")})
+        };
+        let response = json!({"choices":[{"message":message,"finish_reason":if native {"tool_calls"} else {"stop"}}]});
+        let (url, server) = protocol_http_fixture(vec![(200, response.clone()), (200, response)]);
+        let (store, path) = temporary_database();
+        let mut settings = store.context_budget_settings().unwrap();
+        settings.tool_result_limit = Some(1);
+        store.save_context_budget_settings(settings).unwrap();
+        store.upsert_ai_provider_config(&url, "fixture", "fixture-key").unwrap();
+        let conv = store.create_conversation(None, None).unwrap();
+        store.send_message(&conv, "user", "帮我分析接下来怎么安排工作", None).unwrap();
+        let answer = generate_conversation_reply(&conv, &store, None).unwrap();
+        assert!(answer.contains("list_rules"), "{answer}");
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 2);
+        // Rejected batches never enter the protocol history as unmatched calls.
+        let next = &requests[1];
+        assert!(next["messages"].as_array().unwrap().iter().all(|m| m.get("tool_calls").is_none() && m["role"] != "tool"));
+        assert!(store.pending_actions_for_conversation(&conv).unwrap().is_empty());
+        drop(store);
+        let _ = std::fs::remove_file(path);
+    }
 }

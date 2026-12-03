@@ -16,6 +16,88 @@ void main() {
     repo = await createIsolatedBridge();
   });
 
+  test(
+    'search engine switch clears foreign credentials and retains its own key',
+    () async {
+      await api.saveWebSearchConfig(
+        enabled: true,
+        engine: 'tavily',
+        baseUrl: '',
+        apiKey: 'fixture-tavily',
+        maxResults: 3,
+      );
+      await api.saveWebSearchConfig(
+        enabled: true,
+        engine: 'baidu',
+        baseUrl: 'https://qianfan.baidubce.com/v2/ai_search/web_search',
+        apiKey: '',
+        maxResults: 3,
+      );
+      var config = await api.getWebSearchConfig();
+      expect(config.engine, 'baidu');
+      expect(config.hasApiKey, false);
+      await api.saveWebSearchConfig(
+        enabled: true,
+        engine: 'baidu',
+        baseUrl: config.baseUrl,
+        apiKey: 'fixture-baidu',
+        maxResults: 3,
+      );
+      await api.saveWebSearchConfig(
+        enabled: true,
+        engine: 'baidu',
+        baseUrl: config.baseUrl,
+        apiKey: '',
+        maxResults: 5,
+      );
+      config = await api.getWebSearchConfig();
+      expect(config.hasApiKey, true);
+      expect(config.apiKey, isEmpty);
+      expect(config.maxResults, 5);
+      await api.saveWebSearchConfig(
+        enabled: false,
+        engine: 'searxng',
+        baseUrl: '',
+        apiKey: '',
+        maxResults: 5,
+      );
+    },
+  );
+
+  test('context budget preferences roundtrip and reset', () async {
+    final original = await api.getContextBudgetPreferences();
+    try {
+      await api.saveContextBudgetPreferences(
+        preferences: const api.ContextBudgetPreferencesDto(
+          triggerPercent: 70,
+          historyTarget: 4096,
+          toolResultLimit: 1024,
+        ),
+      );
+      final saved = await api.getContextBudgetPreferences();
+      expect(saved.triggerPercent, 70);
+      expect(saved.historyTarget, 4096);
+      expect(saved.toolResultLimit, 1024);
+      await expectLater(
+        api.saveContextBudgetPreferences(
+          preferences: const api.ContextBudgetPreferencesDto(
+            triggerPercent: 91,
+          ),
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await api.saveContextBudgetPreferences(
+        preferences: const api.ContextBudgetPreferencesDto(),
+      );
+      final reset = await api.getContextBudgetPreferences();
+      expect(reset.triggerPercent, isNull);
+      expect(reset.historyTarget, isNull);
+      expect(reset.toolResultLimit, isNull);
+    } finally {
+      await api.saveContextBudgetPreferences(preferences: original);
+    }
+  });
+
   test('AI provider config save/list roundtrip (api_key 不回传)', () async {
     const testName = '__test_roundtrip__';
     const upUrl = 'https://api.example.com/v1';
@@ -35,7 +117,8 @@ void main() {
         apiKey: upKey,
         isActive: false,
         temperature: 0.7,
-        maxTokens: null,
+        maxTokens: 1024,
+        contextWindow: 131072,
       ),
     );
     expect(id, isNotEmpty, reason: '保存应返回新配置 id');
@@ -45,6 +128,8 @@ void main() {
       final created = all.firstWhere((p) => p.id == id);
       expect(created.baseUrl, upUrl);
       expect(created.model, upModel);
+      expect(created.maxTokens, 1024);
+      expect(created.contextWindow, 131072);
       // 安全设计：明文 key 只在保存时上行，读取回传空串
       expect(created.apiKey, isEmpty, reason: 'api_key 出于安全不回传');
       expect(
@@ -53,14 +138,81 @@ void main() {
         reason: 'apiKeySource 应标注为已配置（数据库来源）',
       );
       expect(created.hasApiKey, isTrue, reason: '刚存了 key，hasApiKey 应为 true');
-      print(
-        '✓ AI provider config roundtrip OK: ${created.name} @ ${created.baseUrl}',
-      );
     } finally {
       // 清理测试配置，避免污染共享测试库
       await repo.deleteAiProviderConfig(id);
     }
   });
+
+  test(
+    'verified capabilities enforce edit basis and clear independently',
+    () async {
+      final id = await repo.saveAiProviderConfig(
+        const api.AiProviderConfigDto(
+          id: '',
+          name: '__capability_fixture__',
+          providerType: 'openai-compatible',
+          baseUrl: 'http://127.0.0.1:1',
+          model: 'fixture-model',
+          apiKeySource: '',
+          apiKey: 'fixture-key',
+          hasApiKey: true,
+          isActive: false,
+          temperature: 0.1,
+        ),
+      );
+      try {
+        final displayed = (await repo.listAiProviderConfigs()).firstWhere(
+          (value) => value.id == id,
+        );
+        final metadata = api.ProviderCapabilitiesDto(
+          contextWindow: 65536,
+          inputLimit: 8192,
+          outputLimit: 2048,
+          reasoningInOutput: true,
+          source: 'verified_documentation',
+          reference: 'isolated-fixture:model-v1',
+          verifiedAt: DateTime.now().toUtc().toIso8601String(),
+          expiresAt: DateTime.now()
+              .toUtc()
+              .add(const Duration(days: 1))
+              .toIso8601String(),
+        );
+        await api.saveProviderCapabilities(
+          providerId: id,
+          capabilities: metadata,
+          revisionToken: displayed.revisionToken!,
+        );
+        final saved = await api.getProviderCapabilities(providerId: id);
+        expect(saved?.inputLimit, 8192);
+        expect(saved?.reasoningInOutput, isTrue);
+        expect(saved?.reference, metadata.reference);
+        await expectLater(
+          api.saveProviderCapabilities(
+            providerId: id,
+            revisionToken: displayed.revisionToken!,
+          ),
+          throwsA(isA<Exception>()),
+        );
+        final current = (await repo.listAiProviderConfigs()).firstWhere(
+          (value) => value.id == id,
+        );
+        expect(current.contextWindow, isNull);
+        expect(current.revisionToken, isNot(displayed.revisionToken));
+        expect(
+          await api.listProviderRequestDiagnostics(providerId: id),
+          isEmpty,
+        );
+        await api.saveProviderCapabilities(
+          providerId: id,
+          revisionToken: current.revisionToken!,
+        );
+        expect(await api.getProviderCapabilities(providerId: id), isNull);
+      } finally {
+        await repo.deleteAiProviderConfig(id);
+      }
+    },
+  );
 
   test('新建必填 key + 编辑空 key 保留旧值（hasApiKey 判定两侧）', () async {
     // 门面拒绝无 key 新建（新建配置时必须填写 API Key），所以「无 key 配置」
@@ -139,10 +291,12 @@ void main() {
       var rules = await repo.listRules();
       final created = rules.firstWhere((r) => r.id == ruleId);
       expect(created.triggerKeywords, isEmpty);
+      expect(created.alwaysCheck, isFalse);
       // 配置触发：关键词 + 场景
       await repo.setRuleTrigger(
         ruleId,
         triggerScene: 'capture',
+        alwaysCheck: true,
         triggerKeywords: ['X项目', 'deadline'],
       );
       rules = await repo.listRules();
@@ -150,6 +304,7 @@ void main() {
       expect(configured.triggerKeywords, ['X项目', 'deadline']);
       expect(configured.triggerScene, 'capture');
       expect(configured.hasTrigger, isTrue);
+      expect(configured.alwaysCheck, isTrue);
 
       // 提醒偏好往返：review_only → off → instant(默认)
       await repo.setRuleTriggerMode('review_only');

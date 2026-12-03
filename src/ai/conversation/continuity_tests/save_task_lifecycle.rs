@@ -65,8 +65,7 @@ fn native_intermediate_body_is_echoed_and_last_round_finalizes() {
     first.reasoning_content = Some("provider-private-reasoning".into());
     let provider = RecordingProvider::new(vec![
         first,
-        native_reply("", "list_rules", json!({})),
-        native_reply("", "list_rules", json!({})),
+        native_reply("", "search_knowledge_base", json!({"query":"规则"})),
         AiReply::text("已经查完，目前没有规则。"),
     ]);
     let result = run_agent_loop(

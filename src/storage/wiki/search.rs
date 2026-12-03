@@ -245,6 +245,24 @@ impl Store {
     /// 分数、最近出现时间、id 取前 80 个可参与的页。索引不是最新、或有词项
     /// 无法表达时返回 None，调用方走扫描。
     pub(crate) fn wiki_search_candidates(&self, terms: &[String]) -> Result<Option<Vec<WikiPage>>> {
+        self.wiki_search_candidates_scoped(terms, false)
+    }
+
+    /// Active query scope is chosen by the application, never model arguments.
+    pub(crate) fn wiki_search_candidates_scoped(
+        &self,
+        terms: &[String],
+        active_query: bool,
+    ) -> Result<Option<Vec<WikiPage>>> {
+        self.wiki_search_candidates_page(terms, active_query, 0)
+    }
+
+    pub(crate) fn wiki_search_candidates_page(
+        &self,
+        terms: &[String],
+        active_query: bool,
+        offset: usize,
+    ) -> Result<Option<Vec<WikiPage>>> {
         let mut arms = Vec::with_capacity(terms.len() * 2);
         for term in terms {
             let Some(phrase) = phrase(term) else {
@@ -264,7 +282,7 @@ impl Store {
         }
         let pages = self
             .connection
-            .prepare_cached(&candidates_sql())?
+            .prepare_cached(&candidates_page_sql(active_query, offset))?
             .query_map([serde_json::Value::Array(arms).to_string()], map_wiki_page)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(Some(pages))
@@ -278,7 +296,16 @@ impl Store {
 /// 资格过滤指定走 `wiki_pages_search_filter`（迁移 84）：它覆盖过滤和排序用到
 /// 的全部列。不指定时规划器选主键索引再回表，而状态、时间这些列在行里排在
 /// 正文之后，读它们要把每个命中页的正文溢出页走一遍。
+#[cfg(test)]
 fn candidates_sql() -> String {
+    candidates_sql_scoped(false)
+}
+
+fn candidates_sql_scoped(active_query: bool) -> String {
+    candidates_page_sql(active_query, 0)
+}
+
+fn candidates_page_sql(active_query: bool, offset: usize) -> String {
     format!(
         "SELECT {WIKI_PAGE_COLS} FROM (
             SELECT p.id AS pid, h.score AS score, p.last_seen_at AS seen
@@ -289,10 +316,14 @@ fn candidates_sql() -> String {
               JOIN wiki_search_docs d ON d.doc=h.doc
               JOIN wiki_pages p INDEXED BY wiki_pages_search_filter ON p.id=d.page_id
              WHERE {eligible}
-             ORDER BY h.score DESC, p.last_seen_at DESC, p.id LIMIT {CANDIDATES}
+             ORDER BY h.score DESC, p.last_seen_at DESC, p.id LIMIT {CANDIDATES} OFFSET {offset}
          ) top JOIN wiki_pages ON wiki_pages.id=top.pid
          ORDER BY top.score DESC, top.seen DESC, top.pid",
-        eligible = crate::knowledge::select::sql_participating("p"),
+        eligible = if active_query {
+            "(p.status<>'archived' AND COALESCE(p.opinion,'')<>'reject')".to_string()
+        } else {
+            crate::knowledge::select::sql_participating("p")
+        },
     )
 }
 

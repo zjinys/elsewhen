@@ -27,7 +27,10 @@ pub enum AnalysisTriggerResult {
     /// 尚未配置 AI provider：不做分析，等待配置后再唤醒
     NoProvider,
     /// 本轮成功处理了 count 条事件（含 0：队列为空或全部等待重试）
-    Processed { count: i64 },
+    Processed {
+        count: i64,
+        rule_review_changed: bool,
+    },
 }
 
 /// 生成每日回顾的桥接结果。
@@ -66,6 +69,7 @@ pub fn init_bridge(database_path: Option<String>) -> Result<String> {
                 }
             }
             store.recover_chat_proposal_decisions()?;
+            store.register_prompts()?;
             store.recover_expired_chat_runs()?;
             // 用户技能对账（P3 分发）：远端到达的落盘、本地领先的回写台账。
             // 放在 init 同一层——db 已迁移完毕，失败不阻断启动（技能非核心路径）。
@@ -75,6 +79,10 @@ pub fn init_bridge(database_path: Option<String>) -> Result<String> {
             // 出站代理策略（migration 43）：启动时从库加载（off/custom 即时生效）。
             crate::http_proxy::load_policy_from_store(&store);
             Store::mark_initialized(&config.database_path)?;
+            crate::knowledge::background_query::recover(&store)?;
+            if !store.provider_keys_sealed()? {
+                crate::knowledge::background_query::wake(&config.database_path)?;
+            }
             Ok(())
         })
         .map_err(|e| anyhow::anyhow!("Error recovering background queues: {e}"))?;

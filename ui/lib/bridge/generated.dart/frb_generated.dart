@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/analysis_schema.dart';
+import 'api/chat_background_tasks.dart';
 import 'api/chat_proposals.dart';
 import 'api/chat_runs.dart';
 import 'api/companion_flow.dart';
@@ -34,6 +35,7 @@ import 'api/records.dart';
 import 'api/relations.dart';
 import 'api/review_flow.dart';
 import 'api/review_report/detect.dart';
+import 'api/review_report/settings.dart';
 import 'api/review_report/store.dart';
 import 'api/rules.dart';
 import 'api/scout.dart';
@@ -44,6 +46,7 @@ import 'api/sync/join.dart';
 import 'api/sync/repair.dart';
 import 'api/theme.dart';
 import 'api/todos.dart';
+import 'api/translation.dart';
 import 'api/tweet.dart';
 import 'api/user_skills.dart';
 import 'api/web_search.dart';
@@ -121,7 +124,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.14.0-beta.2';
 
   @override
-  int get rustContentHash => 1674587236;
+  int get rustContentHash => -1339673452;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -138,6 +141,10 @@ abstract class RustLibApi extends BaseApi {
     required Int64List selectedParts,
     required bool acceptApplicability,
     required List<String> resolvedIssues,
+  });
+
+  Future<void> crateApiChatBackgroundTasksAcknowledgeChatBackgroundTask({
+    required String taskId,
   });
 
   Future<DigestInsightSurfacingDto> crateApiDigestInsightsActOnDigestInsight({
@@ -203,11 +210,9 @@ abstract class RustLibApi extends BaseApi {
     required bool acknowledgeProviderKeySharing,
   });
 
-  Future<void> crateApiSyncDatasetsApproveProcessorHandoff({
-    required ProcessingYieldProofDto proof,
-  });
-
   Future<void> crateApiGoalsArchiveGoal({required String id});
+
+  Future<WikiPageDto> crateApiWikiArchiveWikiPage({required String slug});
 
   Future<void> crateApiWikiChatArchiveWikiPageChat({required String pageSlug});
 
@@ -237,6 +242,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiReviewFlowBuildHash();
 
+  Future<void> crateApiChatBackgroundTasksCancelChatBackgroundTask({
+    required String taskId,
+  });
+
   Future<ChatRunDto?> crateApiChatRunsCancelChatRun({
     required String conversationId,
     required String runId,
@@ -257,6 +266,19 @@ abstract class RustLibApi extends BaseApi {
   Future<LocalSyncStateDto> crateApiSyncRepairClearLocalSyncIdentity();
 
   Future<void> crateApiScoutClearScoutMirror();
+
+  Future<String> crateApiScoutCollectScoutEvidence({
+    required String instanceId,
+    required String productId,
+    required String url,
+  });
+
+  Future<String> crateApiScoutCollectScoutReviews({
+    required String instanceId,
+    required String productId,
+    required String country,
+    required int page,
+  });
 
   Future<void> crateApiGoalsCompleteGoal({required String id});
 
@@ -280,8 +302,6 @@ abstract class RustLibApi extends BaseApi {
     required List<String> tags,
     String? expectedSnapshotId,
   });
-
-  Future<void> crateApiSyncDatasetsConfirmProcessorTakeover();
 
   Future<void> crateApiTodosConfirmReminder({
     required String todoId,
@@ -380,11 +400,6 @@ abstract class RustLibApi extends BaseApi {
     required String reason,
   });
 
-  Future<ChatDecisionDto> crateApiPersonalMemoryDecidePersonalMemoryAction({
-    required ChatReviewRequest request,
-    required bool accept,
-  });
-
   Future<void> crateApiConversationsDeclineKnowledgeDraft({
     required String conversationId,
     required String actionId,
@@ -472,8 +487,7 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiPersonalMemoryEditPersonalMemory({
-    required String claimId,
-    required PlatformInt64 expectedVersion,
+    required String expectedRevision,
     required String content,
   });
 
@@ -529,6 +543,11 @@ abstract class RustLibApi extends BaseApi {
     required bool failed,
   });
 
+  Future<void> crateApiPersonalMemoryForgetPersonalMemory({
+    required String expectedRevision,
+    required String paragraphId,
+  });
+
   Future<String> crateApiTweetFormatImportContent({required String content});
 
   Future<String> crateApiTweetGenerateContentChat({
@@ -543,8 +562,6 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiConversationsGenerateReply({
     required String conversationId,
     String? providerType,
-    String? memoryType,
-    int? memoryWindowSize,
   });
 
   Future<GoalCompassNudgeDto?> crateApiGoalsGetActiveCompassNudge();
@@ -572,6 +589,9 @@ abstract class RustLibApi extends BaseApi {
 
   Future<CompanionPrefsDto> crateApiCompanionFlowGetCompanionPrefs();
 
+  Future<ContextBudgetPreferencesDto>
+  crateApiProviderConfigGetContextBudgetPreferences();
+
   Future<ConversationDto?> crateApiConversationsGetConversation({
     required String conversationId,
   });
@@ -583,6 +603,8 @@ abstract class RustLibApi extends BaseApi {
   Future<List<DailyTokenUsageDto>> crateApiConversationsGetDailyTokenUsage({
     required int days,
   });
+
+  Future<TodoDto?> crateApiTodosGetDiscussionTodo({required String pageId});
 
   Future<EntityMergeStatusDto?> crateApiEntitiesGetEntityMergeStatus({
     required String sourceSlug,
@@ -643,6 +665,11 @@ abstract class RustLibApi extends BaseApi {
   Future<List<KnowledgeCitation>>
   crateApiKnowledgeGetMessageKnowledgeCitations({required String messageId});
 
+  Future<String> crateApiPersonalMemoryGetMessageMemoryUsage({
+    required String conversationId,
+    required String messageId,
+  });
+
   Future<MessageRecordabilityDto?> crateApiReviewFlowGetMessageRecordability({
     required String messageId,
   });
@@ -654,19 +681,20 @@ abstract class RustLibApi extends BaseApi {
     required String date,
   });
 
-  Future<String> crateApiPersonalMemoryGetPersonalMemoryDetail({
-    required String claimId,
-  });
+  Future<String> crateApiPersonalMemoryGetPersonalMemory();
 
   Future<PlanDto?> crateApiPlansGetPlan({required String id});
 
   Future<PlanningProfileDto> crateApiGoalGroundingGetPlanningProfile();
 
-  Future<ProcessorHandoffStateDto>
-  crateApiSyncDatasetsGetProcessorHandoffState();
-
   Future<PromptLanguagePreferencesDto>
   crateApiLanguageGetPromptLanguagePreferences();
+
+  Future<ProviderCapabilitiesDto?>
+  crateApiProviderConfigGetProviderCapabilities({required String providerId});
+
+  Future<ReviewScheduleSettingsDto>
+  crateApiReviewReportSettingsGetReviewScheduleSettings();
 
   Future<String> crateApiRulesGetRuleTriggerMode();
 
@@ -684,6 +712,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<ThemePrefsDto> crateApiThemeGetThemePrefs();
 
+  Future<String> crateApiTodosGetTodoResults({required String id});
+
   Future<String> crateApiTweetGetTweetFetchService();
 
   Future<UiLanguagePreferenceDto> crateApiLanguageGetUiLanguagePreference();
@@ -698,6 +728,8 @@ abstract class RustLibApi extends BaseApi {
     required String conversationId,
   });
 
+  Future<WikiLibraryStatsDto> crateApiWikiGetWikiLibraryStats();
+
   Future<WikiPageDto?> crateApiWikiGetWikiPage({required String slug});
 
   Future<GoalChatPredecessorDto?> crateApiGoalsGoalChatPredecessor({
@@ -710,10 +742,6 @@ abstract class RustLibApi extends BaseApi {
 
   Future<SyncInvitationPreviewDto?>
   crateApiSyncInviteInspectOwnerSyncInvitation({required String invitationId});
-
-  Future<String> crateApiPersonalMemoryInspectPersonalMemoryMaintenance({
-    required String conversationId,
-  });
 
   Future<SyncJoinStateDto> crateApiSyncJoinInspectSyncJoinApproval({
     required String operationId,
@@ -763,10 +791,19 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<GoalDto>> crateApiGoalsListArchivedGoals();
 
+  Future<List<WikiPageMetaDto>> crateApiWikiListArchivedWikiPages({
+    String? query,
+    PlatformInt64? offset,
+    PlatformInt64? limit,
+  });
+
   Future<List<ArtifactVersion>> crateApiKnowledgeWorkflowsListArtifactVersions({
     required String slug,
     required PlatformInt64 offset,
   });
+
+  Future<List<ChatBackgroundTaskDto>>
+  crateApiChatBackgroundTasksListChatBackgroundTasks();
 
   Future<List<ChatDecisionDto>> crateApiChatProposalsListChatDecisions({
     String? conversationId,
@@ -897,12 +934,6 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<SyncJoinEntryDto>> crateApiSyncJoinListPendingSyncJoins();
 
-  Future<String> crateApiPersonalMemoryListPersonalMemories({
-    required String filterJson,
-    required int offset,
-    required int limit,
-  });
-
   Future<List<GoalDto>> crateApiPlansListPlanSteps({required String planId});
 
   Future<List<PlanDto>> crateApiPlansListPlans();
@@ -919,6 +950,11 @@ abstract class RustLibApi extends BaseApi {
     required String key,
     required String locale,
     required int offset,
+  });
+
+  Future<List<ProviderRequestDiagnosticDto>>
+  crateApiProviderConfigListProviderRequestDiagnostics({
+    required String providerId,
   });
 
   Future<List<MessageDto>> crateApiConversationsListRecentChatMessages({
@@ -1010,6 +1046,8 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<WikiTagDto>> crateApiWikiListWikiTags();
 
+  Future<String?> crateApiProviderConfigLocalCredentialInstallation();
+
   Future<LocalSyncStateDto> crateApiSyncInviteLockLocalSync();
 
   Future<void> crateApiReviewReportStoreMarkDeviationReportRead({
@@ -1054,13 +1092,6 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiKnowledgePrepareKnowledgeSourceRepair({
     required String slug,
     required List<String> snapshotIds,
-  });
-
-  Future<ChatProposalDto> crateApiPersonalMemoryPreparePersonalMemoryAction({
-    required String claimId,
-    required PlatformInt64 expectedVersion,
-    required String detailToken,
-    required String argsJson,
   });
 
   Future<SyncJoinStateDto> crateApiSyncJoinPrepareSyncJoinKey({
@@ -1112,6 +1143,14 @@ abstract class RustLibApi extends BaseApi {
     String? revisionId,
   });
 
+  Future<String> crateApiConversationsReadEpisodicHistory({
+    required String targetConversationId,
+    required String conversationId,
+    required String anchorMessageId,
+    required String expectedSourceVersion,
+    required int startChar,
+  });
+
   Future<void> crateApiGoalsRealignCompassNudge({required String id});
 
   Future<bool> crateApiReviewFlowReanalyzeEvent({required String eventId});
@@ -1121,6 +1160,13 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<EventDto> crateApiRecordsRecordEvent({required String rawText});
+
+  Future<String> crateApiTodosRecordTodoResult({
+    required String id,
+    required String text,
+    required String idempotencyKey,
+    String? correctsEventId,
+  });
 
   Future<WikiPageDto> crateApiWikiRefreshProjectPage({required String slug});
 
@@ -1186,9 +1232,27 @@ abstract class RustLibApi extends BaseApi {
     required bool acceptRemote,
   });
 
+  Future<void> crateApiProviderConfigRestoreLocalCredentials({
+    required String installation,
+    required PlatformInt64 protectedRevision,
+    required List<int> key,
+  });
+
+  Future<void> crateApiPersonalMemoryRestorePersonalMemory({
+    required String expectedRevision,
+    required String paragraphId,
+  });
+
   Future<void> crateApiChatRunsResumeChatInputQueue({
     required String conversationId,
   });
+
+  Future<void> crateApiChatBackgroundTasksRetryChatBackgroundTask({
+    required String taskId,
+  });
+
+  Future<ReviewScheduleSettingsDto>
+  crateApiReviewReportSettingsReviewScheduleSettingsDtoDefault();
 
   Future<void> crateApiSyncDatasetsRevokeSyncMember({
     required String deviceId,
@@ -1197,6 +1261,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiProviderConfigSaveAiProviderConfig({
     required AiProviderConfigDto provider,
+  });
+
+  Future<void> crateApiProviderConfigSaveContextBudgetPreferences({
+    required ContextBudgetPreferencesDto preferences,
   });
 
   Future<String> crateApiPeriodStatsSaveDailyReview({
@@ -1257,6 +1325,12 @@ abstract class RustLibApi extends BaseApi {
     required String body,
     String? parentRevisionId,
     required String note,
+  });
+
+  Future<void> crateApiProviderConfigSaveProviderCapabilities({
+    required String providerId,
+    ProviderCapabilitiesDto? capabilities,
+    required String revisionToken,
   });
 
   Future<String> crateApiScoutSaveScoutPreferences({
@@ -1327,6 +1401,11 @@ abstract class RustLibApi extends BaseApi {
     required String inputMessageId,
   });
 
+  Future<String> crateApiScoutScoutEvidenceCoverage({
+    required String instanceId,
+    required String productId,
+  });
+
   Future<String> crateApiScoutScoutFindingDetail({required PlatformInt64 id});
 
   Future<String> crateApiScoutScoutPreferences();
@@ -1336,7 +1415,20 @@ abstract class RustLibApi extends BaseApi {
     PlatformInt64? before,
   });
 
+  Future<String?> crateApiScoutScoutProductDetailCached({
+    required String productId,
+    PlatformInt64? before,
+  });
+
   Future<String> crateApiScoutScoutProducts({
+    required String query,
+    String? source,
+    String? cursor,
+    String? asOf,
+    String? view,
+  });
+
+  Future<String?> crateApiScoutScoutProductsCached({
     required String query,
     String? source,
     String? cursor,
@@ -1360,6 +1452,8 @@ abstract class RustLibApi extends BaseApi {
   Future<List<ScoutSourceUnreadDto>> crateApiScoutScoutUnreadBySource();
 
   Future<PlatformInt64> crateApiScoutScoutUnreadCount();
+
+  Future<String> crateApiScoutScoutWeeklyReports();
 
   Future<void> crateApiSyncDatasetsSelectDefaultSyncDataset({
     required PlatformInt64 expectedCatalogRevision,
@@ -1443,6 +1537,11 @@ abstract class RustLibApi extends BaseApi {
     required String status,
   });
 
+  Future<ReviewScheduleSettingsDto>
+  crateApiReviewReportSettingsSetReviewScheduleSettings({
+    required ReviewScheduleSettingsDto settings,
+  });
+
   Future<void> crateApiRulesSetRuleHitFeedback({
     required String id,
     String? feedback,
@@ -1452,6 +1551,7 @@ abstract class RustLibApi extends BaseApi {
     required String ruleId,
     required String triggerScene,
     required List<String> triggerKeywords,
+    required bool alwaysCheck,
   });
 
   Future<void> crateApiRulesSetRuleTriggerMode({required String mode});
@@ -1546,10 +1646,17 @@ abstract class RustLibApi extends BaseApi {
 
   Future<bool> crateApiScoutTickScoutResearch();
 
+  Future<bool> crateApiScoutTickScoutWeekly();
+
   Future<List<TopicOrganizationPreview>>
   crateApiKnowledgeWorkflowsTopicOrganizationHistory({
     required String slug,
     required PlatformInt64 offset,
+  });
+
+  Future<String> crateApiTranslationTranslateText({
+    required String text,
+    required String targetLocale,
   });
 
   Future<AnalysisTriggerResult> crateApiReviewFlowTriggerAnalysis();
@@ -1558,6 +1665,8 @@ abstract class RustLibApi extends BaseApi {
   crateApiKnowledgeDigestTriggerKnowledgeDigest();
 
   Future<SyncTickResultDto> crateApiSyncJoinTriggerNetworkSync();
+
+  Future<WikiPageDto> crateApiWikiUnarchiveWikiPage({required String slug});
 
   Future<bool> crateApiEntitiesUndoEntityMerge({required String sourceSlug});
 
@@ -1688,10 +1797,6 @@ abstract class RustLibApi extends BaseApi {
     required String conversationId,
     required PlatformInt64 queueId,
   });
-
-  Future<ProcessingYieldProofDto> crateApiSyncDatasetsYieldSyncProcessor({
-    required String toDeviceId,
-  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -1745,6 +1850,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "acceptApplicability",
           "resolvedIssues",
         ],
+      );
+
+  @override
+  Future<void> crateApiChatBackgroundTasksAcknowledgeChatBackgroundTask({
+    required String taskId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(taskId);
+          return wire
+              .wire__crate__api__chat_background_tasks__acknowledge_chat_background_task(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta:
+            kCrateApiChatBackgroundTasksAcknowledgeChatBackgroundTaskConstMeta,
+        argValues: [taskId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiChatBackgroundTasksAcknowledgeChatBackgroundTaskConstMeta =>
+      const TaskConstMeta(
+        debugName: "acknowledge_chat_background_task",
+        argNames: ["taskId"],
       );
 
   @override
@@ -2139,37 +2277,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiSyncDatasetsApproveProcessorHandoff({
-    required ProcessingYieldProofDto proof,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          var arg0 = cst_encode_box_autoadd_processing_yield_proof_dto(proof);
-          return wire
-              .wire__crate__api__sync__datasets__approve_processor_handoff(
-                port_,
-                arg0,
-              );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_unit,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiSyncDatasetsApproveProcessorHandoffConstMeta,
-        argValues: [proof],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiSyncDatasetsApproveProcessorHandoffConstMeta =>
-      const TaskConstMeta(
-        debugName: "approve_processor_handoff",
-        argNames: ["proof"],
-      );
-
-  @override
   Future<void> crateApiGoalsArchiveGoal({required String id}) {
     return handler.executeNormal(
       NormalTask(
@@ -2190,6 +2297,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiGoalsArchiveGoalConstMeta =>
       const TaskConstMeta(debugName: "archive_goal", argNames: ["id"]);
+
+  @override
+  Future<WikiPageDto> crateApiWikiArchiveWikiPage({required String slug}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(slug);
+          return wire.wire__crate__api__wiki__archive_wiki_page(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_wiki_page_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWikiArchiveWikiPageConstMeta,
+        argValues: [slug],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWikiArchiveWikiPageConstMeta =>
+      const TaskConstMeta(debugName: "archive_wiki_page", argNames: ["slug"]);
 
   @override
   Future<void> crateApiWikiChatArchiveWikiPageChat({required String pageSlug}) {
@@ -2382,6 +2511,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "build_hash", argNames: []);
 
   @override
+  Future<void> crateApiChatBackgroundTasksCancelChatBackgroundTask({
+    required String taskId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(taskId);
+          return wire
+              .wire__crate__api__chat_background_tasks__cancel_chat_background_task(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta:
+            kCrateApiChatBackgroundTasksCancelChatBackgroundTaskConstMeta,
+        argValues: [taskId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiChatBackgroundTasksCancelChatBackgroundTaskConstMeta =>
+      const TaskConstMeta(
+        debugName: "cancel_chat_background_task",
+        argNames: ["taskId"],
+      );
+
+  @override
   Future<ChatRunDto?> crateApiChatRunsCancelChatRun({
     required String conversationId,
     required String runId,
@@ -2550,6 +2712,81 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "clear_scout_mirror", argNames: []);
 
   @override
+  Future<String> crateApiScoutCollectScoutEvidence({
+    required String instanceId,
+    required String productId,
+    required String url,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(instanceId);
+          var arg1 = cst_encode_String(productId);
+          var arg2 = cst_encode_String(url);
+          return wire.wire__crate__api__scout__collect_scout_evidence(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutCollectScoutEvidenceConstMeta,
+        argValues: [instanceId, productId, url],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutCollectScoutEvidenceConstMeta =>
+      const TaskConstMeta(
+        debugName: "collect_scout_evidence",
+        argNames: ["instanceId", "productId", "url"],
+      );
+
+  @override
+  Future<String> crateApiScoutCollectScoutReviews({
+    required String instanceId,
+    required String productId,
+    required String country,
+    required int page,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(instanceId);
+          var arg1 = cst_encode_String(productId);
+          var arg2 = cst_encode_String(country);
+          var arg3 = cst_encode_u_8(page);
+          return wire.wire__crate__api__scout__collect_scout_reviews(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutCollectScoutReviewsConstMeta,
+        argValues: [instanceId, productId, country, page],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutCollectScoutReviewsConstMeta =>
+      const TaskConstMeta(
+        debugName: "collect_scout_reviews",
+        argNames: ["instanceId", "productId", "country", "page"],
+      );
+
+  @override
   Future<void> crateApiGoalsCompleteGoal({required String id}) {
     return handler.executeNormal(
       NormalTask(
@@ -2705,33 +2942,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "tags",
           "expectedSnapshotId",
         ],
-      );
-
-  @override
-  Future<void> crateApiSyncDatasetsConfirmProcessorTakeover() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          return wire
-              .wire__crate__api__sync__datasets__confirm_processor_takeover(
-                port_,
-              );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_unit,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiSyncDatasetsConfirmProcessorTakeoverConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiSyncDatasetsConfirmProcessorTakeoverConstMeta =>
-      const TaskConstMeta(
-        debugName: "confirm_processor_takeover",
-        argNames: [],
       );
 
   @override
@@ -3349,41 +3559,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "decide_knowledge_source",
         argNames: ["slug", "decision", "reason"],
-      );
-
-  @override
-  Future<ChatDecisionDto> crateApiPersonalMemoryDecidePersonalMemoryAction({
-    required ChatReviewRequest request,
-    required bool accept,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          var arg0 = cst_encode_box_autoadd_chat_review_request(request);
-          var arg1 = cst_encode_bool(accept);
-          return wire
-              .wire__crate__api__personal_memory__decide_personal_memory_action(
-                port_,
-                arg0,
-                arg1,
-              );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_chat_decision_dto,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiPersonalMemoryDecidePersonalMemoryActionConstMeta,
-        argValues: [request, accept],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiPersonalMemoryDecidePersonalMemoryActionConstMeta =>
-      const TaskConstMeta(
-        debugName: "decide_personal_memory_action",
-        argNames: ["request", "accept"],
       );
 
   @override
@@ -4059,21 +4234,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   Future<void> crateApiPersonalMemoryEditPersonalMemory({
-    required String claimId,
-    required PlatformInt64 expectedVersion,
+    required String expectedRevision,
     required String content,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
-          var arg0 = cst_encode_String(claimId);
-          var arg1 = cst_encode_i_64(expectedVersion);
-          var arg2 = cst_encode_String(content);
+          var arg0 = cst_encode_String(expectedRevision);
+          var arg1 = cst_encode_String(content);
           return wire.wire__crate__api__personal_memory__edit_personal_memory(
             port_,
             arg0,
             arg1,
-            arg2,
           );
         },
         codec: DcoCodec(
@@ -4081,7 +4253,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: dco_decode_AnyhowException,
         ),
         constMeta: kCrateApiPersonalMemoryEditPersonalMemoryConstMeta,
-        argValues: [claimId, expectedVersion, content],
+        argValues: [expectedRevision, content],
         apiImpl: this,
       ),
     );
@@ -4090,7 +4262,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPersonalMemoryEditPersonalMemoryConstMeta =>
       const TaskConstMeta(
         debugName: "edit_personal_memory",
-        argNames: ["claimId", "expectedVersion", "content"],
+        argNames: ["expectedRevision", "content"],
       );
 
   @override
@@ -4496,6 +4668,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiPersonalMemoryForgetPersonalMemory({
+    required String expectedRevision,
+    required String paragraphId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(expectedRevision);
+          var arg1 = cst_encode_String(paragraphId);
+          return wire.wire__crate__api__personal_memory__forget_personal_memory(
+            port_,
+            arg0,
+            arg1,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPersonalMemoryForgetPersonalMemoryConstMeta,
+        argValues: [expectedRevision, paragraphId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPersonalMemoryForgetPersonalMemoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "forget_personal_memory",
+        argNames: ["expectedRevision", "paragraphId"],
+      );
+
+  @override
   Future<String> crateApiTweetFormatImportContent({required String content}) {
     return handler.executeNormal(
       NormalTask(
@@ -4590,22 +4795,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<String> crateApiConversationsGenerateReply({
     required String conversationId,
     String? providerType,
-    String? memoryType,
-    int? memoryWindowSize,
   }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           var arg0 = cst_encode_String(conversationId);
           var arg1 = cst_encode_opt_String(providerType);
-          var arg2 = cst_encode_opt_String(memoryType);
-          var arg3 = cst_encode_opt_box_autoadd_u_32(memoryWindowSize);
           return wire.wire__crate__api__conversations__generate_reply(
             port_,
             arg0,
             arg1,
-            arg2,
-            arg3,
           );
         },
         codec: DcoCodec(
@@ -4613,7 +4812,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: dco_decode_AnyhowException,
         ),
         constMeta: kCrateApiConversationsGenerateReplyConstMeta,
-        argValues: [conversationId, providerType, memoryType, memoryWindowSize],
+        argValues: [conversationId, providerType],
         apiImpl: this,
       ),
     );
@@ -4622,12 +4821,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiConversationsGenerateReplyConstMeta =>
       const TaskConstMeta(
         debugName: "generate_reply",
-        argNames: [
-          "conversationId",
-          "providerType",
-          "memoryType",
-          "memoryWindowSize",
-        ],
+        argNames: ["conversationId", "providerType"],
       );
 
   @override
@@ -4840,6 +5034,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "get_companion_prefs", argNames: []);
 
   @override
+  Future<ContextBudgetPreferencesDto>
+  crateApiProviderConfigGetContextBudgetPreferences() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire
+              .wire__crate__api__provider_config__get_context_budget_preferences(
+                port_,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_context_budget_preferences_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProviderConfigGetContextBudgetPreferencesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiProviderConfigGetContextBudgetPreferencesConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_context_budget_preferences",
+        argNames: [],
+      );
+
+  @override
   Future<ConversationDto?> crateApiConversationsGetConversation({
     required String conversationId,
   }) {
@@ -4924,6 +5147,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "get_daily_token_usage",
         argNames: ["days"],
+      );
+
+  @override
+  Future<TodoDto?> crateApiTodosGetDiscussionTodo({required String pageId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(pageId);
+          return wire.wire__crate__api__todos__get_discussion_todo(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_opt_box_autoadd_todo_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTodosGetDiscussionTodoConstMeta,
+        argValues: [pageId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTodosGetDiscussionTodoConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_discussion_todo",
+        argNames: ["pageId"],
       );
 
   @override
@@ -5414,6 +5662,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiPersonalMemoryGetMessageMemoryUsage({
+    required String conversationId,
+    required String messageId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(conversationId);
+          var arg1 = cst_encode_String(messageId);
+          return wire
+              .wire__crate__api__personal_memory__get_message_memory_usage(
+                port_,
+                arg0,
+                arg1,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPersonalMemoryGetMessageMemoryUsageConstMeta,
+        argValues: [conversationId, messageId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPersonalMemoryGetMessageMemoryUsageConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_message_memory_usage",
+        argNames: ["conversationId", "messageId"],
+      );
+
+  @override
   Future<MessageRecordabilityDto?> crateApiReviewFlowGetMessageRecordability({
     required String messageId,
   }) {
@@ -5499,35 +5781,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<String> crateApiPersonalMemoryGetPersonalMemoryDetail({
-    required String claimId,
-  }) {
+  Future<String> crateApiPersonalMemoryGetPersonalMemory() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
-          var arg0 = cst_encode_String(claimId);
-          return wire
-              .wire__crate__api__personal_memory__get_personal_memory_detail(
-                port_,
-                arg0,
-              );
+          return wire.wire__crate__api__personal_memory__get_personal_memory(
+            port_,
+          );
         },
         codec: DcoCodec(
           decodeSuccessData: dco_decode_String,
           decodeErrorData: dco_decode_AnyhowException,
         ),
-        constMeta: kCrateApiPersonalMemoryGetPersonalMemoryDetailConstMeta,
-        argValues: [claimId],
+        constMeta: kCrateApiPersonalMemoryGetPersonalMemoryConstMeta,
+        argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiPersonalMemoryGetPersonalMemoryDetailConstMeta =>
-      const TaskConstMeta(
-        debugName: "get_personal_memory_detail",
-        argNames: ["claimId"],
-      );
+  TaskConstMeta get kCrateApiPersonalMemoryGetPersonalMemoryConstMeta =>
+      const TaskConstMeta(debugName: "get_personal_memory", argNames: []);
 
   @override
   Future<PlanDto?> crateApiPlansGetPlan({required String id}) {
@@ -5575,34 +5849,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "get_planning_profile", argNames: []);
 
   @override
-  Future<ProcessorHandoffStateDto>
-  crateApiSyncDatasetsGetProcessorHandoffState() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          return wire
-              .wire__crate__api__sync__datasets__get_processor_handoff_state(
-                port_,
-              );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_processor_handoff_state_dto,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiSyncDatasetsGetProcessorHandoffStateConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiSyncDatasetsGetProcessorHandoffStateConstMeta =>
-      const TaskConstMeta(
-        debugName: "get_processor_handoff_state",
-        argNames: [],
-      );
-
-  @override
   Future<PromptLanguagePreferencesDto>
   crateApiLanguageGetPromptLanguagePreferences() {
     return handler.executeNormal(
@@ -5627,6 +5873,67 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLanguageGetPromptLanguagePreferencesConstMeta =>
       const TaskConstMeta(
         debugName: "get_prompt_language_preferences",
+        argNames: [],
+      );
+
+  @override
+  Future<ProviderCapabilitiesDto?>
+  crateApiProviderConfigGetProviderCapabilities({required String providerId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(providerId);
+          return wire
+              .wire__crate__api__provider_config__get_provider_capabilities(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData:
+              dco_decode_opt_box_autoadd_provider_capabilities_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProviderConfigGetProviderCapabilitiesConstMeta,
+        argValues: [providerId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProviderConfigGetProviderCapabilitiesConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_provider_capabilities",
+        argNames: ["providerId"],
+      );
+
+  @override
+  Future<ReviewScheduleSettingsDto>
+  crateApiReviewReportSettingsGetReviewScheduleSettings() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire
+              .wire__crate__api__review_report__settings__get_review_schedule_settings(
+                port_,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_review_schedule_settings_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta:
+            kCrateApiReviewReportSettingsGetReviewScheduleSettingsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiReviewReportSettingsGetReviewScheduleSettingsConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_review_schedule_settings",
         argNames: [],
       );
 
@@ -5776,6 +6083,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "get_theme_prefs", argNames: []);
 
   @override
+  Future<String> crateApiTodosGetTodoResults({required String id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(id);
+          return wire.wire__crate__api__todos__get_todo_results(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTodosGetTodoResultsConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTodosGetTodoResultsConstMeta =>
+      const TaskConstMeta(debugName: "get_todo_results", argNames: ["id"]);
+
+  @override
   Future<String> crateApiTweetGetTweetFetchService() {
     return handler.executeNormal(
       NormalTask(
@@ -5906,6 +6235,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<WikiLibraryStatsDto> crateApiWikiGetWikiLibraryStats() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire.wire__crate__api__wiki__get_wiki_library_stats(port_);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_wiki_library_stats_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWikiGetWikiLibraryStatsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWikiGetWikiLibraryStatsConstMeta =>
+      const TaskConstMeta(debugName: "get_wiki_library_stats", argNames: []);
+
+  @override
   Future<WikiPageDto?> crateApiWikiGetWikiPage({required String slug}) {
     return handler.executeNormal(
       NormalTask(
@@ -6031,39 +6381,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "inspect_owner_sync_invitation",
         argNames: ["invitationId"],
-      );
-
-  @override
-  Future<String> crateApiPersonalMemoryInspectPersonalMemoryMaintenance({
-    required String conversationId,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          var arg0 = cst_encode_String(conversationId);
-          return wire
-              .wire__crate__api__personal_memory__inspect_personal_memory_maintenance(
-                port_,
-                arg0,
-              );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_String,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta:
-            kCrateApiPersonalMemoryInspectPersonalMemoryMaintenanceConstMeta,
-        argValues: [conversationId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiPersonalMemoryInspectPersonalMemoryMaintenanceConstMeta =>
-      const TaskConstMeta(
-        debugName: "inspect_personal_memory_maintenance",
-        argNames: ["conversationId"],
       );
 
   @override
@@ -6437,6 +6754,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_archived_goals", argNames: []);
 
   @override
+  Future<List<WikiPageMetaDto>> crateApiWikiListArchivedWikiPages({
+    String? query,
+    PlatformInt64? offset,
+    PlatformInt64? limit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_opt_String(query);
+          var arg1 = cst_encode_opt_box_autoadd_i_64(offset);
+          var arg2 = cst_encode_opt_box_autoadd_i_64(limit);
+          return wire.wire__crate__api__wiki__list_archived_wiki_pages(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_list_wiki_page_meta_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWikiListArchivedWikiPagesConstMeta,
+        argValues: [query, offset, limit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWikiListArchivedWikiPagesConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_archived_wiki_pages",
+        argNames: ["query", "offset", "limit"],
+      );
+
+  @override
   Future<List<ArtifactVersion>> crateApiKnowledgeWorkflowsListArtifactVersions({
     required String slug,
     required PlatformInt64 offset,
@@ -6468,6 +6821,35 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "list_artifact_versions",
         argNames: ["slug", "offset"],
+      );
+
+  @override
+  Future<List<ChatBackgroundTaskDto>>
+  crateApiChatBackgroundTasksListChatBackgroundTasks() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire
+              .wire__crate__api__chat_background_tasks__list_chat_background_tasks(
+                port_,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_list_chat_background_task_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiChatBackgroundTasksListChatBackgroundTasksConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiChatBackgroundTasksListChatBackgroundTasksConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_chat_background_tasks",
+        argNames: [],
       );
 
   @override
@@ -7469,42 +7851,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_pending_sync_joins", argNames: []);
 
   @override
-  Future<String> crateApiPersonalMemoryListPersonalMemories({
-    required String filterJson,
-    required int offset,
-    required int limit,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          var arg0 = cst_encode_String(filterJson);
-          var arg1 = cst_encode_u_32(offset);
-          var arg2 = cst_encode_u_32(limit);
-          return wire.wire__crate__api__personal_memory__list_personal_memories(
-            port_,
-            arg0,
-            arg1,
-            arg2,
-          );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_String,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiPersonalMemoryListPersonalMemoriesConstMeta,
-        argValues: [filterJson, offset, limit],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiPersonalMemoryListPersonalMemoriesConstMeta =>
-      const TaskConstMeta(
-        debugName: "list_personal_memories",
-        argNames: ["filterJson", "offset", "limit"],
-      );
-
-  @override
   Future<List<GoalDto>> crateApiPlansListPlanSteps({required String planId}) {
     return handler.executeNormal(
       NormalTask(
@@ -7641,6 +7987,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "list_prompt_revisions",
         argNames: ["key", "locale", "offset"],
+      );
+
+  @override
+  Future<List<ProviderRequestDiagnosticDto>>
+  crateApiProviderConfigListProviderRequestDiagnostics({
+    required String providerId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(providerId);
+          return wire
+              .wire__crate__api__provider_config__list_provider_request_diagnostics(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_list_provider_request_diagnostic_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta:
+            kCrateApiProviderConfigListProviderRequestDiagnosticsConstMeta,
+        argValues: [providerId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiProviderConfigListProviderRequestDiagnosticsConstMeta =>
+      const TaskConstMeta(
+        debugName: "list_provider_request_diagnostics",
+        argNames: ["providerId"],
       );
 
   @override
@@ -8366,6 +8746,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "list_wiki_tags", argNames: []);
 
   @override
+  Future<String?> crateApiProviderConfigLocalCredentialInstallation() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire
+              .wire__crate__api__provider_config__local_credential_installation(
+                port_,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_opt_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProviderConfigLocalCredentialInstallationConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiProviderConfigLocalCredentialInstallationConstMeta =>
+      const TaskConstMeta(
+        debugName: "local_credential_installation",
+        argNames: [],
+      );
+
+  @override
   Future<LocalSyncStateDto> crateApiSyncInviteLockLocalSync() {
     return handler.executeNormal(
       NormalTask(
@@ -8746,47 +9154,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<ChatProposalDto> crateApiPersonalMemoryPreparePersonalMemoryAction({
-    required String claimId,
-    required PlatformInt64 expectedVersion,
-    required String detailToken,
-    required String argsJson,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          var arg0 = cst_encode_String(claimId);
-          var arg1 = cst_encode_i_64(expectedVersion);
-          var arg2 = cst_encode_String(detailToken);
-          var arg3 = cst_encode_String(argsJson);
-          return wire
-              .wire__crate__api__personal_memory__prepare_personal_memory_action(
-                port_,
-                arg0,
-                arg1,
-                arg2,
-                arg3,
-              );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_chat_proposal_dto,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiPersonalMemoryPreparePersonalMemoryActionConstMeta,
-        argValues: [claimId, expectedVersion, detailToken, argsJson],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta
-  get kCrateApiPersonalMemoryPreparePersonalMemoryActionConstMeta =>
-      const TaskConstMeta(
-        debugName: "prepare_personal_memory_action",
-        argNames: ["claimId", "expectedVersion", "detailToken", "argsJson"],
-      );
-
-  @override
   Future<SyncJoinStateDto> crateApiSyncJoinPrepareSyncJoinKey({
     required String previewToken,
     required String name,
@@ -9124,6 +9491,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiConversationsReadEpisodicHistory({
+    required String targetConversationId,
+    required String conversationId,
+    required String anchorMessageId,
+    required String expectedSourceVersion,
+    required int startChar,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(targetConversationId);
+          var arg1 = cst_encode_String(conversationId);
+          var arg2 = cst_encode_String(anchorMessageId);
+          var arg3 = cst_encode_String(expectedSourceVersion);
+          var arg4 = cst_encode_u_32(startChar);
+          return wire.wire__crate__api__conversations__read_episodic_history(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+            arg4,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiConversationsReadEpisodicHistoryConstMeta,
+        argValues: [
+          targetConversationId,
+          conversationId,
+          anchorMessageId,
+          expectedSourceVersion,
+          startChar,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConversationsReadEpisodicHistoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "read_episodic_history",
+        argNames: [
+          "targetConversationId",
+          "conversationId",
+          "anchorMessageId",
+          "expectedSourceVersion",
+          "startChar",
+        ],
+      );
+
+  @override
   Future<void> crateApiGoalsRealignCompassNudge({required String id}) {
     return handler.executeNormal(
       NormalTask(
@@ -9224,6 +9645,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiRecordsRecordEventConstMeta =>
       const TaskConstMeta(debugName: "record_event", argNames: ["rawText"]);
+
+  @override
+  Future<String> crateApiTodosRecordTodoResult({
+    required String id,
+    required String text,
+    required String idempotencyKey,
+    String? correctsEventId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(id);
+          var arg1 = cst_encode_String(text);
+          var arg2 = cst_encode_String(idempotencyKey);
+          var arg3 = cst_encode_opt_String(correctsEventId);
+          return wire.wire__crate__api__todos__record_todo_result(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTodosRecordTodoResultConstMeta,
+        argValues: [id, text, idempotencyKey, correctsEventId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTodosRecordTodoResultConstMeta =>
+      const TaskConstMeta(
+        debugName: "record_todo_result",
+        argNames: ["id", "text", "idempotencyKey", "correctsEventId"],
+      );
 
   @override
   Future<WikiPageDto> crateApiWikiRefreshProjectPage({required String slug}) {
@@ -9677,6 +10137,77 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiProviderConfigRestoreLocalCredentials({
+    required String installation,
+    required PlatformInt64 protectedRevision,
+    required List<int> key,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(installation);
+          var arg1 = cst_encode_i_64(protectedRevision);
+          var arg2 = cst_encode_list_prim_u_8_loose(key);
+          return wire
+              .wire__crate__api__provider_config__restore_local_credentials(
+                port_,
+                arg0,
+                arg1,
+                arg2,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProviderConfigRestoreLocalCredentialsConstMeta,
+        argValues: [installation, protectedRevision, key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProviderConfigRestoreLocalCredentialsConstMeta =>
+      const TaskConstMeta(
+        debugName: "restore_local_credentials",
+        argNames: ["installation", "protectedRevision", "key"],
+      );
+
+  @override
+  Future<void> crateApiPersonalMemoryRestorePersonalMemory({
+    required String expectedRevision,
+    required String paragraphId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(expectedRevision);
+          var arg1 = cst_encode_String(paragraphId);
+          return wire
+              .wire__crate__api__personal_memory__restore_personal_memory(
+                port_,
+                arg0,
+                arg1,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPersonalMemoryRestorePersonalMemoryConstMeta,
+        argValues: [expectedRevision, paragraphId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPersonalMemoryRestorePersonalMemoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "restore_personal_memory",
+        argNames: ["expectedRevision", "paragraphId"],
+      );
+
+  @override
   Future<void> crateApiChatRunsResumeChatInputQueue({
     required String conversationId,
   }) {
@@ -9704,6 +10235,68 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "resume_chat_input_queue",
         argNames: ["conversationId"],
+      );
+
+  @override
+  Future<void> crateApiChatBackgroundTasksRetryChatBackgroundTask({
+    required String taskId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(taskId);
+          return wire
+              .wire__crate__api__chat_background_tasks__retry_chat_background_task(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiChatBackgroundTasksRetryChatBackgroundTaskConstMeta,
+        argValues: [taskId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiChatBackgroundTasksRetryChatBackgroundTaskConstMeta =>
+      const TaskConstMeta(
+        debugName: "retry_chat_background_task",
+        argNames: ["taskId"],
+      );
+
+  @override
+  Future<ReviewScheduleSettingsDto>
+  crateApiReviewReportSettingsReviewScheduleSettingsDtoDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire
+              .wire__crate__api__review_report__settings__review_schedule_settings_dto_default(
+                port_,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_review_schedule_settings_dto,
+          decodeErrorData: null,
+        ),
+        constMeta:
+            kCrateApiReviewReportSettingsReviewScheduleSettingsDtoDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiReviewReportSettingsReviewScheduleSettingsDtoDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "review_schedule_settings_dto_default",
+        argNames: [],
       );
 
   @override
@@ -9768,6 +10361,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "save_ai_provider_config",
         argNames: ["provider"],
+      );
+
+  @override
+  Future<void> crateApiProviderConfigSaveContextBudgetPreferences({
+    required ContextBudgetPreferencesDto preferences,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_box_autoadd_context_budget_preferences_dto(
+            preferences,
+          );
+          return wire
+              .wire__crate__api__provider_config__save_context_budget_preferences(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProviderConfigSaveContextBudgetPreferencesConstMeta,
+        argValues: [preferences],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiProviderConfigSaveContextBudgetPreferencesConstMeta =>
+      const TaskConstMeta(
+        debugName: "save_context_budget_preferences",
+        argNames: ["preferences"],
       );
 
   @override
@@ -10141,6 +10768,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "save_prompt_revision",
         argNames: ["key", "locale", "body", "parentRevisionId", "note"],
+      );
+
+  @override
+  Future<void> crateApiProviderConfigSaveProviderCapabilities({
+    required String providerId,
+    ProviderCapabilitiesDto? capabilities,
+    required String revisionToken,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(providerId);
+          var arg1 = cst_encode_opt_box_autoadd_provider_capabilities_dto(
+            capabilities,
+          );
+          var arg2 = cst_encode_String(revisionToken);
+          return wire
+              .wire__crate__api__provider_config__save_provider_capabilities(
+                port_,
+                arg0,
+                arg1,
+                arg2,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_unit,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProviderConfigSaveProviderCapabilitiesConstMeta,
+        argValues: [providerId, capabilities, revisionToken],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProviderConfigSaveProviderCapabilitiesConstMeta =>
+      const TaskConstMeta(
+        debugName: "save_provider_capabilities",
+        argNames: ["providerId", "capabilities", "revisionToken"],
       );
 
   @override
@@ -10545,6 +11211,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiScoutScoutEvidenceCoverage({
+    required String instanceId,
+    required String productId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(instanceId);
+          var arg1 = cst_encode_String(productId);
+          return wire.wire__crate__api__scout__scout_evidence_coverage(
+            port_,
+            arg0,
+            arg1,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutScoutEvidenceCoverageConstMeta,
+        argValues: [instanceId, productId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutScoutEvidenceCoverageConstMeta =>
+      const TaskConstMeta(
+        debugName: "scout_evidence_coverage",
+        argNames: ["instanceId", "productId"],
+      );
+
+  @override
   Future<String> crateApiScoutScoutFindingDetail({required PlatformInt64 id}) {
     return handler.executeNormal(
       NormalTask(
@@ -10624,6 +11323,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String?> crateApiScoutScoutProductDetailCached({
+    required String productId,
+    PlatformInt64? before,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(productId);
+          var arg1 = cst_encode_opt_box_autoadd_i_64(before);
+          return wire.wire__crate__api__scout__scout_product_detail_cached(
+            port_,
+            arg0,
+            arg1,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_opt_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutScoutProductDetailCachedConstMeta,
+        argValues: [productId, before],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutScoutProductDetailCachedConstMeta =>
+      const TaskConstMeta(
+        debugName: "scout_product_detail_cached",
+        argNames: ["productId", "before"],
+      );
+
+  @override
   Future<String> crateApiScoutScoutProducts({
     required String query,
     String? source,
@@ -10663,6 +11395,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "scout_products",
     argNames: ["query", "source", "cursor", "asOf", "view"],
   );
+
+  @override
+  Future<String?> crateApiScoutScoutProductsCached({
+    required String query,
+    String? source,
+    String? cursor,
+    String? asOf,
+    String? view,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(query);
+          var arg1 = cst_encode_opt_String(source);
+          var arg2 = cst_encode_opt_String(cursor);
+          var arg3 = cst_encode_opt_String(asOf);
+          var arg4 = cst_encode_opt_String(view);
+          return wire.wire__crate__api__scout__scout_products_cached(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+            arg4,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_opt_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutScoutProductsCachedConstMeta,
+        argValues: [query, source, cursor, asOf, view],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutScoutProductsCachedConstMeta =>
+      const TaskConstMeta(
+        debugName: "scout_products_cached",
+        argNames: ["query", "source", "cursor", "asOf", "view"],
+      );
 
   @override
   Future<String> crateApiScoutScoutResearchAnalysis({
@@ -10810,6 +11584,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiScoutScoutUnreadCountConstMeta =>
       const TaskConstMeta(debugName: "scout_unread_count", argNames: []);
+
+  @override
+  Future<String> crateApiScoutScoutWeeklyReports() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire.wire__crate__api__scout__scout_weekly_reports(port_);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutScoutWeeklyReportsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutScoutWeeklyReportsConstMeta =>
+      const TaskConstMeta(debugName: "scout_weekly_reports", argNames: []);
 
   @override
   Future<void> crateApiSyncDatasetsSelectDefaultSyncDataset({
@@ -11374,6 +12169,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<ReviewScheduleSettingsDto>
+  crateApiReviewReportSettingsSetReviewScheduleSettings({
+    required ReviewScheduleSettingsDto settings,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_box_autoadd_review_schedule_settings_dto(
+            settings,
+          );
+          return wire
+              .wire__crate__api__review_report__settings__set_review_schedule_settings(
+                port_,
+                arg0,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_review_schedule_settings_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta:
+            kCrateApiReviewReportSettingsSetReviewScheduleSettingsConstMeta,
+        argValues: [settings],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiReviewReportSettingsSetReviewScheduleSettingsConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_review_schedule_settings",
+        argNames: ["settings"],
+      );
+
+  @override
   Future<void> crateApiRulesSetRuleHitFeedback({
     required String id,
     String? feedback,
@@ -11411,6 +12242,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String ruleId,
     required String triggerScene,
     required List<String> triggerKeywords,
+    required bool alwaysCheck,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11418,11 +12250,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           var arg0 = cst_encode_String(ruleId);
           var arg1 = cst_encode_String(triggerScene);
           var arg2 = cst_encode_list_String(triggerKeywords);
+          var arg3 = cst_encode_bool(alwaysCheck);
           return wire.wire__crate__api__rules__set_rule_trigger(
             port_,
             arg0,
             arg1,
             arg2,
+            arg3,
           );
         },
         codec: DcoCodec(
@@ -11430,7 +12264,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: dco_decode_AnyhowException,
         ),
         constMeta: kCrateApiRulesSetRuleTriggerConstMeta,
-        argValues: [ruleId, triggerScene, triggerKeywords],
+        argValues: [ruleId, triggerScene, triggerKeywords, alwaysCheck],
         apiImpl: this,
       ),
     );
@@ -11439,7 +12273,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiRulesSetRuleTriggerConstMeta =>
       const TaskConstMeta(
         debugName: "set_rule_trigger",
-        argNames: ["ruleId", "triggerScene", "triggerKeywords"],
+        argNames: ["ruleId", "triggerScene", "triggerKeywords", "alwaysCheck"],
       );
 
   @override
@@ -12157,6 +12991,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "tick_scout_research", argNames: []);
 
   @override
+  Future<bool> crateApiScoutTickScoutWeekly() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          return wire.wire__crate__api__scout__tick_scout_weekly(port_);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_bool,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiScoutTickScoutWeeklyConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScoutTickScoutWeeklyConstMeta =>
+      const TaskConstMeta(debugName: "tick_scout_weekly", argNames: []);
+
+  @override
   Future<List<TopicOrganizationPreview>>
   crateApiKnowledgeWorkflowsTopicOrganizationHistory({
     required String slug,
@@ -12190,6 +13045,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "topic_organization_history",
         argNames: ["slug", "offset"],
+      );
+
+  @override
+  Future<String> crateApiTranslationTranslateText({
+    required String text,
+    required String targetLocale,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(text);
+          var arg1 = cst_encode_String(targetLocale);
+          return wire.wire__crate__api__translation__translate_text(
+            port_,
+            arg0,
+            arg1,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_String,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTranslationTranslateTextConstMeta,
+        argValues: [text, targetLocale],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTranslationTranslateTextConstMeta =>
+      const TaskConstMeta(
+        debugName: "translate_text",
+        argNames: ["text", "targetLocale"],
       );
 
   @override
@@ -12258,6 +13146,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiSyncJoinTriggerNetworkSyncConstMeta =>
       const TaskConstMeta(debugName: "trigger_network_sync", argNames: []);
+
+  @override
+  Future<WikiPageDto> crateApiWikiUnarchiveWikiPage({required String slug}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(slug);
+          return wire.wire__crate__api__wiki__unarchive_wiki_page(port_, arg0);
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_wiki_page_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWikiUnarchiveWikiPageConstMeta,
+        argValues: [slug],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWikiUnarchiveWikiPageConstMeta =>
+      const TaskConstMeta(debugName: "unarchive_wiki_page", argNames: ["slug"]);
 
   @override
   Future<bool> crateApiEntitiesUndoEntityMerge({required String sourceSlug}) {
@@ -13142,36 +14052,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["conversationId", "queueId"],
       );
 
-  @override
-  Future<ProcessingYieldProofDto> crateApiSyncDatasetsYieldSyncProcessor({
-    required String toDeviceId,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          var arg0 = cst_encode_String(toDeviceId);
-          return wire.wire__crate__api__sync__datasets__yield_sync_processor(
-            port_,
-            arg0,
-          );
-        },
-        codec: DcoCodec(
-          decodeSuccessData: dco_decode_processing_yield_proof_dto,
-          decodeErrorData: dco_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiSyncDatasetsYieldSyncProcessorConstMeta,
-        argValues: [toDeviceId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiSyncDatasetsYieldSyncProcessorConstMeta =>
-      const TaskConstMeta(
-        debugName: "yield_sync_processor",
-        argNames: ["toDeviceId"],
-      );
-
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -13244,7 +14124,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 0:
         return AnalysisTriggerResult_NoProvider();
       case 1:
-        return AnalysisTriggerResult_Processed(count: dco_decode_i_64(arr[1]));
+        return AnalysisTriggerResult_Processed(
+          count: dco_decode_i_64(arr[1]),
+          ruleReviewChanged: dco_decode_bool(arr[2]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -13321,6 +14204,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_companion_revisit_dto(raw);
+  }
+
+  @protected
+  ContextBudgetPreferencesDto
+  dco_decode_box_autoadd_context_budget_preferences_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_context_budget_preferences_dto(raw);
   }
 
   @protected
@@ -13446,11 +14336,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ProcessingYieldProofDto dco_decode_box_autoadd_processing_yield_proof_dto(
+  ProviderCapabilitiesDto dco_decode_box_autoadd_provider_capabilities_dto(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_processing_yield_proof_dto(raw);
+    return dco_decode_provider_capabilities_dto(raw);
+  }
+
+  @protected
+  ReviewScheduleSettingsDto dco_decode_box_autoadd_review_schedule_settings_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_review_schedule_settings_dto(raw);
   }
 
   @protected
@@ -13480,9 +14378,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int dco_decode_box_autoadd_u_32(dynamic raw) {
+  TodoDto dco_decode_box_autoadd_todo_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_u_32(raw);
+    return dco_decode_todo_dto(raw);
   }
 
   @protected
@@ -13497,6 +14395,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   WikiPageDto dco_decode_box_autoadd_wiki_page_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_wiki_page_dto(raw);
+  }
+
+  @protected
+  ChatBackgroundTaskDto dco_decode_chat_background_task_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return ChatBackgroundTaskDto(
+      id: dco_decode_String(arr[0]),
+      conversationId: dco_decode_String(arr[1]),
+      conversationTitle: dco_decode_String(arr[2]),
+      triggerMessageId: dco_decode_String(arr[3]),
+      title: dco_decode_String(arr[4]),
+      status: dco_decode_String(arr[5]),
+      phase: dco_decode_String(arr[6]),
+      progressJson: dco_decode_String(arr[7]),
+      resultPageSlug: dco_decode_opt_String(arr[8]),
+      resultMessageId: dco_decode_opt_String(arr[9]),
+      errorText: dco_decode_opt_String(arr[10]),
+      createdAt: dco_decode_String(arr[11]),
+      startedAt: dco_decode_opt_String(arr[12]),
+      finishedAt: dco_decode_opt_String(arr[13]),
+      unread: dco_decode_bool(arr[14]),
+    );
   }
 
   @protected
@@ -13688,6 +14611,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return ContentChatMessageDto(
       role: dco_decode_String(arr[0]),
       content: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  ContextBudgetPreferencesDto dco_decode_context_budget_preferences_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return ContextBudgetPreferencesDto(
+      triggerPercent: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      historyTarget: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      toolResultLimit: dco_decode_opt_box_autoadd_i_64(arr[2]),
     );
   }
 
@@ -14829,6 +15767,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ChatBackgroundTaskDto> dco_decode_list_chat_background_task_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeList(raw).map(dco_decode_chat_background_task_dto).toList();
+  }
+
+  @protected
   List<ChatDecisionDto> dco_decode_list_chat_decision_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeList(raw).map(dco_decode_chat_decision_dto).toList();
@@ -15206,6 +16152,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ProviderRequestDiagnosticDto>
+  dco_decode_list_provider_request_diagnostic_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeList(raw)
+        .map(dco_decode_provider_request_diagnostic_dto)
+        .toList();
+  }
+
+  @protected
   List<ProviderSyncConflictDto> dco_decode_list_provider_sync_conflict_dto(
     dynamic raw,
   ) {
@@ -15377,6 +16332,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<UserSkillDto> dco_decode_list_user_skill_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dcoDecodeList(raw).map(dco_decode_user_skill_dto).toList();
+  }
+
+  @protected
+  List<WikiKindCountDto> dco_decode_list_wiki_kind_count_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeList(raw).map(dco_decode_wiki_kind_count_dto).toList();
   }
 
   @protected
@@ -15734,6 +16695,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProviderCapabilitiesDto? dco_decode_opt_box_autoadd_provider_capabilities_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_provider_capabilities_dto(raw);
+  }
+
+  @protected
   ScoutSettingsDto? dco_decode_opt_box_autoadd_scout_settings_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_scout_settings_dto(raw);
@@ -15763,9 +16734,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
+  TodoDto? dco_decode_opt_box_autoadd_todo_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+    return raw == null ? null : dco_decode_box_autoadd_todo_dto(raw);
   }
 
   @protected
@@ -15889,6 +16860,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           deviations: dco_decode_usize(arr[2]),
         );
       case 4:
+        return PeriodReportTickResult_CardDelivered(
+          period: dco_decode_String(arr[1]),
+          periodType: dco_decode_String(arr[2]),
+          messageId: dco_decode_String(arr[3]),
+        );
+      case 5:
         return PeriodReportTickResult_DetectFailed(
           reportId: dco_decode_String(arr[1]),
           error: dco_decode_String(arr[2]),
@@ -15947,37 +16924,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       limits: dco_decode_String(arr[2]),
       preferences: dco_decode_String(arr[3]),
       updatedAt: dco_decode_opt_String(arr[4]),
-    );
-  }
-
-  @protected
-  ProcessingYieldProofDto dco_decode_processing_yield_proof_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = dcoDecodeList(raw);
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
-    return ProcessingYieldProofDto(
-      datasetId: dco_decode_String(arr[0]),
-      fromDeviceId: dco_decode_String(arr[1]),
-      toDeviceId: dco_decode_String(arr[2]),
-      rosterRevision: dco_decode_i_64(arr[3]),
-      finalSequence: dco_decode_i_64(arr[4]),
-      signature: dco_decode_list_prim_u_8_strict(arr[5]),
-    );
-  }
-
-  @protected
-  ProcessorHandoffStateDto dco_decode_processor_handoff_state_dto(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = dcoDecodeList(raw);
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
-    return ProcessorHandoffStateDto(
-      state: dco_decode_String(arr[0]),
-      fromDeviceId: dco_decode_opt_String(arr[1]),
-      toDeviceId: dco_decode_opt_String(arr[2]),
-      finalSequence: dco_decode_opt_box_autoadd_i_64(arr[3]),
-      canConfirm: dco_decode_bool(arr[4]),
     );
   }
 
@@ -16059,6 +17005,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProviderCapabilitiesDto dco_decode_provider_capabilities_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return ProviderCapabilitiesDto(
+      contextWindow: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      inputLimit: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      outputLimit: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      reasoningInOutput: dco_decode_opt_box_autoadd_bool(arr[3]),
+      source: dco_decode_String(arr[4]),
+      reference: dco_decode_String(arr[5]),
+      verifiedAt: dco_decode_String(arr[6]),
+      expiresAt: dco_decode_String(arr[7]),
+    );
+  }
+
+  @protected
   ProviderConflictProfileDto dco_decode_provider_conflict_profile_dto(
     dynamic raw,
   ) {
@@ -16080,6 +17044,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       maxTokens: dco_decode_opt_box_autoadd_i_64(arr[10]),
       contextWindow: dco_decode_opt_box_autoadd_i_64(arr[11]),
       reachabilityHints: dco_decode_list_reachability_hint(arr[12]),
+    );
+  }
+
+  @protected
+  ProviderRequestDiagnosticDto dco_decode_provider_request_diagnostic_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return ProviderRequestDiagnosticDto(
+      requestId: dco_decode_String(arr[0]),
+      executionId: dco_decode_String(arr[1]),
+      runId: dco_decode_opt_String(arr[2]),
+      providerId: dco_decode_String(arr[3]),
+      model: dco_decode_String(arr[4]),
+      status: dco_decode_String(arr[5]),
+      errorKind: dco_decode_opt_String(arr[6]),
+      startedAt: dco_decode_i_64(arr[7]),
+      attempt: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      attemptStatus: dco_decode_opt_String(arr[9]),
+      trigger: dco_decode_opt_String(arr[10]),
+      budgetJson: dco_decode_opt_String(arr[11]),
+      usageJson: dco_decode_opt_String(arr[12]),
     );
   }
 
@@ -16185,19 +17174,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReviewScheduleSettingsDto dco_decode_review_schedule_settings_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return ReviewScheduleSettingsDto(
+      dailyEnabled: dco_decode_bool(arr[0]),
+      dailyHour: dco_decode_u_8(arr[1]),
+      dailyMinute: dco_decode_u_8(arr[2]),
+      weeklyEnabled: dco_decode_bool(arr[3]),
+      weeklyWeekday: dco_decode_u_8(arr[4]),
+      weeklyHour: dco_decode_u_8(arr[5]),
+      weeklyMinute: dco_decode_u_8(arr[6]),
+      monthlyEnabled: dco_decode_bool(arr[7]),
+      monthlyDay: dco_decode_u_8(arr[8]),
+      monthlyHour: dco_decode_u_8(arr[9]),
+      monthlyMinute: dco_decode_u_8(arr[10]),
+    );
+  }
+
+  @protected
   RuleDto dco_decode_rule_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = dcoDecodeList(raw);
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return RuleDto(
-      id: dco_decode_String(arr[0]),
-      content: dco_decode_String(arr[1]),
-      status: dco_decode_String(arr[2]),
-      createdAt: dco_decode_String(arr[3]),
-      triggerScene: dco_decode_String(arr[4]),
-      triggerKeywords: dco_decode_list_String(arr[5]),
-      essence: dco_decode_String(arr[6]),
+      alwaysCheck: dco_decode_bool(arr[0]),
+      id: dco_decode_String(arr[1]),
+      content: dco_decode_String(arr[2]),
+      status: dco_decode_String(arr[3]),
+      createdAt: dco_decode_String(arr[4]),
+      triggerScene: dco_decode_String(arr[5]),
+      triggerKeywords: dco_decode_list_String(arr[6]),
+      essence: dco_decode_String(arr[7]),
     );
   }
 
@@ -16627,8 +17640,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TodoDto dco_decode_todo_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = dcoDecodeList(raw);
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return TodoDto(
       id: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -16638,9 +17651,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       reminder: dco_decode_bool(arr[5]),
       relatedEventId: dco_decode_opt_String(arr[6]),
       relatedWikiSlug: dco_decode_opt_String(arr[7]),
-      note: dco_decode_opt_String(arr[8]),
-      createdAt: dco_decode_String(arr[9]),
-      updatedAt: dco_decode_String(arr[10]),
+      discussionPageId: dco_decode_opt_String(arr[8]),
+      note: dco_decode_opt_String(arr[9]),
+      createdAt: dco_decode_String(arr[10]),
+      updatedAt: dco_decode_String(arr[11]),
     );
   }
 
@@ -16794,6 +17808,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return WikiExportResultDto(
       outDir: dco_decode_String(arr[0]),
       exported: dco_decode_i_64(arr[1]),
+    );
+  }
+
+  @protected
+  WikiKindCountDto dco_decode_wiki_kind_count_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WikiKindCountDto(
+      kind: dco_decode_String(arr[0]),
+      count: dco_decode_i_64(arr[1]),
+    );
+  }
+
+  @protected
+  WikiLibraryStatsDto dco_decode_wiki_library_stats_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return WikiLibraryStatsDto(
+      activePages: dco_decode_i_64(arr[0]),
+      importedPages: dco_decode_i_64(arr[1]),
+      insightPages: dco_decode_i_64(arr[2]),
+      networkPages: dco_decode_i_64(arr[3]),
+      derivativePages: dco_decode_i_64(arr[4]),
+      archivedPages: dco_decode_i_64(arr[5]),
+      incubatingPages: dco_decode_i_64(arr[6]),
+      totalChars: dco_decode_i_64(arr[7]),
+      kindCounts: dco_decode_list_wiki_kind_count_dto(arr[8]),
     );
   }
 
@@ -16997,7 +18042,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return AnalysisTriggerResult_NoProvider();
       case 1:
         var var_count = sse_decode_i_64(deserializer);
-        return AnalysisTriggerResult_Processed(count: var_count);
+        var var_ruleReviewChanged = sse_decode_bool(deserializer);
+        return AnalysisTriggerResult_Processed(
+          count: var_count,
+          ruleReviewChanged: var_ruleReviewChanged,
+        );
       default:
         throw UnimplementedError('');
     }
@@ -17085,6 +18134,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_companion_revisit_dto(deserializer));
+  }
+
+  @protected
+  ContextBudgetPreferencesDto
+  sse_decode_box_autoadd_context_budget_preferences_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_context_budget_preferences_dto(deserializer));
   }
 
   @protected
@@ -17224,11 +18282,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ProcessingYieldProofDto sse_decode_box_autoadd_processing_yield_proof_dto(
+  ProviderCapabilitiesDto sse_decode_box_autoadd_provider_capabilities_dto(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_processing_yield_proof_dto(deserializer));
+    return (sse_decode_provider_capabilities_dto(deserializer));
+  }
+
+  @protected
+  ReviewScheduleSettingsDto sse_decode_box_autoadd_review_schedule_settings_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_review_schedule_settings_dto(deserializer));
   }
 
   @protected
@@ -17264,9 +18330,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+  TodoDto sse_decode_box_autoadd_todo_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_u_32(deserializer));
+    return (sse_decode_todo_dto(deserializer));
   }
 
   @protected
@@ -17283,6 +18349,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_wiki_page_dto(deserializer));
+  }
+
+  @protected
+  ChatBackgroundTaskDto sse_decode_chat_background_task_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_conversationId = sse_decode_String(deserializer);
+    var var_conversationTitle = sse_decode_String(deserializer);
+    var var_triggerMessageId = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_phase = sse_decode_String(deserializer);
+    var var_progressJson = sse_decode_String(deserializer);
+    var var_resultPageSlug = sse_decode_opt_String(deserializer);
+    var var_resultMessageId = sse_decode_opt_String(deserializer);
+    var var_errorText = sse_decode_opt_String(deserializer);
+    var var_createdAt = sse_decode_String(deserializer);
+    var var_startedAt = sse_decode_opt_String(deserializer);
+    var var_finishedAt = sse_decode_opt_String(deserializer);
+    var var_unread = sse_decode_bool(deserializer);
+    return ChatBackgroundTaskDto(
+      id: var_id,
+      conversationId: var_conversationId,
+      conversationTitle: var_conversationTitle,
+      triggerMessageId: var_triggerMessageId,
+      title: var_title,
+      status: var_status,
+      phase: var_phase,
+      progressJson: var_progressJson,
+      resultPageSlug: var_resultPageSlug,
+      resultMessageId: var_resultMessageId,
+      errorText: var_errorText,
+      createdAt: var_createdAt,
+      startedAt: var_startedAt,
+      finishedAt: var_finishedAt,
+      unread: var_unread,
+    );
   }
 
   @protected
@@ -17524,6 +18629,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_role = sse_decode_String(deserializer);
     var var_content = sse_decode_String(deserializer);
     return ContentChatMessageDto(role: var_role, content: var_content);
+  }
+
+  @protected
+  ContextBudgetPreferencesDto sse_decode_context_budget_preferences_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_triggerPercent = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_historyTarget = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_toolResultLimit = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return ContextBudgetPreferencesDto(
+      triggerPercent: var_triggerPercent,
+      historyTarget: var_historyTarget,
+      toolResultLimit: var_toolResultLimit,
+    );
   }
 
   @protected
@@ -19031,6 +20151,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ChatBackgroundTaskDto> sse_decode_list_chat_background_task_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ChatBackgroundTaskDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_chat_background_task_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<ChatDecisionDto> sse_decode_list_chat_decision_dto(
     SseDeserializer deserializer,
   ) {
@@ -19809,6 +20943,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<ProviderRequestDiagnosticDto>
+  sse_decode_list_provider_request_diagnostic_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <ProviderRequestDiagnosticDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_provider_request_diagnostic_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<ProviderSyncConflictDto> sse_decode_list_provider_sync_conflict_dto(
     SseDeserializer deserializer,
   ) {
@@ -20132,6 +21281,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <UserSkillDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_user_skill_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<WikiKindCountDto> sse_decode_list_wiki_kind_count_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WikiKindCountDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_wiki_kind_count_dto(deserializer));
     }
     return ans_;
   }
@@ -20666,6 +21829,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProviderCapabilitiesDto? sse_decode_opt_box_autoadd_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_provider_capabilities_dto(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ScoutSettingsDto? sse_decode_opt_box_autoadd_scout_settings_dto(
     SseDeserializer deserializer,
   ) {
@@ -20719,11 +21895,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
+  TodoDto? sse_decode_opt_box_autoadd_todo_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_u_32(deserializer));
+      return (sse_decode_box_autoadd_todo_dto(deserializer));
     } else {
       return null;
     }
@@ -20893,6 +22069,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           deviations: var_deviations,
         );
       case 4:
+        var var_period = sse_decode_String(deserializer);
+        var var_periodType = sse_decode_String(deserializer);
+        var var_messageId = sse_decode_String(deserializer);
+        return PeriodReportTickResult_CardDelivered(
+          period: var_period,
+          periodType: var_periodType,
+          messageId: var_messageId,
+        );
+      case 5:
         var var_reportId = sse_decode_String(deserializer);
         var var_error = sse_decode_String(deserializer);
         return PeriodReportTickResult_DetectFailed(
@@ -20968,46 +22153,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       limits: var_limits,
       preferences: var_preferences,
       updatedAt: var_updatedAt,
-    );
-  }
-
-  @protected
-  ProcessingYieldProofDto sse_decode_processing_yield_proof_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_datasetId = sse_decode_String(deserializer);
-    var var_fromDeviceId = sse_decode_String(deserializer);
-    var var_toDeviceId = sse_decode_String(deserializer);
-    var var_rosterRevision = sse_decode_i_64(deserializer);
-    var var_finalSequence = sse_decode_i_64(deserializer);
-    var var_signature = sse_decode_list_prim_u_8_strict(deserializer);
-    return ProcessingYieldProofDto(
-      datasetId: var_datasetId,
-      fromDeviceId: var_fromDeviceId,
-      toDeviceId: var_toDeviceId,
-      rosterRevision: var_rosterRevision,
-      finalSequence: var_finalSequence,
-      signature: var_signature,
-    );
-  }
-
-  @protected
-  ProcessorHandoffStateDto sse_decode_processor_handoff_state_dto(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_state = sse_decode_String(deserializer);
-    var var_fromDeviceId = sse_decode_opt_String(deserializer);
-    var var_toDeviceId = sse_decode_opt_String(deserializer);
-    var var_finalSequence = sse_decode_opt_box_autoadd_i_64(deserializer);
-    var var_canConfirm = sse_decode_bool(deserializer);
-    return ProcessorHandoffStateDto(
-      state: var_state,
-      fromDeviceId: var_fromDeviceId,
-      toDeviceId: var_toDeviceId,
-      finalSequence: var_finalSequence,
-      canConfirm: var_canConfirm,
     );
   }
 
@@ -21116,6 +22261,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ProviderCapabilitiesDto sse_decode_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_contextWindow = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_inputLimit = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_outputLimit = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_reasoningInOutput = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_source = sse_decode_String(deserializer);
+    var var_reference = sse_decode_String(deserializer);
+    var var_verifiedAt = sse_decode_String(deserializer);
+    var var_expiresAt = sse_decode_String(deserializer);
+    return ProviderCapabilitiesDto(
+      contextWindow: var_contextWindow,
+      inputLimit: var_inputLimit,
+      outputLimit: var_outputLimit,
+      reasoningInOutput: var_reasoningInOutput,
+      source: var_source,
+      reference: var_reference,
+      verifiedAt: var_verifiedAt,
+      expiresAt: var_expiresAt,
+    );
+  }
+
+  @protected
   ProviderConflictProfileDto sse_decode_provider_conflict_profile_dto(
     SseDeserializer deserializer,
   ) {
@@ -21147,6 +22317,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       maxTokens: var_maxTokens,
       contextWindow: var_contextWindow,
       reachabilityHints: var_reachabilityHints,
+    );
+  }
+
+  @protected
+  ProviderRequestDiagnosticDto sse_decode_provider_request_diagnostic_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_requestId = sse_decode_String(deserializer);
+    var var_executionId = sse_decode_String(deserializer);
+    var var_runId = sse_decode_opt_String(deserializer);
+    var var_providerId = sse_decode_String(deserializer);
+    var var_model = sse_decode_String(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_errorKind = sse_decode_opt_String(deserializer);
+    var var_startedAt = sse_decode_i_64(deserializer);
+    var var_attempt = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_attemptStatus = sse_decode_opt_String(deserializer);
+    var var_trigger = sse_decode_opt_String(deserializer);
+    var var_budgetJson = sse_decode_opt_String(deserializer);
+    var var_usageJson = sse_decode_opt_String(deserializer);
+    return ProviderRequestDiagnosticDto(
+      requestId: var_requestId,
+      executionId: var_executionId,
+      runId: var_runId,
+      providerId: var_providerId,
+      model: var_model,
+      status: var_status,
+      errorKind: var_errorKind,
+      startedAt: var_startedAt,
+      attempt: var_attempt,
+      attemptStatus: var_attemptStatus,
+      trigger: var_trigger,
+      budgetJson: var_budgetJson,
+      usageJson: var_usageJson,
     );
   }
 
@@ -21278,8 +22483,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReviewScheduleSettingsDto sse_decode_review_schedule_settings_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_dailyEnabled = sse_decode_bool(deserializer);
+    var var_dailyHour = sse_decode_u_8(deserializer);
+    var var_dailyMinute = sse_decode_u_8(deserializer);
+    var var_weeklyEnabled = sse_decode_bool(deserializer);
+    var var_weeklyWeekday = sse_decode_u_8(deserializer);
+    var var_weeklyHour = sse_decode_u_8(deserializer);
+    var var_weeklyMinute = sse_decode_u_8(deserializer);
+    var var_monthlyEnabled = sse_decode_bool(deserializer);
+    var var_monthlyDay = sse_decode_u_8(deserializer);
+    var var_monthlyHour = sse_decode_u_8(deserializer);
+    var var_monthlyMinute = sse_decode_u_8(deserializer);
+    return ReviewScheduleSettingsDto(
+      dailyEnabled: var_dailyEnabled,
+      dailyHour: var_dailyHour,
+      dailyMinute: var_dailyMinute,
+      weeklyEnabled: var_weeklyEnabled,
+      weeklyWeekday: var_weeklyWeekday,
+      weeklyHour: var_weeklyHour,
+      weeklyMinute: var_weeklyMinute,
+      monthlyEnabled: var_monthlyEnabled,
+      monthlyDay: var_monthlyDay,
+      monthlyHour: var_monthlyHour,
+      monthlyMinute: var_monthlyMinute,
+    );
+  }
+
+  @protected
   RuleDto sse_decode_rule_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_alwaysCheck = sse_decode_bool(deserializer);
     var var_id = sse_decode_String(deserializer);
     var var_content = sse_decode_String(deserializer);
     var var_status = sse_decode_String(deserializer);
@@ -21288,6 +22525,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_triggerKeywords = sse_decode_list_String(deserializer);
     var var_essence = sse_decode_String(deserializer);
     return RuleDto(
+      alwaysCheck: var_alwaysCheck,
       id: var_id,
       content: var_content,
       status: var_status,
@@ -21842,6 +23080,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_reminder = sse_decode_bool(deserializer);
     var var_relatedEventId = sse_decode_opt_String(deserializer);
     var var_relatedWikiSlug = sse_decode_opt_String(deserializer);
+    var var_discussionPageId = sse_decode_opt_String(deserializer);
     var var_note = sse_decode_opt_String(deserializer);
     var var_createdAt = sse_decode_String(deserializer);
     var var_updatedAt = sse_decode_String(deserializer);
@@ -21854,6 +23093,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       reminder: var_reminder,
       relatedEventId: var_relatedEventId,
       relatedWikiSlug: var_relatedWikiSlug,
+      discussionPageId: var_discussionPageId,
       note: var_note,
       createdAt: var_createdAt,
       updatedAt: var_updatedAt,
@@ -22027,6 +23267,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_outDir = sse_decode_String(deserializer);
     var var_exported = sse_decode_i_64(deserializer);
     return WikiExportResultDto(outDir: var_outDir, exported: var_exported);
+  }
+
+  @protected
+  WikiKindCountDto sse_decode_wiki_kind_count_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_String(deserializer);
+    var var_count = sse_decode_i_64(deserializer);
+    return WikiKindCountDto(kind: var_kind, count: var_count);
+  }
+
+  @protected
+  WikiLibraryStatsDto sse_decode_wiki_library_stats_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_activePages = sse_decode_i_64(deserializer);
+    var var_importedPages = sse_decode_i_64(deserializer);
+    var var_insightPages = sse_decode_i_64(deserializer);
+    var var_networkPages = sse_decode_i_64(deserializer);
+    var var_derivativePages = sse_decode_i_64(deserializer);
+    var var_archivedPages = sse_decode_i_64(deserializer);
+    var var_incubatingPages = sse_decode_i_64(deserializer);
+    var var_totalChars = sse_decode_i_64(deserializer);
+    var var_kindCounts = sse_decode_list_wiki_kind_count_dto(deserializer);
+    return WikiLibraryStatsDto(
+      activePages: var_activePages,
+      importedPages: var_importedPages,
+      insightPages: var_insightPages,
+      networkPages: var_networkPages,
+      derivativePages: var_derivativePages,
+      archivedPages: var_archivedPages,
+      incubatingPages: var_incubatingPages,
+      totalChars: var_totalChars,
+      kindCounts: var_kindCounts,
+    );
   }
 
   @protected
@@ -22280,9 +23557,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     switch (self) {
       case AnalysisTriggerResult_NoProvider():
         sse_encode_i_32(0, serializer);
-      case AnalysisTriggerResult_Processed(count: final count):
+      case AnalysisTriggerResult_Processed(
+        count: final count,
+        ruleReviewChanged: final ruleReviewChanged,
+      ):
         sse_encode_i_32(1, serializer);
         sse_encode_i_64(count, serializer);
+        sse_encode_bool(ruleReviewChanged, serializer);
     }
   }
 
@@ -22361,6 +23642,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_companion_revisit_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_context_budget_preferences_dto(self, serializer);
   }
 
   @protected
@@ -22517,12 +23807,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_processing_yield_proof_dto(
-    ProcessingYieldProofDto self,
+  void sse_encode_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_processing_yield_proof_dto(self, serializer);
+    sse_encode_provider_capabilities_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_review_schedule_settings_dto(self, serializer);
   }
 
   @protected
@@ -22562,9 +23861,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+  void sse_encode_box_autoadd_todo_dto(TodoDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_32(self, serializer);
+    sse_encode_todo_dto(self, serializer);
   }
 
   @protected
@@ -22583,6 +23882,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_wiki_page_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_chat_background_task_dto(
+    ChatBackgroundTaskDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.conversationId, serializer);
+    sse_encode_String(self.conversationTitle, serializer);
+    sse_encode_String(self.triggerMessageId, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_String(self.phase, serializer);
+    sse_encode_String(self.progressJson, serializer);
+    sse_encode_opt_String(self.resultPageSlug, serializer);
+    sse_encode_opt_String(self.resultMessageId, serializer);
+    sse_encode_opt_String(self.errorText, serializer);
+    sse_encode_String(self.createdAt, serializer);
+    sse_encode_opt_String(self.startedAt, serializer);
+    sse_encode_opt_String(self.finishedAt, serializer);
+    sse_encode_bool(self.unread, serializer);
   }
 
   @protected
@@ -22748,6 +24070,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.role, serializer);
     sse_encode_String(self.content, serializer);
+  }
+
+  @protected
+  void sse_encode_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.triggerPercent, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.historyTarget, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.toolResultLimit, serializer);
   }
 
   @protected
@@ -23780,6 +25113,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_chat_background_task_dto(
+    List<ChatBackgroundTaskDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_chat_background_task_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_chat_decision_dto(
     List<ChatDecisionDto> self,
     SseSerializer serializer,
@@ -24466,6 +25811,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_provider_request_diagnostic_dto(
+    List<ProviderRequestDiagnosticDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_provider_request_diagnostic_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_provider_sync_conflict_dto(
     List<ProviderSyncConflictDto> self,
     SseSerializer serializer,
@@ -24744,6 +26101,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_user_skill_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_wiki_kind_count_dto(
+    List<WikiKindCountDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_wiki_kind_count_dto(item, serializer);
     }
   }
 
@@ -25192,6 +26561,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_provider_capabilities_dto(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_scout_settings_dto(
     ScoutSettingsDto? self,
     SseSerializer serializer,
@@ -25244,12 +26626,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
+  void sse_encode_opt_box_autoadd_todo_dto(
+    TodoDto? self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
-      sse_encode_box_autoadd_u_32(self, serializer);
+      sse_encode_box_autoadd_todo_dto(self, serializer);
     }
   }
 
@@ -25384,11 +26769,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(3, serializer);
         sse_encode_String(reportId, serializer);
         sse_encode_usize(deviations, serializer);
+      case PeriodReportTickResult_CardDelivered(
+        period: final period,
+        periodType: final periodType,
+        messageId: final messageId,
+      ):
+        sse_encode_i_32(4, serializer);
+        sse_encode_String(period, serializer);
+        sse_encode_String(periodType, serializer);
+        sse_encode_String(messageId, serializer);
       case PeriodReportTickResult_DetectFailed(
         reportId: final reportId,
         error: final error,
       ):
-        sse_encode_i_32(4, serializer);
+        sse_encode_i_32(5, serializer);
         sse_encode_String(reportId, serializer);
         sse_encode_String(error, serializer);
     }
@@ -25435,33 +26829,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.limits, serializer);
     sse_encode_String(self.preferences, serializer);
     sse_encode_opt_String(self.updatedAt, serializer);
-  }
-
-  @protected
-  void sse_encode_processing_yield_proof_dto(
-    ProcessingYieldProofDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.datasetId, serializer);
-    sse_encode_String(self.fromDeviceId, serializer);
-    sse_encode_String(self.toDeviceId, serializer);
-    sse_encode_i_64(self.rosterRevision, serializer);
-    sse_encode_i_64(self.finalSequence, serializer);
-    sse_encode_list_prim_u_8_strict(self.signature, serializer);
-  }
-
-  @protected
-  void sse_encode_processor_handoff_state_dto(
-    ProcessorHandoffStateDto self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.state, serializer);
-    sse_encode_opt_String(self.fromDeviceId, serializer);
-    sse_encode_opt_String(self.toDeviceId, serializer);
-    sse_encode_opt_box_autoadd_i_64(self.finalSequence, serializer);
-    sse_encode_bool(self.canConfirm, serializer);
   }
 
   @protected
@@ -25532,6 +26899,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_provider_capabilities_dto(
+    ProviderCapabilitiesDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.contextWindow, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.inputLimit, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.outputLimit, serializer);
+    sse_encode_opt_box_autoadd_bool(self.reasoningInOutput, serializer);
+    sse_encode_String(self.source, serializer);
+    sse_encode_String(self.reference, serializer);
+    sse_encode_String(self.verifiedAt, serializer);
+    sse_encode_String(self.expiresAt, serializer);
+  }
+
+  @protected
   void sse_encode_provider_conflict_profile_dto(
     ProviderConflictProfileDto self,
     SseSerializer serializer,
@@ -25550,6 +26933,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_i_64(self.maxTokens, serializer);
     sse_encode_opt_box_autoadd_i_64(self.contextWindow, serializer);
     sse_encode_list_reachability_hint(self.reachabilityHints, serializer);
+  }
+
+  @protected
+  void sse_encode_provider_request_diagnostic_dto(
+    ProviderRequestDiagnosticDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.requestId, serializer);
+    sse_encode_String(self.executionId, serializer);
+    sse_encode_opt_String(self.runId, serializer);
+    sse_encode_String(self.providerId, serializer);
+    sse_encode_String(self.model, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_opt_String(self.errorKind, serializer);
+    sse_encode_i_64(self.startedAt, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.attempt, serializer);
+    sse_encode_opt_String(self.attemptStatus, serializer);
+    sse_encode_opt_String(self.trigger, serializer);
+    sse_encode_opt_String(self.budgetJson, serializer);
+    sse_encode_opt_String(self.usageJson, serializer);
   }
 
   @protected
@@ -25643,8 +27047,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.dailyEnabled, serializer);
+    sse_encode_u_8(self.dailyHour, serializer);
+    sse_encode_u_8(self.dailyMinute, serializer);
+    sse_encode_bool(self.weeklyEnabled, serializer);
+    sse_encode_u_8(self.weeklyWeekday, serializer);
+    sse_encode_u_8(self.weeklyHour, serializer);
+    sse_encode_u_8(self.weeklyMinute, serializer);
+    sse_encode_bool(self.monthlyEnabled, serializer);
+    sse_encode_u_8(self.monthlyDay, serializer);
+    sse_encode_u_8(self.monthlyHour, serializer);
+    sse_encode_u_8(self.monthlyMinute, serializer);
+  }
+
+  @protected
   void sse_encode_rule_dto(RuleDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.alwaysCheck, serializer);
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.content, serializer);
     sse_encode_String(self.status, serializer);
@@ -26032,6 +27456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.reminder, serializer);
     sse_encode_opt_String(self.relatedEventId, serializer);
     sse_encode_opt_String(self.relatedWikiSlug, serializer);
+    sse_encode_opt_String(self.discussionPageId, serializer);
     sse_encode_opt_String(self.note, serializer);
     sse_encode_String(self.createdAt, serializer);
     sse_encode_String(self.updatedAt, serializer);
@@ -26168,6 +27593,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.outDir, serializer);
     sse_encode_i_64(self.exported, serializer);
+  }
+
+  @protected
+  void sse_encode_wiki_kind_count_dto(
+    WikiKindCountDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.kind, serializer);
+    sse_encode_i_64(self.count, serializer);
+  }
+
+  @protected
+  void sse_encode_wiki_library_stats_dto(
+    WikiLibraryStatsDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.activePages, serializer);
+    sse_encode_i_64(self.importedPages, serializer);
+    sse_encode_i_64(self.insightPages, serializer);
+    sse_encode_i_64(self.networkPages, serializer);
+    sse_encode_i_64(self.derivativePages, serializer);
+    sse_encode_i_64(self.archivedPages, serializer);
+    sse_encode_i_64(self.incubatingPages, serializer);
+    sse_encode_i_64(self.totalChars, serializer);
+    sse_encode_list_wiki_kind_count_dto(self.kindCounts, serializer);
   }
 
   @protected

@@ -22,6 +22,15 @@ impl Store {
         Ok(())
     }
 
+    /// User work has priority over automatic wiki maintenance. Explicit reads
+    /// and the detached worker still use the original permission boundary.
+    pub(crate) fn automatic_knowledge_processing_allowed(&self) -> Result<bool> {
+        Ok(self.background_processing_allowed()? && !self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM chat_background_tasks WHERE status IN ('queued','running','cancelling'))",
+            [], |row| row.get::<_,bool>(0),
+        )?)
+    }
+
     pub(crate) fn require_background_quiescent_for_sync(&self) -> Result<()> {
         ensure!(
             !self.connection.is_autocommit(),

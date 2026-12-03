@@ -71,7 +71,9 @@ impl Store {
             }
             return Ok(());
         }
-        self.ensure_empty_snapshot_target()?;
+        if !self.active_snapshot_recovery(id, source)? {
+            self.ensure_empty_snapshot_target()?;
+        }
         self.connection.execute(
             "UPDATE sync_snapshots SET state='aborted' WHERE state='staging'",
             [],
@@ -397,7 +399,7 @@ impl Store {
         if self.has_sync_authority()? {
             ensure!(
                 manifest.processor_device_id == identity.processor_device_id,
-                "sync_processing_handoff_required"
+                "sync_snapshot_processing_owner_mismatch"
             );
         }
         ensure!(
@@ -448,6 +450,14 @@ impl Store {
                 tx.commit()?;
             }
             return Ok(true);
+        }
+        let recovery_stage:bool=self.connection.query_row("SELECT EXISTS(SELECT 1 FROM app_meta WHERE key='sync_recovery_stage' AND value='true')",[],|r|r.get(0))?;
+        if self.active_snapshot_recovery(id, source)? && !recovery_stage {
+            let restored = self.restore_active_snapshot(&manifest, bytes, key, public_key)?;
+            if let Some(tx) = tx {
+                tx.commit()?;
+            }
+            return Ok(restored);
         }
         self.ensure_empty_snapshot_target()?;
         let count: i64 = self.connection.query_row(
@@ -533,7 +543,7 @@ impl Store {
                 "sync_snapshot_frontier_not_covered"
             );
             ensure!(
-                stream != &identity.stream_id || *sequence == 0,
+                recovery_stage || stream != &identity.stream_id || *sequence == 0,
                 "sync_snapshot_local_stream_conflict"
             );
             self.connection.execute("INSERT INTO sync_frontiers(origin_stream_id,applied_sequence) VALUES(?1,?2) ON CONFLICT(origin_stream_id) DO UPDATE SET applied_sequence=MAX(applied_sequence,excluded.applied_sequence)",params![stream,sequence])?;

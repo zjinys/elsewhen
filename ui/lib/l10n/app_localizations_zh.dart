@@ -10,246 +10,51 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get narrativeMemoryRevision => '记忆版本';
+
+  @override
+  String get narrativeMemoryParagraphs => '使用段落';
+
+  @override
+  String get narrativeMemoryForgotten => '已忘记的内容';
+
+  @override
+  String get narrativeMemoryRestore => '恢复使用';
+
+  @override
+  String get narrativeMemoryHelp =>
+      'AI 根据你的自述自动整理。临时信息到期后退出当前记忆，历史原文仍可查；稳定偏好和人工编辑不会因时间自动删除。你可以随时纠正或主动忘记。';
+
+  @override
+  String get narrativeMemoryEmpty => '记忆会随着交流逐渐形成。你也可以直接写下希望 AI 了解的情况。';
+
+  @override
+  String get narrativeMemoryEdit => '编辑记忆';
+
+  @override
+  String get narrativeMemoryProtected => '你修改的段落将受到保护，AI 不会自动覆盖。';
+
+  @override
+  String get narrativeMemoryForget => '忘记这段';
+
+  @override
+  String get narrativeMemorySources => '来源与更新';
+
+  @override
+  String get narrativeMemoryCoverage =>
+      '这是整理后的个人记忆，不是完整聊天历史。每轮实际使用范围可在回答的记忆使用记录中查看。';
+
+  @override
+  String get narrativeMemoryManual => '你编辑的内容';
+
+  @override
   String get appTitle => 'Elsewhen';
 
   @override
   String get memoryManager => '记忆';
 
   @override
-  String get memoryBackList => '返回记忆列表';
-
-  @override
-  String get memoryMore => '更多记忆操作';
-
-  @override
-  String get memoryStatus => '记忆状态';
-
-  @override
-  String get memoryKind => '记忆类型';
-
-  @override
-  String get memoryManagerHelp => '查看 AI 的记忆、来源和适用范围。修改需核对审阅卡后生效。';
-
-  @override
-  String get memorySearchHint => '搜索标题、主体或关系';
-
-  @override
-  String get memoryAll => '全部';
-
-  @override
-  String get memoryMain => '主对话';
-
-  @override
-  String get memoryWiki => '知识页讨论';
-
-  @override
-  String get memoryGoal => '目标讨论';
-
-  @override
-  String get memoryPending => '待确认';
-
-  @override
-  String get memoryActive => '已确认';
-
-  @override
-  String get memoryConflicted => '存在冲突';
-
-  @override
-  String get memorySuperseded => '已被替代';
-
-  @override
-  String get memoryDismissed => '已否定';
-
-  @override
-  String get memoryDeleted => '已删除';
-
-  @override
-  String get memoryExcluded => '已排除';
-
-  @override
-  String get memoryIncluded => '未排除';
-
-  @override
-  String get memorySemantic => '事实记忆';
-
-  @override
-  String get memoryProcedural => '做法与偏好';
-
-  @override
-  String get memoryReference => '仅作参考';
-
-  @override
-  String get memoryConversation => '所属会话';
-
-  @override
-  String get memoryPersonal => '个人通用';
-
-  @override
-  String get memoryCurrent => '来源有效';
-
-  @override
-  String get memoryStale => '来源已变化';
-
-  @override
-  String get memoryUnavailable => '当前不可用';
-
-  @override
-  String get memoryUnassessed => '尚未核查证据';
-
-  @override
-  String get memorySupported => '证据支持';
-
-  @override
-  String get memoryContradicted => '证据不支持';
-
-  @override
-  String get memoryInsufficient => '证据不足';
-
-  @override
-  String get memoryPin => '固定';
-
-  @override
-  String get memoryUnpin => '取消固定';
-
-  @override
-  String get memoryExclude => '排除自动使用';
-
-  @override
-  String get memoryInclude => '恢复自动使用';
-
-  @override
-  String get memorySalience => '显著性';
-
-  @override
-  String get memoryLow => '低';
-
-  @override
-  String get memoryNormal => '普通';
-
-  @override
-  String get memoryHigh => '高';
-
-  @override
-  String get memoryConfirm => '确认记忆';
-
-  @override
-  String get memoryDismiss => '否定记忆';
-
-  @override
-  String get memoryRestore => '恢复为候选';
-
-  @override
-  String get memoryConflict => '标记冲突';
-
-  @override
-  String get memorySupersede => '由新记忆替代';
-
-  @override
-  String get memoryLinkGoal => '关联目标';
-
-  @override
-  String get memoryUnlinkGoal => '解除关联';
-
-  @override
-  String get memoryGoalReason => '说明这条记忆如何适用于该目标';
-
-  @override
-  String get memoryNoGoals => '暂无可关联的活跃目标';
-
-  @override
-  String get memoryNoReplacement => '没有符合条件的替代记忆';
-
-  @override
-  String get memoryChooseReplacement => '选择同会话、同主体关系的新记忆';
-
-  @override
-  String get memoryEmpty => '没有符合条件的记忆';
-
-  @override
-  String get memoryEmptyHelp => '请调整搜索词或筛选条件，再查看记忆。';
-
-  @override
-  String get memoryNoSaved => '尚未创建记忆';
-
-  @override
-  String get memoryNoSavedHelp =>
-      '这里显示已创建的记忆条目，不会自动列出旧聊天或知识页。目前可在对话中请 AI 基于已保存且有来源的知识页提出记忆候选；创建候选不等于确认或允许自动使用。';
-
-  @override
-  String get memorySelect => '选择一条记忆查看内容';
-
-  @override
-  String get memorySources => '来源依据';
-
-  @override
-  String get memoryNoContent => '该版本正文当前不可展示；已删除、否定或正文版本已变化。';
-
-  @override
-  String get memoryTruncated => '这里只展示部分内容。';
-
-  @override
-  String get memoryNoSources => '没有可展示的来源摘录';
-
-  @override
-  String get memorySourceHidden => '来源已变化或条目已停用，摘录不展示。';
-
-  @override
-  String get memoryDecisions => '最近 20 条人工决定';
-
-  @override
-  String get memoryNoDecisions => '暂无人工决定';
-
-  @override
-  String get memoryNoLinks => '暂未关联目标';
-
-  @override
-  String get memoryScope => '适用范围';
-
-  @override
-  String get memoryVersion => '版本';
-
-  @override
-  String get memoryOwnerUnavailable => '所属会话当前不可用，可查看记录；恢复会话后才能审阅修改。';
-
-  @override
   String get memoryReviewTitle => '核对记忆修改';
-
-  @override
-  String get memoryReviewHelp => '批准仅应用本次展示的操作和版本。确认、显著性与目标关联都不授予执行权限。';
-
-  @override
-  String get memoryApprove => '批准修改';
-
-  @override
-  String get memoryReviewFailed => '修改未完成，请关闭后刷新详情重新审阅。';
-
-  @override
-  String get memoryDeleteHelp => '删除会停用此记忆并保留人工决定，原始事件与知识页仍保留。';
-
-  @override
-  String get memoryMaintenance => '检查维护线索';
-
-  @override
-  String get memoryMaintenanceHelp =>
-      '检查此会话可见的最新至多 200 条未删除记忆。重复与断链仅供人工判断，不会自动合并或删除。';
-
-  @override
-  String get memoryScanned => '已检查条目';
-
-  @override
-  String get memoryExactDuplicates => '相同正文组';
-
-  @override
-  String get memorySharedSources => '共享来源组';
-
-  @override
-  String get memoryNearDuplicates => '词面相近线索';
-
-  @override
-  String get memoryBrokenSources => '来源变化或不可用';
-
-  @override
-  String get memoryItems => '条记忆';
 
   @override
   String get initializationFailed => '初始化失败';
@@ -374,31 +179,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiProviders => 'AI 提供商';
 
   @override
-  String get memoryStrategy => '记忆策略';
-
-  @override
   String get prompts => '提示词';
-
-  @override
-  String get memorySaved => '记忆策略已保存';
-
-  @override
-  String get strategyType => '策略类型';
-
-  @override
-  String get simpleMemory => '简单记忆 (最近 N 条)';
-
-  @override
-  String get slidingWindowMemory => '滑动窗口 (Token 限制)';
-
-  @override
-  String get maximumMessages => '最大消息数';
-
-  @override
-  String get memoryBudget => '对话记忆预算（可选）';
-
-  @override
-  String get memoryBudgetHint => '留空按 Provider 上下文窗口推算';
 
   @override
   String get themeMode => '主题模式';
@@ -408,6 +189,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lightTheme => '浅色';
+
+  @override
+  String get softDarkTheme => '柔暗（护眼）';
 
   @override
   String get darkTheme => '深色';
@@ -566,7 +350,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contextWindow => '上下文窗口（token）';
 
   @override
-  String get contextWindowHint => '留空使用保守默认值；中转可填写实测上限';
+  String get contextBudgetSettings => '上下文整理';
+
+  @override
+  String get contextBudgetTrigger => '自动整理触发比例（%）';
+
+  @override
+  String get contextHistoryTarget => '整理后历史目标（token）';
+
+  @override
+  String get contextToolLimit => '单次工具结果上限（token）';
+
+  @override
+  String get contextBudgetHelp =>
+      '留空使用自动策略。历史目标仅在整理后生效，不是持续历史或费用上限。工具上限过低可能使查询无法完成。';
+
+  @override
+  String get contextWindowHint => '留空时按模型取默认值，未知模型使用 32,768。可填写渠道实测上限。';
 
   @override
   String get maximumOutput => '输出上限（token）';
@@ -1220,6 +1020,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get directory => '目录';
+
+  @override
+  String get ruleAlwaysCheck => '每次给出建议时核验这条规则';
+
+  @override
+  String get ruleEvidenceGap => '规则核验有缺口';
+
+  @override
+  String get ruleEvidenceStale => '规则依据已失效';
 
   @override
   String get unverifiedDraft => '未核验草稿 · 不代表操作成功或引用有效';
@@ -3530,15 +3339,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wikiEditContent => '编辑正文';
 
   @override
-  String get wikiDeletePage => '删除页面';
+  String get wikiDeletePage => '永久删除';
 
   @override
-  String get wikiDeleteQuestion => '删除页面？';
+  String get wikiDeleteQuestion => '永久删除页面？';
 
   @override
   String wikiDeleteHelp(String title) {
-    return '「$title」将被删除，修订历史随之清除，且不可恢复。其他设备同步后同样删除；它们与此页冲突的离线编辑会保留为冲突候选。';
+    return '「$title」及其修订历史、附属派生内容将被永久删除，且不可恢复。其他设备同步后同样删除；它们与此页冲突的离线编辑会保留为冲突候选。';
   }
+
+  @override
+  String get wikiArchivePage => '归档';
+
+  @override
+  String get wikiUnarchivePage => '取消归档';
+
+  @override
+  String get wikiArchiveQuestion => '归档此知识页？';
+
+  @override
+  String wikiArchiveHelp(String title) {
+    return '归档后「$title」将从常规列表、AI 召回与自动整理中退隐；正文、修订历史与来源证据会完整保留，可在侧栏「已归档」中随时查看或恢复。';
+  }
+
+  @override
+  String get wikiArchivedBanner => '此页已归档，不参与 AI 召回与自动整理，可随时恢复为活跃状态。';
+
+  @override
+  String get wikiRejectedArchivedBanner => '此页已被丢弃为负知识，仅作只读归档保留。';
+
+  @override
+  String wikiArchivedSuccess(String title) {
+    return '已归档「$title」';
+  }
+
+  @override
+  String wikiUnarchivedSuccess(String title) {
+    return '已取消归档「$title」';
+  }
+
+  @override
+  String get archivedWikiPages => '已归档页面';
+
+  @override
+  String get noArchivedWikiPages => '暂无已归档页面';
 
   @override
   String get errorWikiPageChanged => '页面已更新，请重新加载或确认覆盖。';
@@ -6320,8 +6165,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get l6ThisDeviceSSyncIdentityIs5c640 => '本机尚未准备同步身份。';
 
   @override
-  String get l6TransferThisDeviceSAiAnalysis9e01d =>
-      '该设备当前负责 AI 分析，必须先移交职责才能撤销。';
+  String get l6TransferThisDeviceSAiAnalysis9e01d => '主设备固定负责 AI 加工，不能撤销。';
 
   @override
   String get l6AnotherDeviceUpdatedTheRosterRefreshb7381 =>
@@ -7528,6 +7372,55 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scoutActivityLog => '原始动态';
 
   @override
+  String get scoutWeekly => '周报';
+
+  @override
+  String get scoutWeeklyEmpty => '还没有周报。每周一 08:00 后，本机同步完上一整周的动态才会生成。';
+
+  @override
+  String scoutWeeklyTotals(int findings, int bucketed) {
+    return '这一周 $findings 条动态，$bucketed 条可按赛道归类';
+  }
+
+  @override
+  String scoutWeeklyCounts(int current, int previous) {
+    return '本周 $current 个条目有动态 · 上周 $previous 个';
+  }
+
+  @override
+  String get scoutWeeklyHeating => '升温';
+
+  @override
+  String get scoutWeeklyCooling => '降温';
+
+  @override
+  String get scoutWeeklyFlat => '无明显变化';
+
+  @override
+  String get scoutWeeklyGenerated =>
+      '升温／降温判断由 AI 根据下面列出的动态归纳，只覆盖当前监控范围，不代表整个市场。';
+
+  @override
+  String get scoutWeeklyPending => '判断还在生成，先显示统计。';
+
+  @override
+  String get scoutWeeklyUnavailable => '这一周没能生成判断，只显示统计。';
+
+  @override
+  String get scoutWeeklyNotComparable => '上一周的本机数据不完整，这一周不作升温或降温判断。';
+
+  @override
+  String get scoutWeeklyNoTracks => '这一周没有两条以上动态落在同一赛道，无可比较的赛道。';
+
+  @override
+  String scoutWeeklyCoverage(String text) {
+    return '未覆盖：$text';
+  }
+
+  @override
+  String get promptScoutWeeklyContract => '情报周报固定契约';
+
+  @override
   String get scoutSearchProducts => '搜索产品、用途或关键词';
 
   @override
@@ -7556,6 +7449,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get scoutAffiliateConfirmed => 'Affiliate · 可申请推广返佣';
+
+  @override
+  String get scoutAffiliateAlertTitle => '发现新的推广返佣';
 
   @override
   String get scoutAffiliateUnknown => 'Affiliate 暂未确认';
@@ -7988,4 +7884,456 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncLastRound => '最近一轮本机同步已运行';
+
+  @override
+  String get textTranslate => '翻译';
+
+  @override
+  String get textTranslating => '翻译中…';
+
+  @override
+  String get textShowOriginal => '查看原文';
+
+  @override
+  String get textShowTranslation => '查看译文';
+
+  @override
+  String get textMachineTranslation => 'AI 译文';
+
+  @override
+  String get wikiStatsTitle => '知识库规模';
+
+  @override
+  String wikiStatsPages(String count) {
+    return '$count 页';
+  }
+
+  @override
+  String wikiStatsDerivatives(String count) {
+    return '派生 $count';
+  }
+
+  @override
+  String wikiStatsArchived(String count) {
+    return '已归档 $count';
+  }
+
+  @override
+  String wikiStatsIncubating(String count) {
+    return '孵化中 $count';
+  }
+
+  @override
+  String wikiStatsCompactChars(String count) {
+    return '约 $count 万字';
+  }
+
+  @override
+  String wikiStatsExactChars(String count) {
+    return '$count 字';
+  }
+
+  @override
+  String get wikiStatsPartitionTitle => '分区占比';
+
+  @override
+  String get wikiStatsKindTitle => '类型分布';
+
+  @override
+  String get wikiStatsOtherKinds => '其他';
+
+  @override
+  String get wikiStatsExpand => '展开统计图表';
+
+  @override
+  String get wikiStatsCollapse => '收起统计图表';
+
+  @override
+  String get wikiTranslateChinese => '译为中文';
+
+  @override
+  String get wikiTranslateEnglish => '译为英语';
+
+  @override
+  String get wikiTranslateCompare => '双语对照';
+
+  @override
+  String get wikiTranslateOriginal => '原文';
+
+  @override
+  String get reviewScheduleSettingsTitle => '周期回顾推送';
+
+  @override
+  String get reminders => '提醒';
+
+  @override
+  String get reviewScheduleSettingsSubtitle =>
+      '开启后，后台会在设定时间后按最新已完成窗口生成回顾并主动发到主对话流，对照你的活跃目标复盘实际记录与待办（空窗静默跳过）。';
+
+  @override
+  String get reviewScheduleDaily => '日回顾';
+
+  @override
+  String get reviewScheduleWeekly => '周回顾';
+
+  @override
+  String get reviewScheduleMonthly => '月回顾';
+
+  @override
+  String get reviewScheduleTriggerTime => '触发时间';
+
+  @override
+  String reviewScheduleDayUnit(int day) {
+    return '$day 日';
+  }
+
+  @override
+  String reviewScheduleHourUnit(int hour) {
+    return '$hour 时';
+  }
+
+  @override
+  String reviewScheduleMinuteUnit(int minute) {
+    return '$minute 分';
+  }
+
+  @override
+  String get reviewScheduleWeekdayMon => '周一';
+
+  @override
+  String get reviewScheduleWeekdayTue => '周二';
+
+  @override
+  String get reviewScheduleWeekdayWed => '周三';
+
+  @override
+  String get reviewScheduleWeekdayThu => '周四';
+
+  @override
+  String get reviewScheduleWeekdayFri => '周五';
+
+  @override
+  String get reviewScheduleWeekdaySat => '周六';
+
+  @override
+  String get reviewScheduleWeekdaySun => '周日';
+
+  @override
+  String get reviewScheduleSaved => '已保存周期回顾设置';
+
+  @override
+  String get reviewScheduleSaveFailed => '保存周期回顾设置失败';
+
+  @override
+  String get reviewScheduleUnavailable => '当前运行环境不支持周期回顾设置。';
+
+  @override
+  String get reviewCardDayBadge => '日回顾';
+
+  @override
+  String get reviewCardWeekBadge => '周回顾';
+
+  @override
+  String get reviewCardMonthBadge => '月回顾';
+
+  @override
+  String reviewCardStatsSummary(int events, int todos) {
+    return '$events 条记录 · 完成 $todos 项待办';
+  }
+
+  @override
+  String get reviewCardGoalSection => '对照你的目标';
+
+  @override
+  String get reviewCardNoActiveGoals => '当前暂无活跃目标，只整理这段时间的实际记录与待办进展。';
+
+  @override
+  String get reviewCardOffGoalLabel => '目标之外';
+
+  @override
+  String get reviewCardStatusOnTrack => '稳步推进';
+
+  @override
+  String get reviewCardStatusSlow => '推进偏慢';
+
+  @override
+  String get reviewCardStatusOffTrack => '存在偏离';
+
+  @override
+  String get reviewCardStatusStalled => '暂时停滞';
+
+  @override
+  String get reviewCardStatusNoEvidence => '暂未涉及';
+
+  @override
+  String get reviewCardNextStepLabel => '下一步：';
+
+  @override
+  String get reviewCardAddTodo => '记为待办';
+
+  @override
+  String get reviewCardTodoAdded => '已加入待办清单';
+
+  @override
+  String get reviewCardOpenGoal => '去目标页';
+
+  @override
+  String get memoryUsageTitle => '本轮上下文使用记录';
+
+  @override
+  String get memoryUsageHelp =>
+      '记录来自各次模型请求的预算选择。纳入请求不代表模型理解或引用；状态不明不能视为已发送。身份和版本为摘要，不复制原文。';
+
+  @override
+  String get memoryUsageUnavailable => '这条消息没有可用的使用记录，不能据此判断当时没有使用历史或记忆。';
+
+  @override
+  String get memoryUsageTruncated => '记录展示有截断，不能视为完整清单。';
+
+  @override
+  String get memoryUsageIncluded => '已纳入';
+
+  @override
+  String get memoryUsageOmitted => '已裁剪';
+
+  @override
+  String get memoryUsageResponse => '已收到响应';
+
+  @override
+  String get memoryUsageNotSent => '本地拒绝，未发送';
+
+  @override
+  String get memoryUsageUnknown => '传输结果不明';
+
+  @override
+  String get taskResults => '记录与查看结果';
+
+  @override
+  String get taskResultHint => '写下实际做法、观察到的结果或踩坑。可在任务进行中记录，不必填写完整复盘。';
+
+  @override
+  String get taskResultReported => '用户报告的执行结果，未经外部验证；后台会自动整理有价值的经验。';
+
+  @override
+  String get taskResultSaved => '结果已保存';
+
+  @override
+  String get taskReference => '参考知识';
+
+  @override
+  String get taskDeleted => '原任务已删除，讨论记录保留';
+
+  @override
+  String get taskDiscussionUnavailable => '任务或页面暂不可用，请等待同步或重新打开';
+
+  @override
+  String get taskResultPending => '后台整理中';
+
+  @override
+  String get taskResultNoOutput => '暂无可复用知识产出';
+
+  @override
+  String get taskResultFailed => '后台整理暂未完成，将按队列策略重试';
+
+  @override
+  String get taskResultCorrect => '更正这条结果';
+
+  @override
+  String get taskResultCorrection => '正在补充更正：旧记录会保留，旧结论停止作为有效依据。';
+
+  @override
+  String get taskResultCorrected => '已有更正，请查看后续记录';
+
+  @override
+  String get taskResultReview => '知识建议待审阅';
+
+  @override
+  String get taskResultOrganized => '已有关联知识或待审建议';
+
+  @override
+  String get taskResultDiscard => '当前结果尚未保存，关闭会丢弃输入。确定关闭？';
+
+  @override
+  String get pageKindWorkItem => '任务讨论';
+
+  @override
+  String get taskHistory => '讨论历史';
+
+  @override
+  String get taskCurrent => '返回待办';
+
+  @override
+  String get taskLiveState => '当前任务状态（正文中的旧状态仅为历史记录）';
+
+  @override
+  String get historyOriginalTitle => '历史对话原文';
+
+  @override
+  String get historyOriginalHelp => '以下为局部原文，保留说话者与回复关系；过去讨论不代表当前认可。';
+
+  @override
+  String get historyOriginalMore => '继续读取这条消息';
+
+  @override
+  String get historyOriginalUnavailable => '来源已变化或不可读，请让助手重新检索。';
+
+  @override
+  String get historyOriginalUser => '用户';
+
+  @override
+  String get historyOriginalAssistant => '助手';
+
+  @override
+  String get scoutAcceptThemes => '采用主题建议';
+
+  @override
+  String get scoutCollectionLimits =>
+      '每产品每天最多 4 次，间隔 30 秒；每次最多 256 KiB，保留 8000 字符。仅覆盖所选页面，失败也计入预算。';
+
+  @override
+  String get scoutCollectionHistory => '本机采集记录与覆盖范围';
+
+  @override
+  String get scoutCollectionHistoryUnavailable => '采集记录暂不可用，仍可粘贴原文。';
+
+  @override
+  String get scoutCommercialFacts => '从原文确认价格或评价（可选）';
+
+  @override
+  String get scoutCommercialFactsHelp =>
+      '只记录原文明示字段并附准确引文。标价不代表成交，评价不是销量；未知周期保留未知。';
+
+  @override
+  String get scoutFactQuote => '依据引文（原文逐字片段）';
+
+  @override
+  String get scoutPriceAmount => '金额（十进制，不含货币符号）';
+
+  @override
+  String get scoutPriceCurrency => '币种（如 USD、CNY）';
+
+  @override
+  String get scoutBillingUnknown => '收费周期未知';
+
+  @override
+  String get scoutBillingFree => '免费';
+
+  @override
+  String get scoutBillingOnce => '一次性';
+
+  @override
+  String get scoutBillingMonth => '每月';
+
+  @override
+  String get scoutBillingYear => '每年';
+
+  @override
+  String get scoutBillingUsage => '按用量';
+
+  @override
+  String get scoutReviewRating => '评分（0–5，可留空）';
+
+  @override
+  String get scoutEvidenceOriginalId => '平台原始评价/条目 ID（可选）';
+
+  @override
+  String get scoutFactsInvalid => '请核对金额、币种或评分，并提供至少 8 字符的原文引文。';
+
+  @override
+  String get scoutCaptureComplete => '已抓取所选页面';
+
+  @override
+  String get scoutCapturePartial => '已截断，仅覆盖部分正文';
+
+  @override
+  String get scoutCaptureFailed => '采集失败，可粘贴原文';
+
+  @override
+  String get scoutCaptureLimited => '已达采集限额，请稍后再试';
+
+  @override
+  String get scoutCaptureRunning => '正在采集';
+
+  @override
+  String get scoutCapturedExcerpt => '用户选取的来源摘录';
+
+  @override
+  String get scoutReuseCapture => '使用已保存正文';
+
+  @override
+  String get scoutReviseEvidence => '修订证据';
+
+  @override
+  String get scoutEvidenceRevised => '已修订摘录；原版本保留在研究历史中。';
+
+  @override
+  String scoutReviewRatingScale(String maximum) {
+    return '评分（可选，0–$maximum）';
+  }
+
+  @override
+  String get scoutCollectReviews => '批量采集 App Store 评价';
+
+  @override
+  String get scoutReviewsHelp =>
+      '按国家/地区读取最近评价，每页最多 50 条、最多 10 页；与单页采集共用每日 4 次及 30 秒间隔。仅代表该地区近期样本，不代表全部评价或独立买家。选择后加入研究，每项保留最多 500 字符，研究最多 20 项。';
+
+  @override
+  String get scoutReviewCountry => '国家/地区代码（如 us、cn）';
+
+  @override
+  String get scoutReviewCountryInvalid => '请输入两个小写英文字母的地区代码。';
+
+  @override
+  String get scoutReviewsFirstPage => '读取最新一页';
+
+  @override
+  String get scoutReviewsNextPage => '读取下一页（先加入或取消所选）';
+
+  @override
+  String get scoutReviewsSelectAvailable => '选择可加入的评价（最多 20 项）';
+
+  @override
+  String get scoutReviewsAddSelected => '加入所选评价';
+
+  @override
+  String scoutReviewPage(String page) {
+    return '第 $page 页';
+  }
+
+  @override
+  String scoutReviewSkipped(String count) {
+    return '跳过无效或重复条目：$count';
+  }
+
+  @override
+  String scoutReviewWait(String time) {
+    return '下次可请求时间：$time';
+  }
+
+  @override
+  String wikiReadingMinutes(int minutes) {
+    return '约 $minutes 分钟阅读';
+  }
+
+  @override
+  String get wikiLessThanOneMinute => '不足 1 分钟';
+
+  @override
+  String get wikiOutline => '目录';
+
+  @override
+  String get wikiNoHeadings => '暂无小节标题';
+
+  @override
+  String get wikiBackToTop => '回到顶部';
+
+  @override
+  String get wikiEndOfArticle => '全文完';
+
+  @override
+  String get baiduSearchDescription => '百度千帆网页搜索，需要 API Key';
+
+  @override
+  String get baiduSearchKeyHint => '在 qianfan.cloud.baidu.com 获取千帆 API Key';
 }

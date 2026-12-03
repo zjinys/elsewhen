@@ -21,6 +21,7 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
   String _completionQuery = '';
   String? _pendingSubmissionText;
   String? _pendingSubmissionKey;
+  bool _restoringDraft = false;
 
   String _submissionKeyFor(String text) {
     if (_pendingSubmissionText == text && _pendingSubmissionKey != null) {
@@ -38,7 +39,8 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_updateCompletion);
+    _restoreDraft(ref.read(selectedConversationIdProvider), notify: false);
+    _controller.addListener(_onControllerChanged);
     // 回车直接提交（多行输入下 onSubmitted 不触发，需在焦点节点拦 Enter）
     _focusNode.onKeyEvent = (node, event) {
       final isEnter = event.logicalKey == LogicalKeyboardKey.enter;
@@ -53,10 +55,54 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
 
   @override
   void dispose() {
-    _controller.removeListener(_updateCompletion);
+    _controller.removeListener(_onControllerChanged);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _restoreDraft(String? conversationId, {bool notify = true}) {
+    final draft = conversationId == null
+        ? const ConversationInputDraft()
+        : ref.read(conversationDraftProvider.notifier).draftOf(conversationId);
+    final length = draft.text.length;
+    final selection = draft.selection.isValid
+        ? TextSelection(
+            baseOffset: draft.selection.baseOffset.clamp(0, length),
+            extentOffset: draft.selection.extentOffset.clamp(0, length),
+          )
+        : TextSelection.collapsed(offset: length);
+    _restoringDraft = true;
+    try {
+      _controller.value = TextEditingValue(
+        text: draft.text,
+        selection: selection,
+      );
+    } finally {
+      _restoringDraft = false;
+    }
+    _recordMode = draft.recordMode;
+    _completionMarker = null;
+    _completionQuery = '';
+    _pendingSubmissionText = null;
+    _pendingSubmissionKey = null;
+    if (notify && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _onControllerChanged() {
+    if (!_restoringDraft) {
+      final conversationId = ref.read(selectedConversationIdProvider);
+      if (conversationId != null) {
+        ref.read(conversationDraftProvider.notifier).saveValue(
+              conversationId,
+              text: _controller.text,
+              selection: _controller.selection,
+            );
+      }
+    }
+    _updateCompletion();
   }
 
   void _updateCompletion() {
@@ -165,13 +211,15 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
 
     setState(() => _isSubmitting = true);
     final submissionKey = _submissionKeyFor(text);
+    final draftNotifier = ref.read(conversationDraftProvider.notifier);
     String? inputMessageId;
 
     try {
       final topic = explicitTopicName(text);
       if (topic != null && !recordOnly && !running) {
         await _enterTopic(topic);
-        _controller.clear();
+        draftNotifier.clearText(conversationId);
+        if (mounted) _controller.clear();
         _pendingSubmissionText = null;
         _pendingSubmissionKey = null;
         return;
@@ -184,7 +232,8 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
           !text.contains(RegExp(r'\s'));
       if (isUrl && !recordOnly && !running) {
         await _routeUrlToImportPreview(text, submissionKey);
-        _controller.clear();
+        draftNotifier.clearText(conversationId);
+        if (mounted) _controller.clear();
         _pendingSubmissionText = null;
         _pendingSubmissionKey = null;
         return;
@@ -198,6 +247,7 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
         idempotencyKey: submissionKey,
       );
       inputMessageId = sentMessage.id;
+      draftNotifier.clearText(conversationId);
       if (!mounted) return;
 
       // 新消息发出，清掉该会话之前的临时错误提示
@@ -338,6 +388,19 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
     // 输入框文字跟随对话流字号阶梯（原 14）。
     final scale = ref.watch(settingsProvider.select(chatTypeScaleOf));
     final selectedId = ref.watch(selectedConversationIdProvider);
+    ref.listen(selectedConversationIdProvider, (prev, next) {
+      if (prev == next) return;
+      if (prev != null) {
+        final notifier = ref.read(conversationDraftProvider.notifier);
+        notifier.saveValue(
+          prev,
+          text: _controller.text,
+          selection: _controller.selection,
+        );
+        notifier.setRecordMode(prev, _recordMode);
+      }
+      _restoreDraft(next);
+    });
     // 「存为主题」预填：AI 气泡悬浮按钮写入 provider，这里填进输入框并聚焦。
     // 填一次即清空 provider（置 null），避免切会话/重建时重复填入。
     if (selectedId != null) {
@@ -367,7 +430,7 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
         selectedId != null &&
         ref.watch(conversationRepositoryProvider).supportsChatRuns &&
         ref.watch(
-          chatRunStateProvider(selectedId)
+            chatRunStateProvider(selectedId)
               .select((value) => value.value?.busy ?? true),
         );
     final isGenerating =
@@ -434,7 +497,15 @@ class _MessageInputState extends ConsumerState<_MessageInput> {
                   borderRadius: BorderRadius.circular(12),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(() => _recordMode = !_recordMode),
+                    onTap: () {
+                      final next = !_recordMode;
+                      setState(() => _recordMode = next);
+                      if (selectedId != null) {
+                        ref
+                            .read(conversationDraftProvider.notifier)
+                            .setRecordMode(selectedId, next);
+                      }
+                    },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,

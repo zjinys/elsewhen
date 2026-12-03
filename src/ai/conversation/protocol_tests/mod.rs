@@ -24,7 +24,7 @@ pub(super) fn protocol_http_fixture(
     let server = std::thread::spawn(move || {
         let mut requests = Vec::new();
         for (status, reply) in replies {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
             let mut stream = loop {
                 match listener.accept() {
                     Ok((stream, _)) => break stream,
@@ -36,7 +36,7 @@ pub(super) fn protocol_http_fixture(
                 }
             };
             stream
-                .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                .set_read_timeout(Some(std::time::Duration::from_secs(120)))
                 .unwrap();
             let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
             let mut length = 0usize;

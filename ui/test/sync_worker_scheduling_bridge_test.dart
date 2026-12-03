@@ -31,7 +31,10 @@ class _ObservedWorker extends RustBridgeRepository {
     if (failure case final String message) throw StateError(message);
     if (processedResults > 0) {
       processedResults--;
-      return const api.AnalysisTriggerResult.processed(count: 1);
+      return const api.AnalysisTriggerResult.processed(
+        count: 1,
+        ruleReviewChanged: false,
+      );
     }
     return super.triggerAnalysis();
   }

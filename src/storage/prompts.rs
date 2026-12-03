@@ -6,7 +6,7 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{OptionalExtension, params};
 
 pub(crate) const LOCALE: &str = "zh-Hans";
-const CATALOG: &str = "prompts-v18";
+const CATALOG: &str = "prompts-v22";
 const MAX_BODY: usize = 8192;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +74,13 @@ pub(crate) fn catalog() -> Vec<Definition> {
             title: "promptScoutContract",
             body: include_str!("../../resources/prompts/scout-contract.zh-Hans.txt"),
             english_body: include_str!("../../resources/prompts/scout-contract.en.txt"),
+            editable: false,
+        },
+        Definition {
+            key: "scout.weekly_contract",
+            title: "promptScoutWeeklyContract",
+            body: include_str!("../../resources/prompts/scout-weekly.zh-Hans.txt"),
+            english_body: include_str!("../../resources/prompts/scout-weekly.en.txt"),
             editable: false,
         },
         Definition {

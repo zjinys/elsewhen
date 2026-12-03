@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -218,6 +219,113 @@ void main() {
       },
     );
   }
+
+  test(
+    'cached discovery renders immediately and silently updates from remote',
+    () async {
+      final completer = Completer<ScoutProductPage>();
+      final cachedPage = ScoutProductPage({
+        'instance_id': 'inst-1',
+        'as_of': '2026-11-25T00:00:00Z',
+        'items': [
+          {
+            'product_id': 'p-cached',
+            'title': 'Cached Product',
+            'observed_at': '2026-11-25T00:00:00Z',
+            'sources': [
+              {'source_id': _sourceA},
+            ],
+            'reasons': [
+              {'kind': 'new_scope', 'to_at': '2026-11-25'},
+            ],
+          },
+        ],
+      });
+      final freshPage = ScoutProductPage({
+        'instance_id': 'inst-1',
+        'as_of': '2026-11-25T01:00:00Z',
+        'items': [
+          {
+            'product_id': 'p-fresh',
+            'title': 'Fresh Product',
+            'observed_at': '2026-11-25T01:00:00Z',
+            'sources': [
+              {'source_id': _sourceA},
+            ],
+            'reasons': [
+              {'kind': 'new_scope', 'to_at': '2026-11-25'},
+            ],
+          },
+        ],
+      });
+      final container = ProviderContainer(
+        overrides: [
+          scoutResearchRepositoryProvider.overrideWithValue(
+            _SwrRepository(
+              cached: cachedPage,
+              onRemote: () => completer.future,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final first = await container.read(scoutProductPageProvider.future);
+      expect(first.items.single.id, 'p-cached');
+      expect(first.stale, isFalse);
+
+      completer.complete(freshPage);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        container.read(scoutProductPageProvider).value!.items.single.id,
+        'p-fresh',
+      );
+    },
+  );
+
+  test(
+    'remote failure keeps cached discovery visible and marks stale',
+    () async {
+      final completer = Completer<ScoutProductPage>();
+      final cachedPage = ScoutProductPage({
+        'instance_id': 'inst-1',
+        'as_of': '2026-11-25T00:00:00Z',
+        'items': [
+          {
+            'product_id': 'p-cached',
+            'title': 'Cached Product',
+            'observed_at': '2026-11-25T00:00:00Z',
+            'sources': [
+              {'source_id': _sourceA},
+            ],
+            'reasons': const [],
+          },
+        ],
+      });
+      final container = ProviderContainer(
+        overrides: [
+          scoutResearchRepositoryProvider.overrideWithValue(
+            _SwrRepository(
+              cached: cachedPage,
+              onRemote: () => completer.future,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final first = await container.read(scoutProductPageProvider.future);
+      expect(first.items.single.id, 'p-cached');
+
+      completer.completeError(Exception('offline'));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final latest = container.read(scoutProductPageProvider).value!;
+      expect(latest.items.single.id, 'p-cached');
+      expect(latest.stale, isTrue);
+    },
+  );
 }
 
 String _id(int number) => 'id-${number.toString().padLeft(3, '0')}';
@@ -319,4 +427,29 @@ class _SourcesRepository extends FakeResearch {
       'stale': stale && source == _sourceB,
     });
   }
+}
+
+class _SwrRepository extends FakeResearch {
+  _SwrRepository({required this.cached, required this.onRemote});
+
+  final ScoutProductPage? cached;
+  final Future<ScoutProductPage> Function() onRemote;
+
+  @override
+  Future<ScoutProductPage?> cachedProducts(
+    String query,
+    String? source, {
+    String? cursor,
+    String? asOf,
+    String view = 'signals',
+  }) async => cached;
+
+  @override
+  Future<ScoutProductPage> products(
+    String query,
+    String? source, {
+    String? cursor,
+    String? asOf,
+    String view = 'signals',
+  }) => onRemote();
 }

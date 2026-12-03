@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/api.dart' as api;
 import '../l10n/localization.dart';
+import '../theme/app_theme.dart';
+import '../theme/design_tokens.dart';
 
 class NamedSecretSettings extends StatefulWidget {
   const NamedSecretSettings({super.key});
@@ -232,54 +234,296 @@ class _NamedSecretSettingsState extends State<NamedSecretSettings> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(context.l10n.secretVaultDescription),
-      TextButton.icon(
-        onPressed: edit,
-        icon: const Icon(Icons.add),
-        label: Text(context.l10n.addSecret),
-      ),
-      FutureBuilder<List<api.NamedSecretDto>>(
-        future: items,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return AppErrorMessage(
-              action: context.l10n.load,
-              error: snapshot.error!,
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final description = Text(
+              context.l10n.secretVaultDescription,
+              style: TextStyle(
+                fontSize: TypographyTokens.secondary,
+                height: 1.5,
+                color: AppTheme.textSecondary,
+              ),
             );
-          }
-          if (!snapshot.hasData) return const LinearProgressIndicator();
-          return Column(
-            children: snapshot.data!
-                .map(
-                  (s) => ListTile(
-                    title: Text(s.title.isEmpty ? s.name : s.title),
-                    subtitle: Text(
-                      '${s.name} · ${s.references.isEmpty ? context.l10n.notReferenced : s.references.join(context.l10n.listSeparator)}',
+            final addButton = FilledButton.tonalIcon(
+              onPressed: edit,
+              icon: const Icon(Icons.add, size: 17),
+              label: Text(context.l10n.addSecret),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+              ),
+            );
+            if (constraints.maxWidth >= 520) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: description),
+                  const SizedBox(width: 16),
+                  addButton,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [description, const SizedBox(height: 12), addButton],
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        FutureBuilder<List<api.NamedSecretDto>>(
+          future: items,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return AppErrorMessage(
+                action: context.l10n.load,
+                error: snapshot.error!,
+              );
+            }
+            if (!snapshot.hasData) return const LinearProgressIndicator();
+            final list = snapshot.data!;
+            if (list.isEmpty) {
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface2.withValues(alpha: dark ? 0.65 : 0.9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: DesignTokens.hairlineBorder(dark),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.key_off_outlined,
+                      size: DesignTokens.icon,
+                      color: AppTheme.textTertiary,
                     ),
-                    trailing: Row(
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        context.l10n.notReferenced,
+                        style: TextStyle(
+                          fontSize: TypographyTokens.secondary,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return Column(
+              children: [
+                for (final (i, s) in list.indexed) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _SecretItemCard(
+                    secret: s,
+                    dark: dark,
+                    onEdit: () => edit(s),
+                    onDelete: () => remove(s),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _SecretItemCard extends StatelessWidget {
+  final api.NamedSecretDto secret;
+  final bool dark;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _SecretItemCard({
+    required this.secret,
+    required this.dark,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final inUse = secret.references.isNotEmpty;
+    final title = secret.title.isEmpty ? secret.name : secret.title;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.85 : 1.0),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: inUse
+                  ? AppTheme.accentPrimary.withValues(alpha: 0.14)
+                  : AppTheme.surface3.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              Icons.vpn_key_outlined,
+              size: 16,
+              color: inUse ? AppTheme.accentPrimary : AppTheme.textTertiary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: TypographyTokens.body,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surface3.withValues(alpha: 0.8),
+                        borderRadius: BorderRadius.circular(6),
+                        border: DesignTokens.hairlineBorder(dark),
+                      ),
+                      child: Text(
+                        secret.name,
+                        style: TextStyle(
+                          fontSize: TypographyTokens.micro,
+                          fontFamily: 'monospace',
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                if (!inUse)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface3.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        IconButton(
-                          tooltip: context.l10n.editSecret,
-                          onPressed: () => edit(s),
-                          icon: const Icon(Icons.edit_outlined),
+                        Icon(
+                          Icons.link_off,
+                          size: 11,
+                          color: AppTheme.textTertiary,
                         ),
-                        IconButton(
-                          tooltip: context.l10n.delete,
-                          onPressed: () => remove(s),
-                          icon: const Icon(Icons.delete_outline),
+                        const SizedBox(width: 4),
+                        Text(
+                          context.l10n.notReferenced,
+                          style: TextStyle(
+                            fontSize: TypographyTokens.micro,
+                            color: AppTheme.textTertiary,
+                          ),
                         ),
                       ],
                     ),
+                  )
+                else
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final reference in secret.references)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.accentPrimary.withValues(
+                              alpha: dark ? 0.12 : 0.08,
+                            ),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: AppTheme.accentPrimary.withValues(
+                                alpha: dark ? 0.25 : 0.18,
+                              ),
+                              width: 0.5,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.link,
+                                size: 11,
+                                color: AppTheme.accentPrimary,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  reference,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: TypographyTokens.micro,
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                )
-                .toList(),
-          );
-        },
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: context.l10n.editSecret,
+            onPressed: onEdit,
+            icon: Icon(
+              Icons.edit_outlined,
+              size: DesignTokens.icon,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          IconButton(
+            tooltip: context.l10n.delete,
+            onPressed: onDelete,
+            icon: Icon(
+              Icons.delete_outline,
+              size: DesignTokens.icon,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+        ],
       ),
-    ],
-  );
+    );
+  }
 }

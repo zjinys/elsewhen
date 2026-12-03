@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/analysis_schema.dart';
+import 'api/chat_background_tasks.dart';
 import 'api/chat_proposals.dart';
 import 'api/chat_runs.dart';
 import 'api/companion_flow.dart';
@@ -37,6 +38,7 @@ import 'api/records.dart';
 import 'api/relations.dart';
 import 'api/review_flow.dart';
 import 'api/review_report/detect.dart';
+import 'api/review_report/settings.dart';
 import 'api/review_report/store.dart';
 import 'api/rules.dart';
 import 'api/scout.dart';
@@ -47,6 +49,7 @@ import 'api/sync/join.dart';
 import 'api/sync/repair.dart';
 import 'api/theme.dart';
 import 'api/todos.dart';
+import 'api/translation.dart';
 import 'api/tweet.dart';
 import 'api/user_skills.dart';
 import 'api/web_search.dart';
@@ -122,6 +125,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CompanionRevisitDto dco_decode_box_autoadd_companion_revisit_dto(dynamic raw);
 
   @protected
+  ContextBudgetPreferencesDto
+  dco_decode_box_autoadd_context_budget_preferences_dto(dynamic raw);
+
+  @protected
   ConversationDto dco_decode_box_autoadd_conversation_dto(dynamic raw);
 
   @protected
@@ -190,7 +197,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanningProfileDto dco_decode_box_autoadd_planning_profile_dto(dynamic raw);
 
   @protected
-  ProcessingYieldProofDto dco_decode_box_autoadd_processing_yield_proof_dto(
+  ProviderCapabilitiesDto dco_decode_box_autoadd_provider_capabilities_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ReviewScheduleSettingsDto dco_decode_box_autoadd_review_schedule_settings_dto(
     dynamic raw,
   );
 
@@ -209,7 +221,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int dco_decode_box_autoadd_u_32(dynamic raw);
+  TodoDto dco_decode_box_autoadd_todo_dto(dynamic raw);
 
   @protected
   WikiPageConflictSideDto dco_decode_box_autoadd_wiki_page_conflict_side_dto(
@@ -218,6 +230,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiPageDto dco_decode_box_autoadd_wiki_page_dto(dynamic raw);
+
+  @protected
+  ChatBackgroundTaskDto dco_decode_chat_background_task_dto(dynamic raw);
 
   @protected
   ChatDecisionDto dco_decode_chat_decision_dto(dynamic raw);
@@ -254,6 +269,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContentChatMessageDto dco_decode_content_chat_message_dto(dynamic raw);
+
+  @protected
+  ContextBudgetPreferencesDto dco_decode_context_budget_preferences_dto(
+    dynamic raw,
+  );
 
   @protected
   ConversationDto dco_decode_conversation_dto(dynamic raw);
@@ -471,6 +491,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BatchReviewResult> dco_decode_list_batch_review_result(dynamic raw);
 
   @protected
+  List<ChatBackgroundTaskDto> dco_decode_list_chat_background_task_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<ChatDecisionDto> dco_decode_list_chat_decision_dto(dynamic raw);
 
   @protected
@@ -666,6 +691,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_list_provider_conflict_profile_dto(dynamic raw);
 
   @protected
+  List<ProviderRequestDiagnosticDto>
+  dco_decode_list_provider_request_diagnostic_dto(dynamic raw);
+
+  @protected
   List<ProviderSyncConflictDto> dco_decode_list_provider_sync_conflict_dto(
     dynamic raw,
   );
@@ -754,6 +783,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UserSkillDto> dco_decode_list_user_skill_dto(dynamic raw);
+
+  @protected
+  List<WikiKindCountDto> dco_decode_list_wiki_kind_count_dto(dynamic raw);
 
   @protected
   List<WikiPageConflictDto> dco_decode_list_wiki_page_conflict_dto(dynamic raw);
@@ -874,6 +906,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanDto? dco_decode_opt_box_autoadd_plan_dto(dynamic raw);
 
   @protected
+  ProviderCapabilitiesDto? dco_decode_opt_box_autoadd_provider_capabilities_dto(
+    dynamic raw,
+  );
+
+  @protected
   ScoutSettingsDto? dco_decode_opt_box_autoadd_scout_settings_dto(dynamic raw);
 
   @protected
@@ -889,7 +926,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_sync_invitation_preview_dto(dynamic raw);
 
   @protected
-  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+  TodoDto? dco_decode_opt_box_autoadd_todo_dto(dynamic raw);
 
   @protected
   WikiPageConflictSideDto?
@@ -929,12 +966,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanningProfileDto dco_decode_planning_profile_dto(dynamic raw);
 
   @protected
-  ProcessingYieldProofDto dco_decode_processing_yield_proof_dto(dynamic raw);
-
-  @protected
-  ProcessorHandoffStateDto dco_decode_processor_handoff_state_dto(dynamic raw);
-
-  @protected
   PromptBundleDto dco_decode_prompt_bundle_dto(dynamic raw);
 
   @protected
@@ -949,7 +980,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PromptRevisionDto dco_decode_prompt_revision_dto(dynamic raw);
 
   @protected
+  ProviderCapabilitiesDto dco_decode_provider_capabilities_dto(dynamic raw);
+
+  @protected
   ProviderConflictProfileDto dco_decode_provider_conflict_profile_dto(
+    dynamic raw,
+  );
+
+  @protected
+  ProviderRequestDiagnosticDto dco_decode_provider_request_diagnostic_dto(
     dynamic raw,
   );
 
@@ -971,6 +1010,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RelationDto dco_decode_relation_dto(dynamic raw);
+
+  @protected
+  ReviewScheduleSettingsDto dco_decode_review_schedule_settings_dto(
+    dynamic raw,
+  );
 
   @protected
   RuleDto dco_decode_rule_dto(dynamic raw);
@@ -1099,6 +1143,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WikiExportResultDto dco_decode_wiki_export_result_dto(dynamic raw);
 
   @protected
+  WikiKindCountDto dco_decode_wiki_kind_count_dto(dynamic raw);
+
+  @protected
+  WikiLibraryStatsDto dco_decode_wiki_library_stats_dto(dynamic raw);
+
+  @protected
   WikiPageConflictDto dco_decode_wiki_page_conflict_dto(dynamic raw);
 
   @protected
@@ -1166,6 +1216,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CompanionRevisitDto sse_decode_box_autoadd_companion_revisit_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContextBudgetPreferencesDto
+  sse_decode_box_autoadd_context_budget_preferences_dto(
     SseDeserializer deserializer,
   );
 
@@ -1250,7 +1306,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ProcessingYieldProofDto sse_decode_box_autoadd_processing_yield_proof_dto(
+  ProviderCapabilitiesDto sse_decode_box_autoadd_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReviewScheduleSettingsDto sse_decode_box_autoadd_review_schedule_settings_dto(
     SseDeserializer deserializer,
   );
 
@@ -1275,7 +1336,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+  TodoDto sse_decode_box_autoadd_todo_dto(SseDeserializer deserializer);
 
   @protected
   WikiPageConflictSideDto sse_decode_box_autoadd_wiki_page_conflict_side_dto(
@@ -1284,6 +1345,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WikiPageDto sse_decode_box_autoadd_wiki_page_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ChatBackgroundTaskDto sse_decode_chat_background_task_dto(
     SseDeserializer deserializer,
   );
 
@@ -1334,6 +1400,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ContentChatMessageDto sse_decode_content_chat_message_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ContextBudgetPreferencesDto sse_decode_context_budget_preferences_dto(
     SseDeserializer deserializer,
   );
 
@@ -1619,6 +1690,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ChatBackgroundTaskDto> sse_decode_list_chat_background_task_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ChatDecisionDto> sse_decode_list_chat_decision_dto(
     SseDeserializer deserializer,
   );
@@ -1886,6 +1962,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_list_provider_conflict_profile_dto(SseDeserializer deserializer);
 
   @protected
+  List<ProviderRequestDiagnosticDto>
+  sse_decode_list_provider_request_diagnostic_dto(SseDeserializer deserializer);
+
+  @protected
   List<ProviderSyncConflictDto> sse_decode_list_provider_sync_conflict_dto(
     SseDeserializer deserializer,
   );
@@ -1994,6 +2074,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<UserSkillDto> sse_decode_list_user_skill_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WikiKindCountDto> sse_decode_list_wiki_kind_count_dto(
     SseDeserializer deserializer,
   );
 
@@ -2142,6 +2227,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlanDto? sse_decode_opt_box_autoadd_plan_dto(SseDeserializer deserializer);
 
   @protected
+  ProviderCapabilitiesDto? sse_decode_opt_box_autoadd_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ScoutSettingsDto? sse_decode_opt_box_autoadd_scout_settings_dto(
     SseDeserializer deserializer,
   );
@@ -2163,7 +2253,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+  TodoDto? sse_decode_opt_box_autoadd_todo_dto(SseDeserializer deserializer);
 
   @protected
   WikiPageConflictSideDto?
@@ -2215,16 +2305,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  ProcessingYieldProofDto sse_decode_processing_yield_proof_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
-  ProcessorHandoffStateDto sse_decode_processor_handoff_state_dto(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   PromptBundleDto sse_decode_prompt_bundle_dto(SseDeserializer deserializer);
 
   @protected
@@ -2243,7 +2323,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ProviderCapabilitiesDto sse_decode_provider_capabilities_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProviderConflictProfileDto sse_decode_provider_conflict_profile_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderRequestDiagnosticDto sse_decode_provider_request_diagnostic_dto(
     SseDeserializer deserializer,
   );
 
@@ -2273,6 +2363,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RelationDto sse_decode_relation_dto(SseDeserializer deserializer);
+
+  @protected
+  ReviewScheduleSettingsDto sse_decode_review_schedule_settings_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RuleDto sse_decode_rule_dto(SseDeserializer deserializer);
@@ -2441,6 +2536,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WikiKindCountDto sse_decode_wiki_kind_count_dto(SseDeserializer deserializer);
+
+  @protected
+  WikiLibraryStatsDto sse_decode_wiki_library_stats_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WikiPageConflictDto sse_decode_wiki_page_conflict_dto(
     SseDeserializer deserializer,
   );
@@ -2521,7 +2624,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       return [0].jsify()!;
     }
     if (raw is AnalysisTriggerResult_Processed) {
-      return [1, cst_encode_i_64(raw.count)].jsify()!;
+      return [
+        1,
+        cst_encode_i_64(raw.count),
+        cst_encode_bool(raw.ruleReviewChanged),
+      ].jsify()!;
     }
 
     throw Exception('unreachable');
@@ -2582,6 +2689,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JSAny cst_encode_box_autoadd_companion_revisit_dto(CompanionRevisitDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return cst_encode_companion_revisit_dto(raw);
+  }
+
+  @protected
+  JSAny cst_encode_box_autoadd_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return cst_encode_context_budget_preferences_dto(raw);
   }
 
   @protected
@@ -2705,11 +2820,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  JSAny cst_encode_box_autoadd_processing_yield_proof_dto(
-    ProcessingYieldProofDto raw,
+  JSAny cst_encode_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto raw,
   ) {
     // Codec=Cst (C-struct based), see doc to use other codecs
-    return cst_encode_processing_yield_proof_dto(raw);
+    return cst_encode_provider_capabilities_dto(raw);
+  }
+
+  @protected
+  JSAny cst_encode_box_autoadd_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return cst_encode_review_schedule_settings_dto(raw);
   }
 
   @protected
@@ -2739,9 +2862,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  int cst_encode_box_autoadd_u_32(int raw) {
+  JSAny cst_encode_box_autoadd_todo_dto(TodoDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
-    return cst_encode_u_32(raw);
+    return cst_encode_todo_dto(raw);
   }
 
   @protected
@@ -2756,6 +2879,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JSAny cst_encode_box_autoadd_wiki_page_dto(WikiPageDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return cst_encode_wiki_page_dto(raw);
+  }
+
+  @protected
+  JSAny cst_encode_chat_background_task_dto(ChatBackgroundTaskDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_String(raw.id),
+      cst_encode_String(raw.conversationId),
+      cst_encode_String(raw.conversationTitle),
+      cst_encode_String(raw.triggerMessageId),
+      cst_encode_String(raw.title),
+      cst_encode_String(raw.status),
+      cst_encode_String(raw.phase),
+      cst_encode_String(raw.progressJson),
+      cst_encode_opt_String(raw.resultPageSlug),
+      cst_encode_opt_String(raw.resultMessageId),
+      cst_encode_opt_String(raw.errorText),
+      cst_encode_String(raw.createdAt),
+      cst_encode_opt_String(raw.startedAt),
+      cst_encode_opt_String(raw.finishedAt),
+      cst_encode_bool(raw.unread),
+    ].jsify()!;
   }
 
   @protected
@@ -2911,6 +3056,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     return [
       cst_encode_String(raw.role),
       cst_encode_String(raw.content),
+    ].jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_opt_box_autoadd_i_64(raw.triggerPercent),
+      cst_encode_opt_box_autoadd_i_64(raw.historyTarget),
+      cst_encode_opt_box_autoadd_i_64(raw.toolResultLimit),
     ].jsify()!;
   }
 
@@ -3850,6 +4007,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_list_chat_background_task_dto(
+    List<ChatBackgroundTaskDto> raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw.map(cst_encode_chat_background_task_dto).toList().jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_list_chat_decision_dto(List<ChatDecisionDto> raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return raw.map(cst_encode_chat_decision_dto).toList().jsify()!;
@@ -4216,6 +4381,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_list_provider_request_diagnostic_dto(
+    List<ProviderRequestDiagnosticDto> raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw
+        .map(cst_encode_provider_request_diagnostic_dto)
+        .toList()
+        .jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_list_provider_sync_conflict_dto(
     List<ProviderSyncConflictDto> raw,
   ) {
@@ -4375,6 +4551,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   JSAny cst_encode_list_user_skill_dto(List<UserSkillDto> raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return raw.map(cst_encode_user_skill_dto).toList().jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_list_wiki_kind_count_dto(List<WikiKindCountDto> raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw.map(cst_encode_wiki_kind_count_dto).toList().jsify()!;
   }
 
   @protected
@@ -4699,6 +4881,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny? cst_encode_opt_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto? raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw == null
+        ? null
+        : cst_encode_box_autoadd_provider_capabilities_dto(raw);
+  }
+
+  @protected
   JSAny? cst_encode_opt_box_autoadd_scout_settings_dto(ScoutSettingsDto? raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return raw == null ? null : cst_encode_box_autoadd_scout_settings_dto(raw);
@@ -4729,9 +4921,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
-  int? cst_encode_opt_box_autoadd_u_32(int? raw) {
+  JSAny? cst_encode_opt_box_autoadd_todo_dto(TodoDto? raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
-    return raw == null ? null : cst_encode_box_autoadd_u_32(raw);
+    return raw == null ? null : cst_encode_box_autoadd_todo_dto(raw);
   }
 
   @protected
@@ -4844,9 +5036,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
         cst_encode_usize(raw.deviations),
       ].jsify()!;
     }
-    if (raw is PeriodReportTickResult_DetectFailed) {
+    if (raw is PeriodReportTickResult_CardDelivered) {
       return [
         4,
+        cst_encode_String(raw.period),
+        cst_encode_String(raw.periodType),
+        cst_encode_String(raw.messageId),
+      ].jsify()!;
+    }
+    if (raw is PeriodReportTickResult_DetectFailed) {
+      return [
+        5,
         cst_encode_String(raw.reportId),
         cst_encode_String(raw.error),
       ].jsify()!;
@@ -4895,31 +5095,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       cst_encode_String(raw.limits),
       cst_encode_String(raw.preferences),
       cst_encode_opt_String(raw.updatedAt),
-    ].jsify()!;
-  }
-
-  @protected
-  JSAny cst_encode_processing_yield_proof_dto(ProcessingYieldProofDto raw) {
-    // Codec=Cst (C-struct based), see doc to use other codecs
-    return [
-      cst_encode_String(raw.datasetId),
-      cst_encode_String(raw.fromDeviceId),
-      cst_encode_String(raw.toDeviceId),
-      cst_encode_i_64(raw.rosterRevision),
-      cst_encode_i_64(raw.finalSequence),
-      cst_encode_list_prim_u_8_strict(raw.signature),
-    ].jsify()!;
-  }
-
-  @protected
-  JSAny cst_encode_processor_handoff_state_dto(ProcessorHandoffStateDto raw) {
-    // Codec=Cst (C-struct based), see doc to use other codecs
-    return [
-      cst_encode_String(raw.state),
-      cst_encode_opt_String(raw.fromDeviceId),
-      cst_encode_opt_String(raw.toDeviceId),
-      cst_encode_opt_box_autoadd_i_64(raw.finalSequence),
-      cst_encode_bool(raw.canConfirm),
     ].jsify()!;
   }
 
@@ -4989,6 +5164,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_provider_capabilities_dto(ProviderCapabilitiesDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_opt_box_autoadd_i_64(raw.contextWindow),
+      cst_encode_opt_box_autoadd_i_64(raw.inputLimit),
+      cst_encode_opt_box_autoadd_i_64(raw.outputLimit),
+      cst_encode_opt_box_autoadd_bool(raw.reasoningInOutput),
+      cst_encode_String(raw.source),
+      cst_encode_String(raw.reference),
+      cst_encode_String(raw.verifiedAt),
+      cst_encode_String(raw.expiresAt),
+    ].jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_provider_conflict_profile_dto(
     ProviderConflictProfileDto raw,
   ) {
@@ -5007,6 +5197,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       cst_encode_opt_box_autoadd_i_64(raw.maxTokens),
       cst_encode_opt_box_autoadd_i_64(raw.contextWindow),
       cst_encode_list_reachability_hint(raw.reachabilityHints),
+    ].jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_provider_request_diagnostic_dto(
+    ProviderRequestDiagnosticDto raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_String(raw.requestId),
+      cst_encode_String(raw.executionId),
+      cst_encode_opt_String(raw.runId),
+      cst_encode_String(raw.providerId),
+      cst_encode_String(raw.model),
+      cst_encode_String(raw.status),
+      cst_encode_opt_String(raw.errorKind),
+      cst_encode_i_64(raw.startedAt),
+      cst_encode_opt_box_autoadd_i_64(raw.attempt),
+      cst_encode_opt_String(raw.attemptStatus),
+      cst_encode_opt_String(raw.trigger),
+      cst_encode_opt_String(raw.budgetJson),
+      cst_encode_opt_String(raw.usageJson),
     ].jsify()!;
   }
 
@@ -5094,9 +5306,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_review_schedule_settings_dto(ReviewScheduleSettingsDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_bool(raw.dailyEnabled),
+      cst_encode_u_8(raw.dailyHour),
+      cst_encode_u_8(raw.dailyMinute),
+      cst_encode_bool(raw.weeklyEnabled),
+      cst_encode_u_8(raw.weeklyWeekday),
+      cst_encode_u_8(raw.weeklyHour),
+      cst_encode_u_8(raw.weeklyMinute),
+      cst_encode_bool(raw.monthlyEnabled),
+      cst_encode_u_8(raw.monthlyDay),
+      cst_encode_u_8(raw.monthlyHour),
+      cst_encode_u_8(raw.monthlyMinute),
+    ].jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_rule_dto(RuleDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
+      cst_encode_bool(raw.alwaysCheck),
       cst_encode_String(raw.id),
       cst_encode_String(raw.content),
       cst_encode_String(raw.status),
@@ -5463,6 +5694,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
       cst_encode_bool(raw.reminder),
       cst_encode_opt_String(raw.relatedEventId),
       cst_encode_opt_String(raw.relatedWikiSlug),
+      cst_encode_opt_String(raw.discussionPageId),
       cst_encode_opt_String(raw.note),
       cst_encode_String(raw.createdAt),
       cst_encode_String(raw.updatedAt),
@@ -5574,6 +5806,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     return [
       cst_encode_String(raw.outDir),
       cst_encode_i_64(raw.exported),
+    ].jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_wiki_kind_count_dto(WikiKindCountDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [cst_encode_String(raw.kind), cst_encode_i_64(raw.count)].jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_wiki_library_stats_dto(WikiLibraryStatsDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_i_64(raw.activePages),
+      cst_encode_i_64(raw.importedPages),
+      cst_encode_i_64(raw.insightPages),
+      cst_encode_i_64(raw.networkPages),
+      cst_encode_i_64(raw.derivativePages),
+      cst_encode_i_64(raw.archivedPages),
+      cst_encode_i_64(raw.incubatingPages),
+      cst_encode_i_64(raw.totalChars),
+      cst_encode_list_wiki_kind_count_dto(raw.kindCounts),
     ].jsify()!;
   }
 
@@ -5758,6 +6012,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_conversation_dto(
     ConversationDto self,
     SseSerializer serializer,
@@ -5857,8 +6117,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_processing_yield_proof_dto(
-    ProcessingYieldProofDto self,
+  void sse_encode_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto self,
     SseSerializer serializer,
   );
 
@@ -5887,7 +6153,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+  void sse_encode_box_autoadd_todo_dto(TodoDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_wiki_page_conflict_side_dto(
@@ -5898,6 +6164,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_wiki_page_dto(
     WikiPageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chat_background_task_dto(
+    ChatBackgroundTaskDto self,
     SseSerializer serializer,
   );
 
@@ -5967,6 +6239,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_content_chat_message_dto(
     ContentChatMessageDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_context_budget_preferences_dto(
+    ContextBudgetPreferencesDto self,
     SseSerializer serializer,
   );
 
@@ -6340,6 +6618,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_chat_background_task_dto(
+    List<ChatBackgroundTaskDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_chat_decision_dto(
     List<ChatDecisionDto> self,
     SseSerializer serializer,
@@ -6676,6 +6960,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_provider_request_diagnostic_dto(
+    List<ProviderRequestDiagnosticDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_provider_sync_conflict_dto(
     List<ProviderSyncConflictDto> self,
     SseSerializer serializer,
@@ -6810,6 +7100,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_user_skill_dto(
     List<UserSkillDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wiki_kind_count_dto(
+    List<WikiKindCountDto> self,
     SseSerializer serializer,
   );
 
@@ -6994,6 +7290,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_provider_capabilities_dto(
+    ProviderCapabilitiesDto? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_scout_settings_dto(
     ScoutSettingsDto? self,
     SseSerializer serializer,
@@ -7018,7 +7320,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+  void sse_encode_opt_box_autoadd_todo_dto(
+    TodoDto? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_wiki_page_conflict_side_dto(
@@ -7087,18 +7392,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_processing_yield_proof_dto(
-    ProcessingYieldProofDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_processor_handoff_state_dto(
-    ProcessorHandoffStateDto self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_prompt_bundle_dto(
     PromptBundleDto self,
     SseSerializer serializer,
@@ -7123,8 +7416,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_provider_capabilities_dto(
+    ProviderCapabilitiesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_provider_conflict_profile_dto(
     ProviderConflictProfileDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_request_diagnostic_dto(
+    ProviderRequestDiagnosticDto self,
     SseSerializer serializer,
   );
 
@@ -7160,6 +7465,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_relation_dto(RelationDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_review_schedule_settings_dto(
+    ReviewScheduleSettingsDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_rule_dto(RuleDto self, SseSerializer serializer);
@@ -7378,6 +7689,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_wiki_kind_count_dto(
+    WikiKindCountDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wiki_library_stats_dto(
+    WikiLibraryStatsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wiki_page_conflict_dto(
     WikiPageConflictDto self,
     SseSerializer serializer,
@@ -7420,6 +7743,16 @@ class RustLibWire implements BaseWire {
     accept_applicability,
     resolved_issues,
   );
+
+  void
+  wire__crate__api__chat_background_tasks__acknowledge_chat_background_task(
+    NativePortType port_,
+    String task_id,
+  ) => wasmModule
+      .wire__crate__api__chat_background_tasks__acknowledge_chat_background_task(
+        port_,
+        task_id,
+      );
 
   void wire__crate__api__digest_insights__act_on_digest_insight(
     NativePortType port_,
@@ -7548,16 +7881,13 @@ class RustLibWire implements BaseWire {
     acknowledge_provider_key_sharing,
   );
 
-  void wire__crate__api__sync__datasets__approve_processor_handoff(
-    NativePortType port_,
-    JSAny proof,
-  ) => wasmModule.wire__crate__api__sync__datasets__approve_processor_handoff(
-    port_,
-    proof,
-  );
-
   void wire__crate__api__goals__archive_goal(NativePortType port_, String id) =>
       wasmModule.wire__crate__api__goals__archive_goal(port_, id);
+
+  void wire__crate__api__wiki__archive_wiki_page(
+    NativePortType port_,
+    String slug,
+  ) => wasmModule.wire__crate__api__wiki__archive_wiki_page(port_, slug);
 
   void wire__crate__api__wiki_chat__archive_wiki_page_chat(
     NativePortType port_,
@@ -7618,6 +7948,15 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__review_flow__build_hash(NativePortType port_) =>
       wasmModule.wire__crate__api__review_flow__build_hash(port_);
 
+  void wire__crate__api__chat_background_tasks__cancel_chat_background_task(
+    NativePortType port_,
+    String task_id,
+  ) => wasmModule
+      .wire__crate__api__chat_background_tasks__cancel_chat_background_task(
+        port_,
+        task_id,
+      );
+
   void wire__crate__api__chat_runs__cancel_chat_run(
     NativePortType port_,
     String conversation_id,
@@ -7662,6 +8001,32 @@ class RustLibWire implements BaseWire {
 
   void wire__crate__api__scout__clear_scout_mirror(NativePortType port_) =>
       wasmModule.wire__crate__api__scout__clear_scout_mirror(port_);
+
+  void wire__crate__api__scout__collect_scout_evidence(
+    NativePortType port_,
+    String instance_id,
+    String product_id,
+    String url,
+  ) => wasmModule.wire__crate__api__scout__collect_scout_evidence(
+    port_,
+    instance_id,
+    product_id,
+    url,
+  );
+
+  void wire__crate__api__scout__collect_scout_reviews(
+    NativePortType port_,
+    String instance_id,
+    String product_id,
+    String country,
+    int page,
+  ) => wasmModule.wire__crate__api__scout__collect_scout_reviews(
+    port_,
+    instance_id,
+    product_id,
+    country,
+    page,
+  );
 
   void wire__crate__api__goals__complete_goal(
     NativePortType port_,
@@ -7708,12 +8073,6 @@ class RustLibWire implements BaseWire {
     source_kind,
     tags,
     expected_snapshot_id,
-  );
-
-  void wire__crate__api__sync__datasets__confirm_processor_takeover(
-    NativePortType port_,
-  ) => wasmModule.wire__crate__api__sync__datasets__confirm_processor_takeover(
-    port_,
   );
 
   void wire__crate__api__todos__confirm_reminder(
@@ -7911,17 +8270,6 @@ class RustLibWire implements BaseWire {
     reason,
   );
 
-  void wire__crate__api__personal_memory__decide_personal_memory_action(
-    NativePortType port_,
-    JSAny request,
-    bool accept,
-  ) => wasmModule
-      .wire__crate__api__personal_memory__decide_personal_memory_action(
-        port_,
-        request,
-        accept,
-      );
-
   void wire__crate__api__conversations__decline_knowledge_draft(
     NativePortType port_,
     String conversation_id,
@@ -8102,13 +8450,11 @@ class RustLibWire implements BaseWire {
 
   void wire__crate__api__personal_memory__edit_personal_memory(
     NativePortType port_,
-    String claim_id,
-    JSAny expected_version,
+    String expected_revision,
     String content,
   ) => wasmModule.wire__crate__api__personal_memory__edit_personal_memory(
     port_,
-    claim_id,
-    expected_version,
+    expected_revision,
     content,
   );
 
@@ -8216,6 +8562,16 @@ class RustLibWire implements BaseWire {
     failed,
   );
 
+  void wire__crate__api__personal_memory__forget_personal_memory(
+    NativePortType port_,
+    String expected_revision,
+    String paragraph_id,
+  ) => wasmModule.wire__crate__api__personal_memory__forget_personal_memory(
+    port_,
+    expected_revision,
+    paragraph_id,
+  );
+
   void wire__crate__api__tweet__format_import_content(
     NativePortType port_,
     String content,
@@ -8244,14 +8600,10 @@ class RustLibWire implements BaseWire {
     NativePortType port_,
     String conversation_id,
     String? provider_type,
-    String? memory_type,
-    int? memory_window_size,
   ) => wasmModule.wire__crate__api__conversations__generate_reply(
     port_,
     conversation_id,
     provider_type,
-    memory_type,
-    memory_window_size,
   );
 
   void wire__crate__api__goals__get_active_compass_nudge(
@@ -8306,6 +8658,11 @@ class RustLibWire implements BaseWire {
     NativePortType port_,
   ) => wasmModule.wire__crate__api__companion_flow__get_companion_prefs(port_);
 
+  void wire__crate__api__provider_config__get_context_budget_preferences(
+    NativePortType port_,
+  ) => wasmModule
+      .wire__crate__api__provider_config__get_context_budget_preferences(port_);
+
   void wire__crate__api__conversations__get_conversation(
     NativePortType port_,
     String conversation_id,
@@ -8329,6 +8686,11 @@ class RustLibWire implements BaseWire {
     port_,
     days,
   );
+
+  void wire__crate__api__todos__get_discussion_todo(
+    NativePortType port_,
+    String page_id,
+  ) => wasmModule.wire__crate__api__todos__get_discussion_todo(port_, page_id);
 
   void wire__crate__api__entities__get_entity_merge_status(
     NativePortType port_,
@@ -8449,6 +8811,16 @@ class RustLibWire implements BaseWire {
     message_id,
   );
 
+  void wire__crate__api__personal_memory__get_message_memory_usage(
+    NativePortType port_,
+    String conversation_id,
+    String message_id,
+  ) => wasmModule.wire__crate__api__personal_memory__get_message_memory_usage(
+    port_,
+    conversation_id,
+    message_id,
+  );
+
   void wire__crate__api__review_flow__get_message_recordability(
     NativePortType port_,
     String message_id,
@@ -8471,13 +8843,9 @@ class RustLibWire implements BaseWire {
     date,
   );
 
-  void wire__crate__api__personal_memory__get_personal_memory_detail(
+  void wire__crate__api__personal_memory__get_personal_memory(
     NativePortType port_,
-    String claim_id,
-  ) => wasmModule.wire__crate__api__personal_memory__get_personal_memory_detail(
-    port_,
-    claim_id,
-  );
+  ) => wasmModule.wire__crate__api__personal_memory__get_personal_memory(port_);
 
   void wire__crate__api__plans__get_plan(NativePortType port_, String id) =>
       wasmModule.wire__crate__api__plans__get_plan(port_, id);
@@ -8486,17 +8854,26 @@ class RustLibWire implements BaseWire {
     NativePortType port_,
   ) => wasmModule.wire__crate__api__goal_grounding__get_planning_profile(port_);
 
-  void wire__crate__api__sync__datasets__get_processor_handoff_state(
-    NativePortType port_,
-  ) => wasmModule.wire__crate__api__sync__datasets__get_processor_handoff_state(
-    port_,
-  );
-
   void wire__crate__api__language__get_prompt_language_preferences(
     NativePortType port_,
   ) => wasmModule.wire__crate__api__language__get_prompt_language_preferences(
     port_,
   );
+
+  void wire__crate__api__provider_config__get_provider_capabilities(
+    NativePortType port_,
+    String provider_id,
+  ) => wasmModule.wire__crate__api__provider_config__get_provider_capabilities(
+    port_,
+    provider_id,
+  );
+
+  void wire__crate__api__review_report__settings__get_review_schedule_settings(
+    NativePortType port_,
+  ) => wasmModule
+      .wire__crate__api__review_report__settings__get_review_schedule_settings(
+        port_,
+      );
 
   void wire__crate__api__rules__get_rule_trigger_mode(NativePortType port_) =>
       wasmModule.wire__crate__api__rules__get_rule_trigger_mode(port_);
@@ -8528,6 +8905,11 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__theme__get_theme_prefs(NativePortType port_) =>
       wasmModule.wire__crate__api__theme__get_theme_prefs(port_);
 
+  void wire__crate__api__todos__get_todo_results(
+    NativePortType port_,
+    String id,
+  ) => wasmModule.wire__crate__api__todos__get_todo_results(port_, id);
+
   void wire__crate__api__tweet__get_tweet_fetch_service(NativePortType port_) =>
       wasmModule.wire__crate__api__tweet__get_tweet_fetch_service(port_);
 
@@ -8554,6 +8936,9 @@ class RustLibWire implements BaseWire {
     port_,
     conversation_id,
   );
+
+  void wire__crate__api__wiki__get_wiki_library_stats(NativePortType port_) =>
+      wasmModule.wire__crate__api__wiki__get_wiki_library_stats(port_);
 
   void wire__crate__api__wiki__get_wiki_page(
     NativePortType port_,
@@ -8583,15 +8968,6 @@ class RustLibWire implements BaseWire {
     port_,
     invitation_id,
   );
-
-  void wire__crate__api__personal_memory__inspect_personal_memory_maintenance(
-    NativePortType port_,
-    String conversation_id,
-  ) => wasmModule
-      .wire__crate__api__personal_memory__inspect_personal_memory_maintenance(
-        port_,
-        conversation_id,
-      );
 
   void wire__crate__api__sync__join__inspect_sync_join_approval(
     NativePortType port_,
@@ -8687,6 +9063,18 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__goals__list_archived_goals(NativePortType port_) =>
       wasmModule.wire__crate__api__goals__list_archived_goals(port_);
 
+  void wire__crate__api__wiki__list_archived_wiki_pages(
+    NativePortType port_,
+    String? query,
+    JSAny? offset,
+    JSAny? limit,
+  ) => wasmModule.wire__crate__api__wiki__list_archived_wiki_pages(
+    port_,
+    query,
+    offset,
+    limit,
+  );
+
   void wire__crate__api__knowledge_workflows__list_artifact_versions(
     NativePortType port_,
     String slug,
@@ -8696,6 +9084,13 @@ class RustLibWire implements BaseWire {
     slug,
     offset,
   );
+
+  void wire__crate__api__chat_background_tasks__list_chat_background_tasks(
+    NativePortType port_,
+  ) => wasmModule
+      .wire__crate__api__chat_background_tasks__list_chat_background_tasks(
+        port_,
+      );
 
   void wire__crate__api__chat_proposals__list_chat_decisions(
     NativePortType port_,
@@ -8949,18 +9344,6 @@ class RustLibWire implements BaseWire {
     NativePortType port_,
   ) => wasmModule.wire__crate__api__sync__join__list_pending_sync_joins(port_);
 
-  void wire__crate__api__personal_memory__list_personal_memories(
-    NativePortType port_,
-    String filter_json,
-    int offset,
-    int limit,
-  ) => wasmModule.wire__crate__api__personal_memory__list_personal_memories(
-    port_,
-    filter_json,
-    offset,
-    limit,
-  );
-
   void wire__crate__api__plans__list_plan_steps(
     NativePortType port_,
     String plan_id,
@@ -8993,6 +9376,15 @@ class RustLibWire implements BaseWire {
     locale,
     offset,
   );
+
+  void wire__crate__api__provider_config__list_provider_request_diagnostics(
+    NativePortType port_,
+    String provider_id,
+  ) => wasmModule
+      .wire__crate__api__provider_config__list_provider_request_diagnostics(
+        port_,
+        provider_id,
+      );
 
   void wire__crate__api__conversations__list_recent_chat_messages(
     NativePortType port_,
@@ -9154,6 +9546,11 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__wiki__list_wiki_tags(NativePortType port_) =>
       wasmModule.wire__crate__api__wiki__list_wiki_tags(port_);
 
+  void wire__crate__api__provider_config__local_credential_installation(
+    NativePortType port_,
+  ) => wasmModule
+      .wire__crate__api__provider_config__local_credential_installation(port_);
+
   void wire__crate__api__sync__invite__lock_local_sync(NativePortType port_) =>
       wasmModule.wire__crate__api__sync__invite__lock_local_sync(port_);
 
@@ -9242,21 +9639,6 @@ class RustLibWire implements BaseWire {
     slug,
     snapshot_ids,
   );
-
-  void wire__crate__api__personal_memory__prepare_personal_memory_action(
-    NativePortType port_,
-    String claim_id,
-    JSAny expected_version,
-    String detail_token,
-    String args_json,
-  ) => wasmModule
-      .wire__crate__api__personal_memory__prepare_personal_memory_action(
-        port_,
-        claim_id,
-        expected_version,
-        detail_token,
-        args_json,
-      );
 
   void wire__crate__api__sync__join__prepare_sync_join_key(
     NativePortType port_,
@@ -9358,6 +9740,22 @@ class RustLibWire implements BaseWire {
     revision_id,
   );
 
+  void wire__crate__api__conversations__read_episodic_history(
+    NativePortType port_,
+    String target_conversation_id,
+    String conversation_id,
+    String anchor_message_id,
+    String expected_source_version,
+    int start_char,
+  ) => wasmModule.wire__crate__api__conversations__read_episodic_history(
+    port_,
+    target_conversation_id,
+    conversation_id,
+    anchor_message_id,
+    expected_source_version,
+    start_char,
+  );
+
   void wire__crate__api__goals__realign_compass_nudge(
     NativePortType port_,
     String id,
@@ -9383,6 +9781,20 @@ class RustLibWire implements BaseWire {
     NativePortType port_,
     String raw_text,
   ) => wasmModule.wire__crate__api__records__record_event(port_, raw_text);
+
+  void wire__crate__api__todos__record_todo_result(
+    NativePortType port_,
+    String id,
+    String text,
+    String idempotency_key,
+    String? corrects_event_id,
+  ) => wasmModule.wire__crate__api__todos__record_todo_result(
+    port_,
+    id,
+    text,
+    idempotency_key,
+    corrects_event_id,
+  );
 
   void wire__crate__api__wiki__refresh_project_page(
     NativePortType port_,
@@ -9522,6 +9934,28 @@ class RustLibWire implements BaseWire {
     accept_remote,
   );
 
+  void wire__crate__api__provider_config__restore_local_credentials(
+    NativePortType port_,
+    String installation,
+    JSAny protected_revision,
+    JSAny key,
+  ) => wasmModule.wire__crate__api__provider_config__restore_local_credentials(
+    port_,
+    installation,
+    protected_revision,
+    key,
+  );
+
+  void wire__crate__api__personal_memory__restore_personal_memory(
+    NativePortType port_,
+    String expected_revision,
+    String paragraph_id,
+  ) => wasmModule.wire__crate__api__personal_memory__restore_personal_memory(
+    port_,
+    expected_revision,
+    paragraph_id,
+  );
+
   void wire__crate__api__chat_runs__resume_chat_input_queue(
     NativePortType port_,
     String conversation_id,
@@ -9529,6 +9963,23 @@ class RustLibWire implements BaseWire {
     port_,
     conversation_id,
   );
+
+  void wire__crate__api__chat_background_tasks__retry_chat_background_task(
+    NativePortType port_,
+    String task_id,
+  ) => wasmModule
+      .wire__crate__api__chat_background_tasks__retry_chat_background_task(
+        port_,
+        task_id,
+      );
+
+  void
+  wire__crate__api__review_report__settings__review_schedule_settings_dto_default(
+    NativePortType port_,
+  ) => wasmModule
+      .wire__crate__api__review_report__settings__review_schedule_settings_dto_default(
+        port_,
+      );
 
   void wire__crate__api__sync__datasets__revoke_sync_member(
     NativePortType port_,
@@ -9547,6 +9998,15 @@ class RustLibWire implements BaseWire {
     port_,
     provider,
   );
+
+  void wire__crate__api__provider_config__save_context_budget_preferences(
+    NativePortType port_,
+    JSAny preferences,
+  ) => wasmModule
+      .wire__crate__api__provider_config__save_context_budget_preferences(
+        port_,
+        preferences,
+      );
 
   void wire__crate__api__period_stats__save_daily_review(
     NativePortType port_,
@@ -9665,6 +10125,18 @@ class RustLibWire implements BaseWire {
     body,
     parent_revision_id,
     note,
+  );
+
+  void wire__crate__api__provider_config__save_provider_capabilities(
+    NativePortType port_,
+    String provider_id,
+    JSAny? capabilities,
+    String revision_token,
+  ) => wasmModule.wire__crate__api__provider_config__save_provider_capabilities(
+    port_,
+    provider_id,
+    capabilities,
+    revision_token,
   );
 
   void wire__crate__api__scout__save_scout_preferences(
@@ -9804,6 +10276,16 @@ class RustLibWire implements BaseWire {
     input_message_id,
   );
 
+  void wire__crate__api__scout__scout_evidence_coverage(
+    NativePortType port_,
+    String instance_id,
+    String product_id,
+  ) => wasmModule.wire__crate__api__scout__scout_evidence_coverage(
+    port_,
+    instance_id,
+    product_id,
+  );
+
   void wire__crate__api__scout__scout_finding_detail(
     NativePortType port_,
     JSAny id,
@@ -9822,6 +10304,16 @@ class RustLibWire implements BaseWire {
     before,
   );
 
+  void wire__crate__api__scout__scout_product_detail_cached(
+    NativePortType port_,
+    String product_id,
+    JSAny? before,
+  ) => wasmModule.wire__crate__api__scout__scout_product_detail_cached(
+    port_,
+    product_id,
+    before,
+  );
+
   void wire__crate__api__scout__scout_products(
     NativePortType port_,
     String query,
@@ -9830,6 +10322,22 @@ class RustLibWire implements BaseWire {
     String? as_of,
     String? view,
   ) => wasmModule.wire__crate__api__scout__scout_products(
+    port_,
+    query,
+    source,
+    cursor,
+    as_of,
+    view,
+  );
+
+  void wire__crate__api__scout__scout_products_cached(
+    NativePortType port_,
+    String query,
+    String? source,
+    String? cursor,
+    String? as_of,
+    String? view,
+  ) => wasmModule.wire__crate__api__scout__scout_products_cached(
     port_,
     query,
     source,
@@ -9867,6 +10375,9 @@ class RustLibWire implements BaseWire {
 
   void wire__crate__api__scout__scout_unread_count(NativePortType port_) =>
       wasmModule.wire__crate__api__scout__scout_unread_count(port_);
+
+  void wire__crate__api__scout__scout_weekly_reports(NativePortType port_) =>
+      wasmModule.wire__crate__api__scout__scout_weekly_reports(port_);
 
   void wire__crate__api__sync__datasets__select_default_sync_dataset(
     NativePortType port_,
@@ -10034,6 +10545,15 @@ class RustLibWire implements BaseWire {
     String status,
   ) => wasmModule.wire__crate__api__plans__set_plan_status(port_, id, status);
 
+  void wire__crate__api__review_report__settings__set_review_schedule_settings(
+    NativePortType port_,
+    JSAny settings,
+  ) => wasmModule
+      .wire__crate__api__review_report__settings__set_review_schedule_settings(
+        port_,
+        settings,
+      );
+
   void wire__crate__api__rules__set_rule_hit_feedback(
     NativePortType port_,
     String id,
@@ -10049,11 +10569,13 @@ class RustLibWire implements BaseWire {
     String rule_id,
     String trigger_scene,
     JSAny trigger_keywords,
+    bool always_check,
   ) => wasmModule.wire__crate__api__rules__set_rule_trigger(
     port_,
     rule_id,
     trigger_scene,
     trigger_keywords,
+    always_check,
   );
 
   void wire__crate__api__rules__set_rule_trigger_mode(
@@ -10243,6 +10765,9 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__scout__tick_scout_research(NativePortType port_) =>
       wasmModule.wire__crate__api__scout__tick_scout_research(port_);
 
+  void wire__crate__api__scout__tick_scout_weekly(NativePortType port_) =>
+      wasmModule.wire__crate__api__scout__tick_scout_weekly(port_);
+
   void wire__crate__api__knowledge_workflows__topic_organization_history(
     NativePortType port_,
     String slug,
@@ -10253,6 +10778,16 @@ class RustLibWire implements BaseWire {
         slug,
         offset,
       );
+
+  void wire__crate__api__translation__translate_text(
+    NativePortType port_,
+    String text,
+    String target_locale,
+  ) => wasmModule.wire__crate__api__translation__translate_text(
+    port_,
+    text,
+    target_locale,
+  );
 
   void wire__crate__api__review_flow__trigger_analysis(NativePortType port_) =>
       wasmModule.wire__crate__api__review_flow__trigger_analysis(port_);
@@ -10266,6 +10801,11 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__sync__join__trigger_network_sync(
     NativePortType port_,
   ) => wasmModule.wire__crate__api__sync__join__trigger_network_sync(port_);
+
+  void wire__crate__api__wiki__unarchive_wiki_page(
+    NativePortType port_,
+    String slug,
+  ) => wasmModule.wire__crate__api__wiki__unarchive_wiki_page(port_, slug);
 
   void wire__crate__api__entities__undo_entity_merge(
     NativePortType port_,
@@ -10531,14 +11071,6 @@ class RustLibWire implements BaseWire {
     conversation_id,
     queue_id,
   );
-
-  void wire__crate__api__sync__datasets__yield_sync_processor(
-    NativePortType port_,
-    String to_device_id,
-  ) => wasmModule.wire__crate__api__sync__datasets__yield_sync_processor(
-    port_,
-    to_device_id,
-  );
 }
 
 @JS('wasm_bindgen')
@@ -10553,6 +11085,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     JSAny selected_parts,
     bool accept_applicability,
     JSAny resolved_issues,
+  );
+
+  external void
+  wire__crate__api__chat_background_tasks__acknowledge_chat_background_task(
+    NativePortType port_,
+    String task_id,
   );
 
   external void wire__crate__api__digest_insights__act_on_digest_insight(
@@ -10631,14 +11169,14 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     bool acknowledge_provider_key_sharing,
   );
 
-  external void wire__crate__api__sync__datasets__approve_processor_handoff(
-    NativePortType port_,
-    JSAny proof,
-  );
-
   external void wire__crate__api__goals__archive_goal(
     NativePortType port_,
     String id,
+  );
+
+  external void wire__crate__api__wiki__archive_wiki_page(
+    NativePortType port_,
+    String slug,
   );
 
   external void wire__crate__api__wiki_chat__archive_wiki_page_chat(
@@ -10676,6 +11214,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__review_flow__build_hash(NativePortType port_);
 
+  external void
+  wire__crate__api__chat_background_tasks__cancel_chat_background_task(
+    NativePortType port_,
+    String task_id,
+  );
+
   external void wire__crate__api__chat_runs__cancel_chat_run(
     NativePortType port_,
     String conversation_id,
@@ -10706,6 +11250,21 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
+  external void wire__crate__api__scout__collect_scout_evidence(
+    NativePortType port_,
+    String instance_id,
+    String product_id,
+    String url,
+  );
+
+  external void wire__crate__api__scout__collect_scout_reviews(
+    NativePortType port_,
+    String instance_id,
+    String product_id,
+    String country,
+    int page,
+  );
+
   external void wire__crate__api__goals__complete_goal(
     NativePortType port_,
     String id,
@@ -10733,10 +11292,6 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String source_kind,
     JSAny tags,
     String? expected_snapshot_id,
-  );
-
-  external void wire__crate__api__sync__datasets__confirm_processor_takeover(
-    NativePortType port_,
   );
 
   external void wire__crate__api__todos__confirm_reminder(
@@ -10855,13 +11410,6 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String slug,
     String decision,
     String reason,
-  );
-
-  external void
-  wire__crate__api__personal_memory__decide_personal_memory_action(
-    NativePortType port_,
-    JSAny request,
-    bool accept,
   );
 
   external void wire__crate__api__conversations__decline_knowledge_draft(
@@ -10993,8 +11541,7 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__personal_memory__edit_personal_memory(
     NativePortType port_,
-    String claim_id,
-    JSAny expected_version,
+    String expected_revision,
     String content,
   );
 
@@ -11074,6 +11621,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     bool failed,
   );
 
+  external void wire__crate__api__personal_memory__forget_personal_memory(
+    NativePortType port_,
+    String expected_revision,
+    String paragraph_id,
+  );
+
   external void wire__crate__api__tweet__format_import_content(
     NativePortType port_,
     String content,
@@ -11094,8 +11647,6 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
     String conversation_id,
     String? provider_type,
-    String? memory_type,
-    int? memory_window_size,
   );
 
   external void wire__crate__api__goals__get_active_compass_nudge(
@@ -11136,6 +11687,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
+  external void
+  wire__crate__api__provider_config__get_context_budget_preferences(
+    NativePortType port_,
+  );
+
   external void wire__crate__api__conversations__get_conversation(
     NativePortType port_,
     String conversation_id,
@@ -11149,6 +11705,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__conversations__get_daily_token_usage(
     NativePortType port_,
     int days,
+  );
+
+  external void wire__crate__api__todos__get_discussion_todo(
+    NativePortType port_,
+    String page_id,
   );
 
   external void wire__crate__api__entities__get_entity_merge_status(
@@ -11234,6 +11795,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String message_id,
   );
 
+  external void wire__crate__api__personal_memory__get_message_memory_usage(
+    NativePortType port_,
+    String conversation_id,
+    String message_id,
+  );
+
   external void wire__crate__api__review_flow__get_message_recordability(
     NativePortType port_,
     String message_id,
@@ -11249,9 +11816,8 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String date,
   );
 
-  external void wire__crate__api__personal_memory__get_personal_memory_detail(
+  external void wire__crate__api__personal_memory__get_personal_memory(
     NativePortType port_,
-    String claim_id,
   );
 
   external void wire__crate__api__plans__get_plan(
@@ -11263,11 +11829,17 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
-  external void wire__crate__api__sync__datasets__get_processor_handoff_state(
+  external void wire__crate__api__language__get_prompt_language_preferences(
     NativePortType port_,
   );
 
-  external void wire__crate__api__language__get_prompt_language_preferences(
+  external void wire__crate__api__provider_config__get_provider_capabilities(
+    NativePortType port_,
+    String provider_id,
+  );
+
+  external void
+  wire__crate__api__review_report__settings__get_review_schedule_settings(
     NativePortType port_,
   );
 
@@ -11295,6 +11867,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__theme__get_theme_prefs(NativePortType port_);
 
+  external void wire__crate__api__todos__get_todo_results(
+    NativePortType port_,
+    String id,
+  );
+
   external void wire__crate__api__tweet__get_tweet_fetch_service(
     NativePortType port_,
   );
@@ -11315,6 +11892,10 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__wiki_chat__get_wiki_chat_task(
     NativePortType port_,
     String conversation_id,
+  );
+
+  external void wire__crate__api__wiki__get_wiki_library_stats(
+    NativePortType port_,
   );
 
   external void wire__crate__api__wiki__get_wiki_page(
@@ -11340,12 +11921,6 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__sync__invite__inspect_owner_sync_invitation(
     NativePortType port_,
     String invitation_id,
-  );
-
-  external void
-  wire__crate__api__personal_memory__inspect_personal_memory_maintenance(
-    NativePortType port_,
-    String conversation_id,
   );
 
   external void wire__crate__api__sync__join__inspect_sync_join_approval(
@@ -11412,10 +11987,22 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
+  external void wire__crate__api__wiki__list_archived_wiki_pages(
+    NativePortType port_,
+    String? query,
+    JSAny? offset,
+    JSAny? limit,
+  );
+
   external void wire__crate__api__knowledge_workflows__list_artifact_versions(
     NativePortType port_,
     String slug,
     JSAny offset,
+  );
+
+  external void
+  wire__crate__api__chat_background_tasks__list_chat_background_tasks(
+    NativePortType port_,
   );
 
   external void wire__crate__api__chat_proposals__list_chat_decisions(
@@ -11593,13 +12180,6 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
-  external void wire__crate__api__personal_memory__list_personal_memories(
-    NativePortType port_,
-    String filter_json,
-    int offset,
-    int limit,
-  );
-
   external void wire__crate__api__plans__list_plan_steps(
     NativePortType port_,
     String plan_id,
@@ -11622,6 +12202,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String key,
     String locale,
     int offset,
+  );
+
+  external void
+  wire__crate__api__provider_config__list_provider_request_diagnostics(
+    NativePortType port_,
+    String provider_id,
   );
 
   external void wire__crate__api__conversations__list_recent_chat_messages(
@@ -11750,6 +12336,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__wiki__list_wiki_tags(NativePortType port_);
 
+  external void
+  wire__crate__api__provider_config__local_credential_installation(
+    NativePortType port_,
+  );
+
   external void wire__crate__api__sync__invite__lock_local_sync(
     NativePortType port_,
   );
@@ -11819,15 +12410,6 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     JSAny snapshot_ids,
   );
 
-  external void
-  wire__crate__api__personal_memory__prepare_personal_memory_action(
-    NativePortType port_,
-    String claim_id,
-    JSAny expected_version,
-    String detail_token,
-    String args_json,
-  );
-
   external void wire__crate__api__sync__join__prepare_sync_join_key(
     NativePortType port_,
     String preview_token,
@@ -11888,6 +12470,15 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String? revision_id,
   );
 
+  external void wire__crate__api__conversations__read_episodic_history(
+    NativePortType port_,
+    String target_conversation_id,
+    String conversation_id,
+    String anchor_message_id,
+    String expected_source_version,
+    int start_char,
+  );
+
   external void wire__crate__api__goals__realign_compass_nudge(
     NativePortType port_,
     String id,
@@ -11906,6 +12497,14 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__records__record_event(
     NativePortType port_,
     String raw_text,
+  );
+
+  external void wire__crate__api__todos__record_todo_result(
+    NativePortType port_,
+    String id,
+    String text,
+    String idempotency_key,
+    String? corrects_event_id,
   );
 
   external void wire__crate__api__wiki__refresh_project_page(
@@ -11992,9 +12591,33 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     bool accept_remote,
   );
 
+  external void wire__crate__api__provider_config__restore_local_credentials(
+    NativePortType port_,
+    String installation,
+    JSAny protected_revision,
+    JSAny key,
+  );
+
+  external void wire__crate__api__personal_memory__restore_personal_memory(
+    NativePortType port_,
+    String expected_revision,
+    String paragraph_id,
+  );
+
   external void wire__crate__api__chat_runs__resume_chat_input_queue(
     NativePortType port_,
     String conversation_id,
+  );
+
+  external void
+  wire__crate__api__chat_background_tasks__retry_chat_background_task(
+    NativePortType port_,
+    String task_id,
+  );
+
+  external void
+  wire__crate__api__review_report__settings__review_schedule_settings_dto_default(
+    NativePortType port_,
   );
 
   external void wire__crate__api__sync__datasets__revoke_sync_member(
@@ -12006,6 +12629,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   external void wire__crate__api__provider_config__save_ai_provider_config(
     NativePortType port_,
     JSAny provider,
+  );
+
+  external void
+  wire__crate__api__provider_config__save_context_budget_preferences(
+    NativePortType port_,
+    JSAny preferences,
   );
 
   external void wire__crate__api__period_stats__save_daily_review(
@@ -12079,6 +12708,13 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String body,
     String? parent_revision_id,
     String note,
+  );
+
+  external void wire__crate__api__provider_config__save_provider_capabilities(
+    NativePortType port_,
+    String provider_id,
+    JSAny? capabilities,
+    String revision_token,
   );
 
   external void wire__crate__api__scout__save_scout_preferences(
@@ -12160,6 +12796,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String input_message_id,
   );
 
+  external void wire__crate__api__scout__scout_evidence_coverage(
+    NativePortType port_,
+    String instance_id,
+    String product_id,
+  );
+
   external void wire__crate__api__scout__scout_finding_detail(
     NativePortType port_,
     JSAny id,
@@ -12175,7 +12817,22 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     JSAny? before,
   );
 
+  external void wire__crate__api__scout__scout_product_detail_cached(
+    NativePortType port_,
+    String product_id,
+    JSAny? before,
+  );
+
   external void wire__crate__api__scout__scout_products(
+    NativePortType port_,
+    String query,
+    String? source,
+    String? cursor,
+    String? as_of,
+    String? view,
+  );
+
+  external void wire__crate__api__scout__scout_products_cached(
     NativePortType port_,
     String query,
     String? source,
@@ -12208,6 +12865,10 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   );
 
   external void wire__crate__api__scout__scout_unread_count(
+    NativePortType port_,
+  );
+
+  external void wire__crate__api__scout__scout_weekly_reports(
     NativePortType port_,
   );
 
@@ -12314,6 +12975,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String status,
   );
 
+  external void
+  wire__crate__api__review_report__settings__set_review_schedule_settings(
+    NativePortType port_,
+    JSAny settings,
+  );
+
   external void wire__crate__api__rules__set_rule_hit_feedback(
     NativePortType port_,
     String id,
@@ -12325,6 +12992,7 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String rule_id,
     String trigger_scene,
     JSAny trigger_keywords,
+    bool always_check,
   );
 
   external void wire__crate__api__rules__set_rule_trigger_mode(
@@ -12460,11 +13128,21 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
+  external void wire__crate__api__scout__tick_scout_weekly(
+    NativePortType port_,
+  );
+
   external void
   wire__crate__api__knowledge_workflows__topic_organization_history(
     NativePortType port_,
     String slug,
     JSAny offset,
+  );
+
+  external void wire__crate__api__translation__translate_text(
+    NativePortType port_,
+    String text,
+    String target_locale,
   );
 
   external void wire__crate__api__review_flow__trigger_analysis(
@@ -12477,6 +13155,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void wire__crate__api__sync__join__trigger_network_sync(
     NativePortType port_,
+  );
+
+  external void wire__crate__api__wiki__unarchive_wiki_page(
+    NativePortType port_,
+    String slug,
   );
 
   external void wire__crate__api__entities__undo_entity_merge(
@@ -12638,10 +13321,5 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
     String conversation_id,
     JSAny queue_id,
-  );
-
-  external void wire__crate__api__sync__datasets__yield_sync_processor(
-    NativePortType port_,
-    String to_device_id,
   );
 }

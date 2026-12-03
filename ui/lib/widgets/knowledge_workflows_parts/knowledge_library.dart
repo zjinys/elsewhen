@@ -18,7 +18,7 @@ String _cleanLibrarySnippet(String text) {
 }
 
 class _LibraryState extends ConsumerState<KnowledgeLibrary> {
-  final _query = TextEditingController(), _tag = TextEditingController();
+  final _query = TextEditingController();
   String? _area, _kind, _state;
   Object? _error;
   List<api.LibraryEntry> _items = [];
@@ -28,6 +28,10 @@ class _LibraryState extends ConsumerState<KnowledgeLibrary> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(wikiLibraryTagProvider, (_, next) {
+      _debounce?.cancel();
+      _load();
+    });
     _load();
     // 输入变化时重建（suffixIcon 显隐依赖 _query.text）。
     _query.addListener(() => setState(() {}));
@@ -37,7 +41,6 @@ class _LibraryState extends ConsumerState<KnowledgeLibrary> {
   void dispose() {
     _debounce?.cancel();
     _query.dispose();
-    _tag.dispose();
     super.dispose();
   }
 
@@ -54,7 +57,7 @@ class _LibraryState extends ConsumerState<KnowledgeLibrary> {
             _query.text.trim(),
             _area,
             _kind,
-            _tag.text.trim().isEmpty ? null : _tag.text.trim(),
+            ref.read(wikiLibraryTagProvider),
             _state,
             more ? _items.length : 0,
           );
@@ -78,75 +81,152 @@ class _LibraryState extends ConsumerState<KnowledgeLibrary> {
     _debounce = Timer(const Duration(milliseconds: 300), () => _load());
   }
 
+  Future<void> _chooseTag() async {
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (_) => const WikiTagPicker(),
+    );
+    if (selected == null || !mounted) return;
+    ref
+        .read(wikiLibraryTagProvider.notifier)
+        .set(selected.isEmpty ? null : selected);
+  }
+
   Widget _filter(
     String label,
     String? value,
     Map<String, String> labels,
     void Function(String?) update,
-  ) => IntrinsicWidth(
-    child: DropdownButton<String>(
-      isExpanded: true,
-      value: value,
-      hint: Text(label),
-      items: [
-        DropdownMenuItem<String>(
-          value: null,
-          child: Text(
-            context.l10n.libraryAllFilter(label),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final active = value != null;
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: active
+            ? AppTheme.accentPrimary.withValues(alpha: 0.1)
+            : AppTheme.surface1,
+        borderRadius: BorderRadius.circular(8),
+        border: active
+            ? Border.all(
+                color: AppTheme.accentPrimary.withValues(alpha: 0.45),
+                width: 0.8,
+              )
+            : DesignTokens.hairlineBorder(isDark),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
+          isDense: true,
+          dropdownColor: AppTheme.surface2,
+          borderRadius: BorderRadius.circular(8),
+          icon: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: DesignTokens.icon,
+              color: active ? AppTheme.accentInk : AppTheme.textTertiary,
+            ),
           ),
+          style: TextStyle(
+            fontSize: TypographyTokens.secondary,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            color: active ? AppTheme.accentInk : AppTheme.textSecondary,
+          ),
+          hint: Text(
+            label,
+            style: TextStyle(
+              fontSize: TypographyTokens.secondary,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          items: [
+            DropdownMenuItem<String>(
+              value: null,
+              child: Text(
+                context.l10n.libraryAllFilter(label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: TypographyTokens.secondary,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ),
+            for (final e in labels.entries)
+              DropdownMenuItem(
+                value: e.key,
+                child: Text(
+                  e.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: TypographyTokens.secondary,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+          ],
+          onChanged: (v) {
+            setState(() => update(v));
+            _load();
+          },
         ),
-        for (final e in labels.entries)
-          DropdownMenuItem(
-            value: e.key,
-            child: Text(e.value, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: (v) {
-        setState(() => update(v));
-        _load();
-      },
-    ),
-  );
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(knowledgeRevisionProvider, (_, _) => _load());
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
                 controller: _query,
                 onChanged: (_) => _search(),
+                style: TextStyle(
+                  fontSize: TypographyTokens.body,
+                  color: AppTheme.textPrimary,
+                ),
                 decoration: InputDecoration(
                   hintText: context.l10n.librarySearchHint,
+                  hintStyle: TextStyle(
+                    fontSize: TypographyTokens.secondary,
+                    color: AppTheme.textTertiary,
+                  ),
                   prefixIcon: Icon(
                     Icons.search,
                     color: AppTheme.textTertiary,
-                    size: 20,
+                    size: DesignTokens.icon,
                   ),
+                  isDense: true,
                   filled: true,
                   fillColor: AppTheme.surface1,
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                    horizontal: 12,
+                    vertical: 10,
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppTheme.surface3),
+                    borderSide: DesignTokens.hairlineSide(isDark),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppTheme.surface3),
+                    borderSide: DesignTokens.hairlineSide(isDark),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: BorderSide(
                       color: AppTheme.accentPrimary,
-                      width: 1.5,
+                      width: 1.2,
                     ),
                   ),
                   suffixIcon: _query.text.isNotEmpty
@@ -166,8 +246,10 @@ class _LibraryState extends ConsumerState<KnowledgeLibrary> {
                       : null,
                 ),
               ),
+              const SizedBox(height: 10),
               Wrap(
-                spacing: 12,
+                spacing: 8,
+                runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _filter(context.l10n.libraryArea, _area, {
@@ -191,13 +273,12 @@ class _LibraryState extends ConsumerState<KnowledgeLibrary> {
                     readingLabels(context),
                     (v) => _state = v,
                   ),
-                  SizedBox(
-                    width: 140,
-                    child: TextField(
-                      controller: _tag,
-                      onChanged: (_) => _search(),
-                      decoration: InputDecoration(labelText: context.l10n.tags),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.tag, size: 16),
+                    label: Text(
+                      ref.watch(wikiLibraryTagProvider) ?? context.l10n.tags,
                     ),
+                    onPressed: _chooseTag,
                   ),
                 ],
               ),
@@ -295,67 +376,121 @@ class _BatchState extends ConsumerState<KnowledgeBatchReview> {
   }
 
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    title: Text(context.l10n.knowledgeBatchTitle),
-    subtitle: Text(context.l10n.knowledgeBatchHelp),
-    children: [
-      for (final p in widget.proposals.where(
-        (p) => p.pageId != null && p.baseHash != null && p.status == 'pending',
-      ))
-        Column(
-          children: [
-            CheckboxListTile(
-              title: Text(p.title),
-              value: _selected.contains(p.id),
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() {
-                      if (v == true && _selected.length < 20) {
-                        _selected.add(p.id);
-                      } else {
-                        _selected.remove(p.id);
-                      }
-                    }),
-            ),
-            ExpansionTile(
-              title: Text(context.l10n.knowledgeViewRevision),
-              children: [widget.preview(p)],
-            ),
-          ],
+  Widget build(BuildContext context) => Material(
+    color: AppTheme.surface1,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: BorderSide(color: AppTheme.surface3),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        leading: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppTheme.accentPrimary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Icon(
+            Icons.checklist_rounded,
+            size: 16,
+            color: AppTheme.accentInk,
+          ),
         ),
-      Wrap(
-        spacing: 8,
+        title: Text(
+          context.l10n.knowledgeBatchTitle,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          context.l10n.knowledgeBatchHelp,
+          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+        ),
         children: [
-          FilledButton(
-            onPressed: _busy || _selected.isEmpty ? null : () => _resolve(true),
-            child: Text(context.l10n.knowledgeAcceptCount(_selected.length)),
+          for (final p in widget.proposals.where(
+            (p) =>
+                p.pageId != null && p.baseHash != null && p.status == 'pending',
+          ))
+            Column(
+              children: [
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(p.title),
+                  value: _selected.contains(p.id),
+                  onChanged: _busy
+                      ? null
+                      : (v) => setState(() {
+                          if (v == true && _selected.length < 20) {
+                            _selected.add(p.id);
+                          } else {
+                            _selected.remove(p.id);
+                          }
+                        }),
+                ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    context.l10n.knowledgeViewRevision,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  children: [widget.preview(p)],
+                ),
+              ],
+            ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton(
+                  onPressed: _busy || _selected.isEmpty
+                      ? null
+                      : () => _resolve(true),
+                  child: Text(
+                    context.l10n.knowledgeAcceptCount(_selected.length),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy || _selected.isEmpty
+                      ? null
+                      : () => _resolve(false),
+                  child: Text(context.l10n.knowledgeRejectSelected),
+                ),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: _busy || _selected.isEmpty
-                ? null
-                : () => _resolve(false),
-            child: Text(context.l10n.knowledgeRejectSelected),
-          ),
+          if (_busy)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(),
+            ),
+          if (_failure != null)
+            AppErrorMessage(action: context.l10n.save, error: _failure!),
+          for (final result in _results)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_resultTitles[result.id] ?? result.id),
+              subtitle: result.success
+                  ? Text(
+                      _lastAccept
+                          ? context.l10n.knowledgeAccepted
+                          : context.l10n.knowledgeRejected,
+                    )
+                  : AppErrorMessage(
+                      action: context.l10n.save,
+                      error: result.detail,
+                    ),
+            ),
         ],
       ),
-      if (_busy) const LinearProgressIndicator(),
-      if (_failure != null)
-        AppErrorMessage(action: context.l10n.save, error: _failure!),
-      for (final result in _results)
-        ListTile(
-          title: Text(_resultTitles[result.id] ?? result.id),
-          subtitle: result.success
-              ? Text(
-                  _lastAccept
-                      ? context.l10n.knowledgeAccepted
-                      : context.l10n.knowledgeRejected,
-                )
-              : AppErrorMessage(
-                  action: context.l10n.save,
-                  error: result.detail,
-                ),
-        ),
-    ],
+    ),
   );
 }
 
@@ -391,8 +526,9 @@ class _LibraryCard extends StatelessWidget {
     final kindLabel = libraryKindLabel(context, entry.kind);
     final readingLabel =
         readingLabels(context)[entry.readingState] ?? entry.readingState;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: AppTheme.surface1,
         borderRadius: BorderRadius.circular(10),
@@ -401,10 +537,10 @@ class _LibraryCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           hoverColor: AppTheme.surface2,
           child: Container(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppTheme.surface3),
+              border: DesignTokens.hairlineBorder(isDark),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

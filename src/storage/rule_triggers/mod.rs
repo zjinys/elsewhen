@@ -23,6 +23,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub(crate) mod chat_shadow;
+pub(crate) mod reviews;
 pub(crate) mod event_chain;
 #[cfg(test)]
 mod tests;

@@ -18,22 +18,56 @@ import urllib.error
 import urllib.request
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--provider-db", type=Path, required=True)
+provider_source = parser.add_mutually_exclusive_group(required=True)
+provider_source.add_argument("--provider-db", type=Path)
+provider_source.add_argument("--provider-env", type=Path, help="Acceptance provider configuration used by the native App fixture")
 parser.add_argument("--allow-live-model", action="store_true")
 parser.add_argument("--max-requests", type=int, default=48)
 parser.add_argument("--test-filter", action="append",
                     help="Repeat to run selected scenarios under one shared request cap")
+parser.add_argument("--memory-eval-output", type=Path,
+                    help="New persistent JSONL file for the equal-budget memory comparison")
 args = parser.parse_args()
+if args.memory_eval_output and args.memory_eval_output.exists():
+    parser.error("memory evaluation output already exists; choose a new path")
 if not args.allow_live_model:
     parser.error("--allow-live-model requires explicit permission to send synthetic material")
 if not 1 <= args.max_requests <= 48:
     parser.error("request limit must be within the authorized range 1..48")
-path = args.provider_db.resolve(strict=True)
-with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as database:
-    row = database.execute(
-        "SELECT provider_type,base_url,model,COALESCE(api_key,''),temperature,max_tokens,context_window "
-        "FROM ai_provider_configs WHERE is_active=1 LIMIT 1"
-    ).fetchone()
+if args.provider_env:
+    values = {}
+    for line in args.provider_env.read_text().splitlines():
+        name, separator, value = line.partition("=")
+        if separator and name.strip() in {"ELSEWHEN_AI_BASE_URL", "ELSEWHEN_AI_MODEL", "ELSEWHEN_AI_API_KEY"}:
+            values[name.strip()] = value.strip().strip("\"'")
+    if not all(values.get(key) for key in ("ELSEWHEN_AI_BASE_URL", "ELSEWHEN_AI_MODEL", "ELSEWHEN_AI_API_KEY")):
+        raise SystemExit("Acceptance provider configuration is incomplete; no requests sent.")
+    row = ("openai-compatible", values["ELSEWHEN_AI_BASE_URL"], values["ELSEWHEN_AI_MODEL"],
+           values["ELSEWHEN_AI_API_KEY"], 0, 4096, 32768)
+else:
+    path = args.provider_db.resolve(strict=True)
+    with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as database:
+        row = database.execute(
+            "SELECT provider_type,base_url,model,COALESCE(api_key,''),temperature,max_tokens,context_window "
+            " ,api_key_source FROM ai_provider_configs WHERE is_active=1 LIMIT 1"
+        ).fetchone()
+        if row is not None:
+            kind, base_url, model, api_key, temperature, max_tokens, window, key_source = row
+            if (key_source or "").startswith("named_secret:"):
+                secret = database.execute(
+                    "SELECT plaintext,ciphertext FROM named_secrets WHERE name=?1",
+                    (key_source[len("named_secret:"):],),
+                ).fetchone()
+                if secret is None or secret[1] is not None or not secret[0]:
+                    raise SystemExit("Named credential is missing or sealed; no requests sent. Use the unlocked application runtime for sealed credentials.")
+                api_key = secret[0]
+            elif not api_key:
+                sealed = database.execute(
+                    "SELECT EXISTS(SELECT 1 FROM provider_key_policy)"
+                ).fetchone()[0]
+                if sealed:
+                    raise SystemExit("Provider credential is sealed; no requests sent. Use the unlocked application runtime.")
+            row = (kind, base_url, model, api_key, temperature, max_tokens, window)
 if row is None:
     raise SystemExit("No active provider; no requests sent")
 kind, base_url, model, api_key, temperature, max_tokens, window = row
@@ -129,6 +163,8 @@ config = dict(base_url=f"http://127.0.0.1:{relay.server_port}/v1", model=model,
               max_tokens=output_limit, context_window=window)
 environment = os.environ.copy()
 environment["ELSEWHEN_ACCEPTANCE_PROVIDER_JSON"] = json.dumps(config)
+if args.memory_eval_output:
+    environment["ELSEWHEN_MEMORY_EVAL_OUTPUT"] = str(args.memory_eval_output.resolve())
 environment["NO_PROXY"] = environment["no_proxy"] = "127.0.0.1,localhost,::1"
 environment.pop("ELSEWHEN_DEBUG", None)
 print(json.dumps({"fixture": "synthetic-chat-v2", "model": model, "context_window": window,

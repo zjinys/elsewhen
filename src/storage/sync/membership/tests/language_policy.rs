@@ -210,67 +210,6 @@ fn signed_policy_rejects_tampering_and_unsigned_snapshot_values() {
 }
 
 #[test]
-fn nondefault_language_handoff_requires_target_capability_and_current_policy() {
-    let a = Db::owner();
-    let b = Db::new("b");
-    enroll(&a, &b);
-    a.store.announce_language_capability().unwrap();
-    b.store.announce_language_capability().unwrap();
-    deliver(&b.store, &a.store, "a", "b");
-    a.store
-        .set_knowledge_language_with_signer("en", 0, Some(&a.signer))
-        .unwrap();
-    deliver(&a.store, &b.store, "b", "a");
-    let capability = a
-        .store
-        .language_capability("b", "stream-b")
-        .unwrap()
-        .unwrap();
-    a.store
-        .connection
-        .execute(
-            "DELETE FROM sync_language_capabilities WHERE device_id='b'",
-            [],
-        )
-        .unwrap();
-    assert!(a.store.yield_processor_role(3, "b", &a.signer).is_err());
-    assert!(a.store.background_processing_allowed().unwrap());
-    a.store.put_language_capability(&capability).unwrap();
-    let proof = a.store.yield_processor_role(3, "b", &a.signer).unwrap();
-    a.store
-        .connection
-        .execute(
-            "DELETE FROM sync_language_capabilities WHERE device_id='b'",
-            [],
-        )
-        .unwrap();
-    assert!(
-        a.store
-            .approve_processor_handoff(&proof, &a.signer)
-            .unwrap_err()
-            .to_string()
-            .contains("capability_missing")
-    );
-    a.store.put_language_capability(&capability).unwrap();
-    let roster = a
-        .store
-        .approve_processor_handoff(&proof, &a.signer)
-        .unwrap();
-    b.store
-        .apply_signed_roster(&roster.encode().unwrap())
-        .unwrap();
-    assert!(!b.store.background_processing_allowed().unwrap());
-    deliver(&a.store, &b.store, "b", "a");
-    b.store.confirm_processor_takeover().unwrap();
-    assert!(b.store.background_processing_allowed().unwrap());
-    assert!(!a.store.background_processing_allowed().unwrap());
-    assert_eq!(
-        b.store.knowledge_language_policy().unwrap().output_locale,
-        "en"
-    );
-}
-
-#[test]
 fn signed_policy_first_snapshot_is_verified_and_local_run_state_is_excluded() {
     let a = Db::owner();
     let b = Db::new("b");

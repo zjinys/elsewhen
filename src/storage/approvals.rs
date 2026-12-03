@@ -269,6 +269,7 @@ impl Store {
             !self.connection.is_autocommit(),
             "目标核验必须与业务写入处于同一事务"
         );
+        self.validate_action_rule_check(proposal)?;
         let args: Value = serde_json::from_str(&proposal.args_json)?;
         let reviewed: Value = serde_json::from_str(&proposal.target_basis_json)?;
         anyhow::ensure!(
@@ -344,6 +345,9 @@ impl Store {
             && !serde_json::from_str::<Value>(&proposal.args_json).is_ok_and(|v| v.is_object())
         {
             bail!("提议格式异常，请拒绝或重新草拟，不能直接执行");
+        }
+        if decision == "accept" {
+            self.validate_action_rule_check(&proposal)?;
         }
         let status = if decision == "accept" {
             "executing"

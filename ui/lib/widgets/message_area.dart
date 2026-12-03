@@ -1,3 +1,4 @@
+import 'message_memory_usage.dart';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -16,6 +17,7 @@ import 'page_mark_review.dart';
 import 'chat_proposal_review.dart';
 import 'chat_run_status.dart';
 import 'chat_input_queue.dart';
+import 'chat_background_tasks.dart';
 import '../theme/design_tokens.dart';
 import 'goal_compass_banner.dart';
 import '../providers/chat_run_provider.dart';
@@ -34,14 +36,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/conversation.dart';
+import '../models/goal.dart';
 import '../models/wiki_page.dart';
 import '../providers/conversation_provider.dart';
+import '../providers/scout_research_provider.dart';
 import '../providers/state_holder.dart';
 import '../providers/wiki_provider.dart';
 import 'wiki_page_detail_view.dart';
-import 'scout_lens_panel.dart';
 import '../providers/todo_provider.dart';
 import '../providers/settings_provider.dart';
 
@@ -72,6 +76,7 @@ part 'message_area_parts/message_bubble.dart';
 part 'message_area_parts/habit_nudge_bubble.dart';
 part 'message_area_parts/digest_insight_bubble.dart';
 part 'message_area_parts/scout_brief_bubble.dart';
+part 'message_area_parts/period_review_bubble.dart';
 part 'message_area_parts/input.dart';
 part 'message_area_parts/input_panels.dart';
 part 'message_area_parts/scroll_search.dart';
@@ -325,7 +330,6 @@ class _MessageAreaState extends ConsumerState<MessageArea> {
         if (!durableBusy && !generatingIds.contains(selectedId))
           const GoalCompassNudgeBanner(),
         if (showSearch) _buildSearchBar(messagesAsync.value ?? const []),
-        const _PendingMemoryBanner(),
         _PendingRelationsBanner(),
         // Messages list
         Expanded(
@@ -504,14 +508,17 @@ class _MessageAreaState extends ConsumerState<MessageArea> {
                                 !isAiTyping &&
                                 (!durable ||
                                     (durableRunInput != message.id &&
-                                        message.conversationId == selectedId)) &&
+                                        message.conversationId ==
+                                            selectedId)) &&
                                 ((message.id == latestUserMessageId &&
                                         !latestUserHasReply) ||
                                     (failedReplyId != null &&
                                         message.id == failedReplyId));
                             if (message.isHabitNudge ||
                                 message.isHabitNudgeSuggest) {
-                              final base = _habitNudgeBaseRef(message.messageRef);
+                              final base = _habitNudgeBaseRef(
+                                message.messageRef,
+                              );
                               final latestAsk = base == null
                                   ? 1
                                   : (latestHabitAsk[base] ?? 1);
@@ -520,20 +527,25 @@ class _MessageAreaState extends ConsumerState<MessageArea> {
                                 checkin: habitCheckins[message.messageRef],
                                 supersededByNewer:
                                     message.messageRef != null &&
-                                    latestAsk > _habitNudgeAsk(message.messageRef!),
+                                    latestAsk >
+                                        _habitNudgeAsk(message.messageRef!),
                               );
                             } else if (message.isDigestInsight) {
                               item = DigestInsightBubble(message: message);
                             } else if (message.isScoutBrief) {
                               item = ScoutBriefBubble(message: message);
+                            } else if (message.isPeriodReview) {
+                              item = PeriodReviewBubble(message: message);
                             } else {
                               item = _scrollController.anchorMessage(
                                 message,
                                 _MessageBubble(
                                   message: message,
                                   showRetry: needsReply,
-                                  onRetry: () =>
-                                      _retryAiGeneration(selectedId, message.id),
+                                  onRetry: () => _retryAiGeneration(
+                                    selectedId,
+                                    message.id,
+                                  ),
                                   isLastMessage: libIndex == rows.length - 1,
                                 ),
                               );

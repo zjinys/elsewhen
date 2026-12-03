@@ -10,7 +10,7 @@
 //! 双绑定失败关闭。`goal_active_limit` 的采纳被显式拒绝（活跃上限是业务
 //! 不变式，触发器兜底），只能保留本端或先归档本端目标后等待重放。
 
-use anyhow::{Result, anyhow, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use rusqlite::OptionalExtension;
 use rusqlite::params;
 
@@ -55,6 +55,24 @@ struct ConflictRow {
 
 fn mutation_incoming(mutation: &SyncMutation) -> Result<ObjectConflictIncoming> {
     Ok(match mutation {
+        SyncMutation::PersonalMemoryChanged {
+            document,
+            base_revision,
+            ..
+        } => {
+            let v: serde_json::Value = serde_json::from_str(document)?;
+            ObjectConflictIncoming {
+                summary: super::reading_artifacts::memory_summary(document)?,
+                status: v["claim"]["state"]
+                    .as_str()
+                    .or(v["value"].as_str())
+                    .unwrap_or("")
+                    .into(),
+                deleted: false,
+                base_revision: base_revision.clone(),
+                updated_at: super::hash(document.as_bytes()),
+            }
+        }
         SyncMutation::KnowledgeLanguageChanged {
             policy,
             base_revision,
@@ -143,7 +161,7 @@ impl Store {
             let mut statement = self.connection.prepare(
                 "SELECT c.op_id,c.object_kind,c.object_id,c.reason,o.origin_device_id,o.payload \
                  FROM sync_conflicts c JOIN sync_operations o ON o.op_id=c.op_id \
-                 WHERE c.object_kind IN ('todo','habit_nudge','goal','plan','rule','knowledge_language') AND o.state='conflict' \
+                 WHERE c.object_kind IN ('todo','habit_nudge','goal','plan','rule','knowledge_language','personal_memory') AND o.state='conflict' \
                  ORDER BY o.origin_stream_id,o.origin_sequence",
             )?;
             statement
@@ -166,6 +184,10 @@ impl Store {
             let head = self.sync_object_head(&row.object_kind, &row.object_id)?;
             // query_row 闭包内不用 ?：先读裸值出闭包再组装（惯例）。
             let local: Option<(String, String, String)> = match row.object_kind.as_str() {
+                "personal_memory" => self.sync_memory_document(&row.object_id)?.map(|document| -> Result<_> {
+                    let v:serde_json::Value=serde_json::from_str(&document)?;
+                    Ok((super::reading_artifacts::memory_summary(&document)?,v["claim"]["state"].as_str().or(v["value"].as_str()).unwrap_or("").into(),super::hash(document.as_bytes())))
+                }).transpose()?,
                 "knowledge_language" => {
                     let p = self.knowledge_language_policy()?;
                     Some((p.output_locale,format!("v{} / {}",p.policy_version,p.generation),p.updated_at))
@@ -243,7 +265,7 @@ impl Store {
             .query_row(
                 "SELECT c.object_kind,c.object_id,c.reason,o.payload \
                  FROM sync_conflicts c JOIN sync_operations o ON o.op_id=c.op_id \
-                 WHERE c.op_id=?1 AND c.object_kind IN ('todo','habit_nudge','goal','plan','rule','knowledge_language') \
+                 WHERE c.op_id=?1 AND c.object_kind IN ('todo','habit_nudge','goal','plan','rule','knowledge_language','personal_memory') \
                    AND o.state='conflict'",
                 [op_id],
                 |r| {
@@ -285,6 +307,40 @@ impl Store {
             }
             return Ok(());
         }
+        if let SyncMutation::PersonalMemoryChanged { id, document, .. } = &op.mutation {
+            self.flush_reading_artifact_sync()?;
+            let local = self.sync_memory_document(id)?;
+            ensure!(
+                local.as_ref().map(|d| super::hash(d.as_bytes())).as_deref()
+                    == expected_local_updated_at,
+                "object_conflict_local_changed"
+            );
+            let selected = if accept_remote {
+                document.clone()
+            } else {
+                local.context("sync_memory_local_missing")?
+            };
+            self.write_sync_memory(id, &selected)?;
+            // Broadcast the explicit choice; another concurrent head still requires review.
+            if let Some(revision) =
+                self.append_sync_mutation(SyncMutation::PersonalMemoryChanged {
+                    id: id.clone(),
+                    document: self
+                        .sync_memory_document(id)?
+                        .context("sync_memory_local_missing")?,
+                    base_revision: Some(op.op_id.clone()),
+                })?
+            {
+                self.sync_set_head("personal_memory", id, &revision, false)?;
+            }
+            self.connection
+                .execute("DELETE FROM sync_conflicts WHERE op_id=?1", [op_id])?;
+            if let Some(tx) = tx {
+                tx.commit()?;
+            }
+            return Ok(());
+        }
+        let recovery_base = self.sync_object_head(&kind, &object_id)?.map(|head| head.0);
         // 本端现状绑定：与审阅时展示的行一致才允许裁决。
         let table = match kind.as_str() {
             "todo" => "todos",
@@ -352,14 +408,14 @@ impl Store {
                 } else {
                     // 采纳远端编辑：整行采纳；行已删除则复活（未删态）。
                     self.connection.execute(
-                        "INSERT INTO todos(id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at) \
-                         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) \
+                        "INSERT INTO todos(id,title,status,priority,due_at,reminder,related_event_id,related_wiki_slug,note,created_at,updated_at,discussion_page_id) \
+                         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) \
                          ON CONFLICT(id) DO UPDATE SET title=excluded.title,status=excluded.status,priority=excluded.priority, \
                          due_at=excluded.due_at,reminder=excluded.reminder,related_event_id=excluded.related_event_id,related_wiki_slug=excluded.related_wiki_slug, \
-                         note=excluded.note,updated_at=excluded.updated_at",
+                         note=excluded.note,updated_at=excluded.updated_at,discussion_page_id=excluded.discussion_page_id",
                         params![todo.id, todo.title, todo.status, todo.priority, todo.due_at,
                                 todo.reminder as i64, todo.related_event_id, todo.related_wiki_slug, todo.note,
-                                todo.created_at, todo.updated_at],
+                                todo.created_at, todo.updated_at, todo.discussion_page_id],
                     )?;
                 }
                 self.sync_set_head("todo", &todo.id, &op.op_id, *deleted)?;
@@ -491,14 +547,7 @@ impl Store {
                         .execute("DELETE FROM rules WHERE id=?1", [&rule.id])?;
                 } else {
                     // 规则行复制不是执行授权（不变式 4）：只动 rules 表。
-                    self.connection.execute(
-                        "INSERT INTO rules(id,content,status,conversation_id,essence,created_at,updated_at) \
-                         VALUES(?1,?2,?3,?4,?5,?6,?7) \
-                         ON CONFLICT(id) DO UPDATE SET content=excluded.content,status=excluded.status, \
-                         conversation_id=excluded.conversation_id,essence=excluded.essence,updated_at=excluded.updated_at",
-                        params![rule.id, rule.content, rule.status, rule.conversation_id,
-                                rule.essence, rule.created_at, rule.updated_at],
-                    )?;
+                    self.upsert_synced_rule(rule)?;
                 }
                 self.sync_set_head("rule", &rule.id, &op.op_id, *deleted)?;
                 self.connection
@@ -510,6 +559,9 @@ impl Store {
                 }
                 return Err(anyhow!("sync_object_conflict_unexpected"));
             }
+        }
+        if accept_remote {
+            self.republish_recovered_conflict(&op, &kind, &object_id, recovery_base)?;
         }
         if let Some(tx) = tx {
             tx.commit()?;

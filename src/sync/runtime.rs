@@ -2,8 +2,8 @@
 //! confirms a vault revision before the runtime becomes usable; live background
 //! callers retain the file lease, even if the UI locks the runtime meanwhile.
 
+pub(crate) mod authority;
 pub(crate) mod enrollment;
-pub(crate) mod handoff;
 pub(crate) mod invitations;
 pub(crate) mod joining;
 pub(crate) mod network;
@@ -425,6 +425,21 @@ pub(crate) fn background_guard(
     config: &AppConfig,
     store: &Store,
 ) -> Result<Option<BackgroundGuard>> {
+    worker_guard(config, store, false)
+}
+
+pub(crate) fn local_processing_guard(
+    config: &AppConfig,
+    store: &Store,
+) -> Result<Option<BackgroundGuard>> {
+    worker_guard(config, store, true)
+}
+
+fn worker_guard(
+    config: &AppConfig,
+    store: &Store,
+    local_processing: bool,
+) -> Result<Option<BackgroundGuard>> {
     let authority = store.has_sync_authority()?;
     if !authority && store.sync_identity()?.is_some() {
         return Ok(None);
@@ -457,7 +472,13 @@ pub(crate) fn background_guard(
         session.lease.clone()
     } else {
         if authority {
-            return Ok(None);
+            if !local_processing || !store.background_processing_allowed()? {
+                return Ok(None);
+            }
+            let (installation, revision) = store.local_vault_basis()?;
+            if crate::config::local_credentials(&store.path, &installation, revision).is_none() {
+                return Ok(None);
+            }
         }
         match lease(&config.data_dir) {
             Ok(lease) => lease,
@@ -715,6 +736,12 @@ fn confirm_key_inner(
         .max()
         .unwrap_or(0);
     session.confirmed = true;
+    crate::config::remember_local_credentials(
+        &session.database,
+        &session.installation,
+        session.revision,
+        *session.master.as_ref().unwrap(),
+    );
     Ok(())
 }
 

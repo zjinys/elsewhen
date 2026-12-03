@@ -72,6 +72,9 @@ pub struct ToolSpec {
     pub name: String,
     pub description: String,
     pub parameters: Value,
+    /// Internal compaction metadata; never part of the provider tool schema.
+    #[serde(skip)]
+    pub is_readonly: bool,
 }
 
 /// 技能包：把低频工具按任务场景打包，附方法论说明。
@@ -203,6 +206,8 @@ pub const BUILTIN_SKILLS: &[SkillDefinition] = &[
 /// 工具执行结果（回喂给 AI 的消息）
 #[derive(Debug, Clone)]
 pub struct ToolResultMsg {
+    /// Original durable operation, independent of the current protocol call ID.
+    pub(crate) exchange_id: Option<String>,
     pub id: String,
     pub call_name: String,
     pub content: String,
@@ -212,22 +217,52 @@ pub struct ToolResultMsg {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolErrorKind { Recoverable, InvalidInput, Stale, Permission, External, Fatal }
+pub enum ToolErrorKind {
+    Recoverable,
+    InvalidInput,
+    Stale,
+    Permission,
+    External,
+    Fatal,
+}
 
 impl ToolErrorKind {
     pub fn classify(text: &str) -> Self {
         let lower = text.to_ascii_lowercase();
-        if lower.contains("wiki_read_version_changed") || lower.contains("source_changed") || lower.contains("stale") { Self::Stale }
-        else if lower.contains("invalid") || lower.contains("缺少必填") || lower.contains("不合法") || lower.contains("offset") { Self::InvalidInput }
-        else if lower.contains("未启用") || lower.contains("等待确认") || lower.contains("权限") || lower.contains("permission") { Self::Permission }
-        else if lower.contains("超时") || lower.contains("timeout") || lower.contains("unavailable") || lower.contains("抓取") || lower.contains("connection") { Self::External }
-        else { Self::Fatal }
+        if lower.contains("wiki_read_version_changed")
+            || lower.contains("source_changed")
+            || lower.contains("stale")
+        {
+            Self::Stale
+        } else if lower.contains("invalid")
+            || lower.contains("缺少必填")
+            || lower.contains("不合法")
+            || lower.contains("offset")
+        {
+            Self::InvalidInput
+        } else if lower.contains("未启用")
+            || lower.contains("等待确认")
+            || lower.contains("权限")
+            || lower.contains("permission")
+        {
+            Self::Permission
+        } else if lower.contains("超时")
+            || lower.contains("timeout")
+            || lower.contains("unavailable")
+            || lower.contains("抓取")
+            || lower.contains("connection")
+        {
+            Self::External
+        } else {
+            Self::Fatal
+        }
     }
 }
 
 impl ToolResultMsg {
     pub fn ok(call: &ToolCall, content: String) -> Self {
         Self {
+            exchange_id: None,
             id: call.id.clone(),
             call_name: call.name.clone(),
             content,
@@ -240,6 +275,7 @@ impl ToolResultMsg {
         let text = err.to_string();
         let error_kind = Some(ToolErrorKind::classify(&text));
         Self {
+            exchange_id: None,
             id: call.id.clone(),
             call_name: call.name.clone(),
             content: format!("工具执行失败：{text}"),
@@ -292,8 +328,15 @@ pub trait Tool {
     fn name(&self) -> &'static str;
     fn description(&self) -> &'static str;
     fn parameters_schema(&self) -> Value;
+    fn minimum_result_tokens(&self) -> usize {
+        0
+    }
     fn policy(&self) -> ToolPolicy {
         ToolPolicy::Read
+    }
+    /// Whether results can be replaced by a receipt and fetched again.
+    fn is_readonly(&self) -> bool {
+        self.policy() == ToolPolicy::Read
     }
     /// 延迟加载：不随请求注入完整定义，模型先 enable_tools 再用。
     /// 名单依据 chat_run_events 实测零/低频 + 破坏性/平台专属候选。
@@ -360,9 +403,9 @@ impl ToolRegistry {
             Box::new(GetWikiPageTool),
             Box::new(DailyTokenUsageTool),
             Box::new(SearchKnowledgeBaseTool),
+            Box::new(episodic::SearchConversations),
+            Box::new(episodic::ReadConversationTurns),
             Box::new(memory_tools::SearchMemories),
-            Box::new(memory_tools::ProposeMemory),
-            Box::new(memory_tools::ReviewMemory),
             Box::new(SynthesizeKnowledgeTool),
             Box::new(FetchTweetTool),
             Box::new(FetchPageTool),
@@ -421,6 +464,7 @@ impl ToolRegistry {
                         name: t.name.clone(),
                         description: t.description.clone(),
                         parameters: t.parameters.clone(),
+                        is_readonly: false,
                     }),
             )
             .collect()
@@ -467,6 +511,7 @@ impl ToolRegistry {
                     "skills":{"type":"array","items":{"type":"string"},"description":self.meta_literal("meta_skills", "要启用的技能包 id，至少一个，必须来自上面的名单")}
                 }, "required":["skills"], "additionalProperties":false
             }),
+            is_readonly: false,
         })
     }
 
@@ -814,3 +859,7 @@ pub(crate) use write_tools::store_create_pending;
 mod tests;
 
 mod localization;
+
+mod episodic;
+
+pub(crate) mod result_contract;

@@ -185,7 +185,10 @@ fn initial_setup_waits_for_inflight_work_and_bridge_reinit_does_not_steal_sync_j
     assert_eq!(f.store.analysis_job_stats().unwrap().running, 1);
     assert!(matches!(
         crate::api::trigger_analysis().unwrap(),
-        crate::api::AnalysisTriggerResult::Processed { count: 0 }
+        crate::api::AnalysisTriggerResult::Processed {
+            count: 0,
+            rule_review_changed: false
+        }
     ));
     assert_eq!(f.store.analysis_job_stats().unwrap().running, 1);
     drop(guard);

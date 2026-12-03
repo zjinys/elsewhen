@@ -203,8 +203,8 @@ class SyncSetupController extends ChangeNotifier {
     _changed();
     try {
       state = await _bridge.state();
-    } catch (_) {
-      error = appNotice('l6CouldNotReadDeviceSyncState278eb');
+    } catch (cause) {
+      error = appFailure(cause, key: 'l6CouldNotReadDeviceSyncState278eb');
     } finally {
       busy = false;
       _changed();

@@ -10,6 +10,7 @@ use crate::storage::{
     event_readings::{MAX_OUTPUT_BYTES, ReadingNode, ReadingOutput, ReadingTask},
 };
 use anyhow::{Context, Result, ensure};
+use rusqlite::OptionalExtension;
 use serde_json::json;
 
 const MAX_LEAF_CHARS: usize = 6000;
@@ -59,7 +60,16 @@ fn leaf_messages(
         templates.literal("event_reading_contract")?,
         store.output_language_directive(false)?
     );
-    let input = json!({"event_id":task.event_id,"start":start,"end":end,"total_chars":task.total_chars,"text":text}).to_string();
+    let context: Option<String> = store
+        .connection
+        .query_row(
+            "SELECT todo_context FROM input_records WHERE event_id=?1 AND source='task_result'",
+            [&task.event_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let input = json!({"task_context_user_report_only":context,"event_id":task.event_id,"start":start,"end":end,"total_chars":task.total_chars,"text":text}).to_string();
     Ok(vec![
         ContextMessage::new("system", system),
         ContextMessage::new(

@@ -252,3 +252,39 @@ fn network_proxy_save_load_roundtrip_and_validation() {
     let s = store.network_settings().unwrap();
     assert_eq!(s.proxy_mode, "off");
 }
+
+#[test]
+fn open_repairs_known_checkpoint_drift_after_background_marking() {
+    let path = temporary_database();
+    {
+        let mut connection = rusqlite::Connection::open(&path).unwrap();
+        crate::storage::new_migrations::initialize_test_version(&mut connection, 97).unwrap();
+        connection
+            .execute_batch(
+                "ALTER TABLE knowledge_synthesis_checkpoints DROP COLUMN error;
+                 ALTER TABLE knowledge_synthesis_checkpoints DROP COLUMN attempts;",
+            )
+            .unwrap();
+    }
+    crate::storage::Store::mark_initialized(&path).unwrap();
+    let store = crate::storage::Store::open(&path).unwrap();
+    let has_error: i64 = store
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('knowledge_synthesis_checkpoints') WHERE name='error'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let has_attempts: i64 = store
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('knowledge_synthesis_checkpoints') WHERE name='attempts'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!((has_error, has_attempts), (1, 1));
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}

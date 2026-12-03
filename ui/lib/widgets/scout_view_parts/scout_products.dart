@@ -68,12 +68,7 @@ class _ScoutProductWorkspaceState extends ConsumerState<ScoutProductWorkspace> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final options = [
-                  for (final option in [
-                    'signals',
-                    'growth',
-                    'price',
-                    'all',
-                  ])
+                  for (final option in ['signals', 'growth', 'price', 'all'])
                     ChoiceChip(
                       label: Text(switch (option) {
                         'signals' => context.l10n.scoutWhyNow,
@@ -116,7 +111,11 @@ class _ScoutProductWorkspaceState extends ConsumerState<ScoutProductWorkspace> {
                   Text(
                     '$e'.contains('scout_upgrade_required')
                         ? context.l10n.scoutUpgradeRequired
-                        : context.errorMessage(context.l10n.scoutDiscover, e),
+                        : context.errorMessage(
+                            context.l10n.scoutDiscover,
+                            e,
+                            log: false,
+                          ),
                   ),
                   TextButton(
                     onPressed: () => ref.invalidate(scoutProductPageProvider),
@@ -196,19 +195,18 @@ class _ScoutProductWorkspaceState extends ConsumerState<ScoutProductWorkspace> {
                                                   .more();
                                             } catch (e) {
                                               if (context.mounted) {
-                                                FeedbackToast.of(context)
-                                                    .show(
-                                                      SnackBar(
-                                                        content: Text(
-                                                          context.errorMessage(
-                                                            context
-                                                                .l10n
-                                                                .scoutLoadMore,
-                                                            e,
-                                                          ),
-                                                        ),
+                                                FeedbackToast.of(context).show(
+                                                  SnackBar(
+                                                    content: Text(
+                                                      context.errorMessage(
+                                                        context
+                                                            .l10n
+                                                            .scoutLoadMore,
+                                                        e,
                                                       ),
-                                                    );
+                                                    ),
+                                                  ),
+                                                );
                                               }
                                             }
                                           },
@@ -335,13 +333,41 @@ class _ProductCard extends ConsumerWidget {
                     affiliate['reward_type'] == 'cash' &&
                     affiliate['stale'] == false)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      context.l10n.scoutAffiliateConfirmed,
-                      style: TextStyle(
-                        color: AppTheme.success,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.success.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: AppTheme.success.withValues(alpha: 0.28),
+                          width: 0.5,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.verified_outlined,
+                            size: DesignTokens.iconMicro,
+                            color: AppTheme.success,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              context.l10n.scoutAffiliateConfirmed,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppTheme.success,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -505,6 +531,18 @@ class _ProductCard extends ConsumerWidget {
   }
 }
 
+bool _hasDisplayableAffiliate(Object? value) {
+  if (value is! Map) return false;
+  if (value['status'] == 'confirmed' && value['reward_type'] == 'cash') {
+    return true;
+  }
+  final quote = value['evidence_quote'];
+  final link = Uri.tryParse('${value['program_url'] ?? ''}');
+  final hasLink =
+      link != null && link.scheme == 'https' && link.host.isNotEmpty;
+  return (quote is String && quote.trim().isNotEmpty) || hasLink;
+}
+
 typedef _ProductFact = ({IconData icon, String label, String value});
 
 class _AffiliateDetail extends StatelessWidget {
@@ -512,39 +550,118 @@ class _AffiliateDetail extends StatelessWidget {
   final Object? value;
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final data = value is Map ? value as Map : const {};
     final quote = data['evidence_quote'];
     final link = Uri.tryParse('${data['program_url'] ?? ''}');
     final checked = data['checked_at'];
-    final label = data['stale'] == true
+    final isStale = data['stale'] == true;
+    final isConfirmed =
+        !isStale &&
+        data['status'] == 'confirmed' &&
+        data['reward_type'] == 'cash';
+    final isUnavailable = !isStale && data['status'] == 'unavailable';
+    final label = isStale
         ? context.l10n.scoutAffiliateStale
-        : data['status'] == 'confirmed' && data['reward_type'] == 'cash'
+        : isConfirmed
         ? context.l10n.scoutAffiliateConfirmed
-        : data['status'] == 'unavailable'
+        : isUnavailable
         ? context.l10n.scoutAffiliateUnavailable
         : context.l10n.scoutAffiliateUnknown;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+    final tone = isConfirmed
+        ? AppTheme.success
+        : isStale
+        ? AppTheme.warning
+        : AppTheme.textSecondary;
+    final icon = isConfirmed
+        ? Icons.verified_outlined
+        : isStale
+        ? Icons.history_toggle_off
+        : isUnavailable
+        ? Icons.block_outlined
+        : Icons.help_outline;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface1.withValues(alpha: dark ? 0.65 : 0.9),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isConfirmed || isStale
+              ? tone.withValues(alpha: 0.28)
+              : (dark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : const Color(0xFF1E2638).withValues(alpha: 0.08)),
+          width: 0.5,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Row(
+            children: [
+              Icon(icon, size: DesignTokens.iconMicro, color: tone),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: TypographyTokens.secondary,
+                    fontWeight: FontWeight.w600,
+                    color: tone,
+                  ),
+                ),
+              ),
+            ],
+          ),
           if (quote is String && quote.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: SelectableText(quote),
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(left: 10),
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: tone.withValues(alpha: 0.5),
+                    width: 2,
+                  ),
+                ),
+              ),
+              child: SelectableText(
+                quote,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
             ),
           if (checked is String)
-            Text(
-              context.l10n.scoutAffiliateChecked(_exactTime(checked)),
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                context.l10n.scoutAffiliateChecked(_exactTime(checked)),
+                style: TextStyle(
+                  fontSize: TypographyTokens.micro,
+                  color: AppTheme.textTertiary,
+                ),
+              ),
             ),
           if (link != null && link.scheme == 'https' && link.host.isNotEmpty)
-            TextButton.icon(
-              onPressed: () =>
-                  launchUrl(link, mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.open_in_new, size: 14),
-              label: Text(context.l10n.scoutAffiliateProgram),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton.icon(
+                onPressed: () =>
+                    launchUrl(link, mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: Text(context.l10n.scoutAffiliateProgram),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                ),
+              ),
             ),
         ],
       ),
@@ -642,7 +759,7 @@ Future<void> _showProduct(
   context: context,
   barrierDismissible: true,
   barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-  barrierColor: Colors.black.withValues(alpha: .35),
+  barrierColor: Colors.black.withValues(alpha: .42),
   transitionDuration: Duration(
     milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 220,
   ),
@@ -653,23 +770,31 @@ Future<void> _showProduct(
     ).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
     child: child,
   ),
-  pageBuilder: (ctx, _, secondary) => Align(
-    alignment: Alignment.centerRight,
-    child: SizedBox(
-      width: MediaQuery.sizeOf(ctx).width.clamp(0, 680),
-      height: double.infinity,
-      child: Material(
-        color: AppTheme.surface1,
-        child: SafeArea(
-          child: _ProductDetail(
-            product: product,
-            instance: instance,
-            onClose: () => Navigator.pop(ctx),
+  pageBuilder: (ctx, _, secondary) {
+    final dark = Theme.of(ctx).brightness == Brightness.dark;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        width: MediaQuery.sizeOf(ctx).width.clamp(0, 680),
+        height: double.infinity,
+        decoration: BoxDecoration(
+          color: AppTheme.surface1,
+          border: Border(left: BorderSide(color: AppTheme.boundaryColor)),
+          boxShadow: ShadowTokens.overlay(dark),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: _ProductDetail(
+              product: product,
+              instance: instance,
+              onClose: () => Navigator.pop(ctx),
+            ),
           ),
         ),
       ),
-    ),
-  ),
+    );
+  },
 );
 
 class _ProductDetail extends ConsumerWidget {
@@ -683,232 +808,821 @@ class _ProductDetail extends ConsumerWidget {
   });
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final detail = ref.watch(scoutProductDetailProvider(product.id));
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 10),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          fontSize: 16,
-          color: AppTheme.textPrimary,
-        ),
-      ),
-    );
-    return Column(
-      children: [
-        Row(
-          children: [
-            const Spacer(),
-            IconButton(
-              tooltip: context.l10n.close,
-              onPressed: onClose,
-              icon: const Icon(Icons.close),
+    final facts = _productFacts(context, product);
+    final identity = [
+      product.category,
+      product.maker,
+    ].whereType<String>().toList();
+    final hasKnownPrice = product.payload['price_cents'] is num;
+    final isNewScope =
+        product.reasons.isNotEmpty &&
+        product.reasons.first['kind'] == 'new_scope';
+    final hasNewEvidence =
+        (ref.watch(scoutStudiesProvider).value ?? <Map<String, dynamic>>[]).any(
+          (s) =>
+              s['instance_id'] == instance &&
+              (s['product_id'] == product.id ||
+                  (product.data['aliases'] as List? ?? []).contains(
+                    s['product_id'],
+                  )) &&
+              scoutHasNewEvidence(product, s),
+        );
+    final affiliateValue =
+        detail.value?['affiliate'] ?? product.data['affiliate'];
+    final showAffiliate = _hasDisplayableAffiliate(affiliateValue);
+
+    return ContentFontScope(
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(24, 12, 12, 12),
+            decoration: BoxDecoration(
+              color: AppTheme.surface1,
+              border: Border(bottom: DesignTokens.hairlineSide(dark)),
             ),
-          ],
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            children: [
-              ScoutSourceBadge(sourceId: product.source),
-              const SizedBox(height: 16),
-              Text(
-                product.title,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
+            child: Row(
+              children: [
+                Expanded(child: ScoutSourceBadge(sourceId: product.source)),
+                IconButton(
+                  tooltip: context.l10n.close,
+                  onPressed: onClose,
+                  icon: const Icon(Icons.close, size: 20),
                 ),
-              ),
-              if (product.description != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: SelectableText(product.description!),
-                ),
-              if (product.description == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    context.l10n.scoutPurposeMissing,
-                    style: TextStyle(color: AppTheme.textSecondary),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+              children: [
+                SelectableText(
+                  product.title,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                    letterSpacing: -0.3,
+                    color: AppTheme.textPrimary,
                   ),
                 ),
-              if ([
-                product.category,
-                product.maker,
-              ].whereType<String>().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    [
-                      product.category,
-                      product.maker,
-                    ].whereType<String>().join(' · '),
-                    style: TextStyle(color: AppTheme.textSecondary),
-                  ),
-                ),
-              if (_productFacts(context, product).isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    _productFacts(
-                      context,
-                      product,
-                    ).map((f) => '${f.label}: ${f.value}').join(' · '),
-                  ),
-                ),
-              if ((ref.watch(scoutStudiesProvider).value ??
-                      <Map<String, dynamic>>[])
-                  .any(
-                    (s) =>
-                        s['instance_id'] == instance &&
-                        (s['product_id'] == product.id ||
-                            (product.data['aliases'] as List? ?? []).contains(
-                              s['product_id'],
-                            )) &&
-                        scoutHasNewEvidence(product, s),
-                  ))
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    context.l10n.scoutResearchSourceChanged,
-                    style: TextStyle(color: AppTheme.warning),
-                  ),
-                ),
-              heading(context.l10n.scoutWhyNow),
-              if (product.source.startsWith('producthunt'))
-                _AffiliateDetail(
-                  value:
-                      detail.value?['affiliate'] ?? product.data['affiliate'],
-                ),
-              Text(_lead(context, product)),
-              heading(context.l10n.scoutKnownPrice),
-              Text(_price(context, product)),
-              heading(context.l10n.scoutEvidenceGaps),
-              Text(context.l10n.scoutGapsHelp),
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                onPressed: () => _editResearch(context, ref, product, instance),
-                icon: const Icon(Icons.science_outlined),
-                label: Text(context.l10n.scoutStudy),
-              ),
-              if (product.link != null)
-                TextButton.icon(
-                  onPressed: () => launchUrl(
-                    Uri.parse(product.link!),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                  icon: const Icon(Icons.open_in_new),
-                  label: Text(context.l10n.scoutOpenSource),
-                ),
-              heading(context.l10n.scoutWindow),
-              for (final t in product.trends)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${t['days']}d · ${_trendNumbers(context, product, t)}',
-                        style: TextStyle(color: AppTheme.textPrimary),
-                      ),
-                      Text(
-                        '${_exactTime('${t['from_at']}')} – ${_exactTime('${t['to_at']}')} · ${context.l10n.scoutCoverage} ${t['samples']}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
+                if (identity.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.person_outline,
+                          size: DesignTokens.iconMicro,
+                          color: AppTheme.textTertiary,
                         ),
-                      ),
-                      if (t['series'] is List &&
-                          (t['series'] as List).length > 1)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: SizedBox(
-                            height: 60,
-                            width: double.infinity,
-                            child: CustomPaint(
-                              painter: _ScoutTrendPainter(
-                                (t['series'] as List)
-                                    .whereType<Map>()
-                                    .where((p) => p['value'] is num)
-                                    .map(
-                                      (p) => (
-                                        DateTime.parse('${p['at']}')
-                                            .millisecondsSinceEpoch
-                                            .toDouble(),
-                                        (p['value'] as num).toDouble(),
-                                      ),
-                                    )
-                                    .toList(),
-                                AppTheme.accentPrimary,
-                              ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            identity.join(' · '),
+                            style: TextStyle(
+                              fontSize: TypographyTokens.secondary,
+                              color: AppTheme.textSecondary,
                             ),
                           ),
                         ),
-                      if (t['complete'] != true)
-                        Text(
-                          context.l10n.scoutHistoryIncomplete,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.warning,
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                if (product.description != null)
+                  TranslatableText(
+                    product.description!,
+                    style: TextStyle(
+                      fontSize: TypographyTokens.reading,
+                      height: 1.6,
+                      color: AppTheme.textPrimary.withValues(alpha: 0.92),
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surface2,
+                      borderRadius: BorderRadius.circular(10),
+                      border: DesignTokens.hairlineBorder(dark),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: DesignTokens.iconMicro,
+                          color: AppTheme.textTertiary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            context.l10n.scoutPurposeMissing,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                            ),
                           ),
                         ),
+                      ],
+                    ),
+                  ),
+                if (facts.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final fact in facts)
+                        _DetailFactChip(fact: fact, dark: dark),
+                    ],
+                  ),
+                ],
+                if (hasNewEvidence) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.warning.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: AppTheme.warning.withValues(alpha: 0.30),
+                        width: 0.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.update_outlined,
+                          size: DesignTokens.iconMicro,
+                          color: AppTheme.warning,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            context.l10n.scoutResearchSourceChanged,
+                            style: TextStyle(
+                              fontSize: TypographyTokens.secondary,
+                              color: AppTheme.warning,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () =>
+                          _editResearch(context, ref, product, instance),
+                      icon: const Icon(Icons.science_outlined, size: 18),
+                      label: Text(context.l10n.scoutStudy),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 10,
+                        ),
+                      ),
+                    ),
+                    if (product.link != null)
+                      OutlinedButton.icon(
+                        onPressed: () => launchUrl(
+                          Uri.parse(product.link!),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: Text(context.l10n.scoutOpenSource),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                _DetailSectionCard(
+                  dark: dark,
+                  icon: Icons.insights_outlined,
+                  iconColor: AppTheme.accentPrimary,
+                  title: context.l10n.scoutWhyNow,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface1.withValues(
+                            alpha: dark ? 0.65 : 0.9,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                          border: DesignTokens.hairlineBorder(dark),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Icon(
+                                isNewScope
+                                    ? Icons.add_circle_outline
+                                    : Icons.trending_up,
+                                size: DesignTokens.iconMicro,
+                                color: AppTheme.accentPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _lead(context, product),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  height: 1.5,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (showAffiliate) ...[
+                        const SizedBox(height: 10),
+                        _AffiliateDetail(value: affiliateValue),
+                      ],
                     ],
                   ),
                 ),
-              heading(context.l10n.scoutHistory),
-              detail.when(
-                loading: () => const LinearProgressIndicator(),
-                error: (e, _) => Text(context.l10n.scoutHistoryOffline),
-                data: (data) => Column(
-                  children: [
-                    if (data['stale'] == true) Text(context.l10n.scoutStale),
-                    for (final o
-                        in (data['history'] as List? ?? []).whereType<Map>())
-                      ExpansionTile(
-                        title: Text(_exactTime('${o['taken_at']}')),
-                        children: [
-                          SelectableText(
-                            const JsonEncoder.withIndent('  ')
-                                .convert(o['payload']),
-                          ),
-                        ],
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final priceCard = _DetailSectionCard(
+                      dark: dark,
+                      icon: Icons.sell_outlined,
+                      iconColor: hasKnownPrice
+                          ? AppTheme.accentPrimary
+                          : AppTheme.textTertiary,
+                      title: context.l10n.scoutKnownPrice,
+                      titleStyle: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary,
                       ),
-                    if (data['next'] != null)
-                      TextButton(
-                        onPressed: () async {
-                          try {
-                            await ref
-                                .read(
-                                  scoutProductDetailProvider(product.id)
-                                      .notifier,
-                                )
-                                .more();
-                          } catch (e) {
-                            if (context.mounted) {
-                              FeedbackToast.of(context).show(
-                                SnackBar(
-                                  content: Text(
-                                    context.errorMessage(
-                                      context.l10n.scoutLoadMore,
-                                      e,
+                      child: Text(
+                        _price(context, product),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          fontWeight: hasKnownPrice
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: hasKnownPrice
+                              ? AppTheme.textPrimary
+                              : AppTheme.textSecondary,
+                        ),
+                      ),
+                    );
+                    final gapsCard = _DetailSectionCard(
+                      dark: dark,
+                      icon: Icons.rule_outlined,
+                      iconColor: AppTheme.warning,
+                      title: context.l10n.scoutEvidenceGaps,
+                      titleStyle: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textSecondary,
+                      ),
+                      child: Text(
+                        context.l10n.scoutGapsHelp,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    );
+                    if (constraints.maxWidth >= 460) {
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: priceCard),
+                            const SizedBox(width: 12),
+                            Expanded(child: gapsCard),
+                          ],
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: [
+                        priceCard,
+                        const SizedBox(height: 12),
+                        gapsCard,
+                      ],
+                    );
+                  },
+                ),
+                if (product.trends.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _DetailSectionCard(
+                    dark: dark,
+                    icon: Icons.show_chart,
+                    iconColor: AppTheme.accentPrimary,
+                    title: context.l10n.scoutWindow,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (i, t) in product.trends.indexed) ...[
+                          if (i > 0) ...[
+                            const SizedBox(height: 14),
+                            Divider(
+                              height: 1,
+                              thickness: 0.5,
+                              color: dark
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : const Color(0xFF1E2638)
+                                        .withValues(alpha: 0.06),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${t['days']}d · ${_trendNumbers(context, product, t)}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (t['complete'] != true)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.warning.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    context.l10n.scoutHistoryIncomplete,
+                                    style: TextStyle(
+                                      fontSize: TypographyTokens.micro,
+                                      color: AppTheme.warning,
                                     ),
                                   ),
                                 ),
-                              );
-                            }
-                          }
-                        },
-                        child: Text(context.l10n.scoutLoadMore),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${_exactTime('${t['from_at']}')} – ${_exactTime('${t['to_at']}')} · ${context.l10n.scoutCoverage} ${t['samples']}',
+                            style: TextStyle(
+                              fontSize: TypographyTokens.micro,
+                              color: AppTheme.textTertiary,
+                            ),
+                          ),
+                          if (t['series'] is List &&
+                              (t['series'] as List).length > 1)
+                            Container(
+                              margin: const EdgeInsets.only(top: 10),
+                              padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surface1.withValues(
+                                  alpha: dark ? 0.65 : 0.9,
+                                ),
+                                borderRadius: BorderRadius.circular(8),
+                                border: DesignTokens.hairlineBorder(dark),
+                              ),
+                              child: SizedBox(
+                                height: 68,
+                                width: double.infinity,
+                                child: CustomPaint(
+                                  painter: _ScoutTrendPainter(
+                                    (t['series'] as List)
+                                        .whereType<Map>()
+                                        .where((p) => p['value'] is num)
+                                        .map(
+                                          (p) => (
+                                            DateTime.parse('${p['at']}')
+                                                .millisecondsSinceEpoch
+                                                .toDouble(),
+                                            (p['value'] as num).toDouble(),
+                                          ),
+                                        )
+                                        .toList(),
+                                    AppTheme.accentPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.history,
+                      size: 16,
+                      color: AppTheme.textSecondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      context.l10n.scoutHistory,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: TypographyTokens.body,
+                        color: AppTheme.textPrimary,
                       ),
+                    ),
+                    if (detail.value?['history'] is List &&
+                        (detail.value!['history'] as List).isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppTheme.surface3,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          '${(detail.value!['history'] as List).length}',
+                          style: TextStyle(
+                            fontSize: TypographyTokens.micro,
+                            fontWeight: FontWeight.w600,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
+                ),
+                const SizedBox(height: 10),
+                detail.when(
+                  loading: () => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: LinearProgressIndicator(),
+                  ),
+                  error: (e, _) => Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: DesignTokens.cardDecoration(
+                      dark,
+                      surface: AppTheme.surface2,
+                    ),
+                    child: Text(
+                      context.l10n.scoutHistoryOffline,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  data: (data) {
+                    final rows = (data['history'] as List? ?? [])
+                        .whereType<Map>()
+                        .toList();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (data['stale'] == true)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Text(
+                              context.l10n.scoutStale,
+                              style: TextStyle(
+                                fontSize: TypographyTokens.secondary,
+                                color: AppTheme.warning,
+                              ),
+                            ),
+                          ),
+                        if (rows.isEmpty)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppTheme.surface2,
+                              borderRadius: BorderRadius.circular(12),
+                              border: DesignTokens.hairlineBorder(dark),
+                            ),
+                            child: Text(
+                              context.l10n.scoutNoHistory,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          )
+                        else
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: ShadowTokens.level1(dark),
+                            ),
+                            child: Material(
+                              color: AppTheme.surface2,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: DesignTokens.hairlineSide(dark),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Theme(
+                                data: Theme.of(context)
+                                    .copyWith(dividerColor: Colors.transparent),
+                                child: Column(
+                                  children: [
+                                    for (final (i, o) in rows.indexed) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          thickness: 0.5,
+                                          color: dark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.06,
+                                                )
+                                              : const Color(0xFF1E2638)
+                                                    .withValues(alpha: 0.06),
+                                        ),
+                                      _HistorySnapshotTile(
+                                        snapshot: o,
+                                        isLatest: i == 0,
+                                        dark: dark,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (data['next'] != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Center(
+                              child: TextButton(
+                                onPressed: () async {
+                                  try {
+                                    await ref
+                                        .read(
+                                          scoutProductDetailProvider(product.id)
+                                              .notifier,
+                                        )
+                                        .more();
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      FeedbackToast.of(context).show(
+                                        SnackBar(
+                                          content: Text(
+                                            context.errorMessage(
+                                              context.l10n.scoutLoadMore,
+                                              e,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                                child: Text(context.l10n.scoutLoadMore),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailSectionCard extends StatelessWidget {
+  final bool dark;
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final TextStyle? titleStyle;
+  final Widget child;
+  const _DetailSectionCard({
+    required this.dark,
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.titleStyle,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: DesignTokens.cardDecoration(dark, surface: AppTheme.surface2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: iconColor),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  title,
+                  style:
+                      titleStyle ??
+                      TextStyle(
+                        fontSize: TypographyTokens.body,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary,
+                      ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailFactChip extends StatelessWidget {
+  final _ProductFact fact;
+  final bool dark;
+  const _DetailFactChip({required this.fact, required this.dark});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2,
+        borderRadius: BorderRadius.circular(8),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            fact.icon,
+            size: DesignTokens.iconMicro,
+            color: AppTheme.accentPrimary,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              fact.label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: TypographyTokens.micro,
+                color: AppTheme.textTertiary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              fact.value,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistorySnapshotTile extends StatelessWidget {
+  final Map snapshot;
+  final bool isLatest;
+  final bool dark;
+  const _HistorySnapshotTile({
+    required this.snapshot,
+    required this.isLatest,
+    required this.dark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final payload = snapshot['payload'];
+    final summary = payload is Map
+        ? payload.entries
+              .where(
+                (e) =>
+                    e.value is num &&
+                    const {
+                      'rank',
+                      'rating',
+                      'ratings_average',
+                      'rating_count',
+                      'ratings_count',
+                      'stargazers_count',
+                      'forks_count',
+                      'price_cents',
+                    }.contains('${e.key}'),
+              )
+              .take(4)
+              .map((e) {
+                final k = '${e.key}';
+                final v = k == 'price_cents' && e.value is num
+                    ? '${payload['currency_code'] ?? ''} ${((e.value as num) / 100).toStringAsFixed(2)}'
+                          .trim()
+                    : '${e.value}';
+                return '${_fieldLabel(context, k)} $v';
+              })
+              .join(' · ')
+        : '';
+    return ListTileTheme.merge(
+      minLeadingWidth: 12,
+      horizontalTitleGap: 10,
+      child: ExpansionTile(
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        leading: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isLatest
+                  ? AppTheme.accentPrimary
+                  : AppTheme.textTertiary.withValues(alpha: 0.6),
+            ),
+          ),
         ),
-      ],
+        title: Text(
+          _exactTime('${snapshot['taken_at']}'),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: isLatest ? FontWeight.w600 : FontWeight.w500,
+            color: AppTheme.textPrimary,
+          ),
+        ),
+        subtitle: summary.isNotEmpty
+            ? Text(
+                summary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: TypographyTokens.micro,
+                  color: AppTheme.textTertiary,
+                ),
+              )
+            : null,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.surface1.withValues(alpha: dark ? 0.75 : 0.95),
+              borderRadius: BorderRadius.circular(8),
+              border: DesignTokens.hairlineBorder(dark),
+            ),
+            child: SelectableText(
+              const JsonEncoder.withIndent('  ').convert(payload),
+              style: TextStyle(
+                fontSize: TypographyTokens.secondary,
+                height: 1.5,
+                fontFamily: 'monospace',
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -923,25 +1637,43 @@ class _ScoutTrendPainter extends CustomPainter {
     final start = values.first.$1, end = values.last.$1;
     final min = values.map((v) => v.$2).reduce((a, b) => a < b ? a : b),
         max = values.map((v) => v.$2).reduce((a, b) => a > b ? a : b);
-    final path = Path();
-    for (final (i, v) in values.indexed) {
+    final points = <Offset>[];
+    for (final v in values) {
       final x = (v.$1 - start) / (end == start ? 1 : end - start) * size.width;
       final y = max == min
           ? size.height / 2
-          : size.height - (v.$2 - min) / (max - min) * (size.height - 8) - 4;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+          : size.height - (v.$2 - min) / (max - min) * (size.height - 10) - 5;
+      points.add(Offset(x, y));
     }
+    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      linePath.lineTo(p.dx, p.dy);
+    }
+    final fillPath = Path.from(linePath)
+      ..lineTo(points.last.dx, size.height)
+      ..lineTo(points.first.dx, size.height)
+      ..close();
     canvas.drawPath(
-      path,
+      fillPath,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0.24), color.withValues(alpha: 0.0)],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+    );
+    canvas.drawPath(
+      linePath,
       Paint()
         ..color = color
         ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke,
     );
+    final dotPaint = Paint()..color = color;
+    canvas.drawCircle(points.first, 2.5, dotPaint);
+    canvas.drawCircle(points.last, 3, dotPaint);
   }
 
   @override

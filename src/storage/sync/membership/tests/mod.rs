@@ -2,7 +2,6 @@ use super::*;
 use crate::sync::{
     crypto::{self, ContentKey, EncryptedEnvelope, EnvelopeHeader},
     engine,
-    membership::ProcessingYieldProof,
     pairing::{PairingInvitation, PendingJoin},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -104,31 +103,6 @@ pub(super) fn enroll(a: &Db, b: &Db) -> (ApprovedPair, ApprovedPair, SignedRoste
     (approved, joining, roster)
 }
 
-// ---------- P4d processor handoff defense lines ----------
-
-fn handoff_fixture() -> (Db, Db) {
-    let a = Db::owner();
-    let b = Db::new("b");
-    enroll(&a, &b);
-    (a, b)
-}
-
-pub(super) fn signed_handoff_roster(
-    a: &Db,
-    proof: ProcessingYieldProof,
-    target_revision: u64,
-) -> SignedRoster {
-    let mut roster = a.store.current_signed_roster().unwrap().unwrap().roster;
-    roster.revision = target_revision;
-    roster.processor_device_id = proof.to_device_id.clone();
-    roster.handoff = Some(proof);
-    SignedRoster::sign(roster, &a.signer).unwrap()
-}
-
-pub(super) fn processor_of(store: &Store) -> String {
-    store.sync_identity().unwrap().unwrap().processor_device_id
-}
-
 // ---------------------------------------------------------------------------
 // owner 改设备显示名：vault + 签名 roster + 锚三处原子更新。
 // ---------------------------------------------------------------------------
@@ -177,7 +151,7 @@ pub(super) fn owner_with_vault() -> Db {
     }
 }
 
-mod handoff;
+mod owner_processing;
 
 mod enrollment_security;
 

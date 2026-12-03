@@ -33,6 +33,8 @@ impl Store {
             *pair_anchor == current.roster.anchor()?,
             "sync_pairing_authority_changed"
         );
+        let historical:bool=self.connection.query_row("SELECT EXISTS(SELECT 1 FROM sync_member_keys WHERE device_id=?1 OR stream_id=?2 OR signing_key=?3)",params![pair.peer.device_id,pair.peer.stream_id,pair.peer.signing_key.as_slice()],|r|r.get(0))?;
+        ensure!(!historical, "sync_membership_identity_already_known");
         ensure!(
             !current
                 .roster
@@ -46,6 +48,7 @@ impl Store {
             .revision
             .checked_add(1)
             .context("sync_membership_revision_exhausted")?;
+        roster.members.retain(|member| member.active);
         roster.members.push(RosterMember {
             device: pair.peer.clone(),
             active: true,
@@ -80,18 +83,20 @@ impl Store {
             "sync_membership_owner_required"
         );
         ensure!(
-            device != current.roster.owner.device_id
-                && device != current.roster.processor_device_id,
-            "sync_membership_handoff_required"
+            device != current.roster.owner.device_id,
+            "sync_membership_owner_cannot_be_revoked"
         );
         let mut roster = current.roster;
-        let member = roster
+        ensure!(
+            roster
+                .members
+                .iter()
+                .any(|member| member.device.device_id == device),
+            "sync_membership_member_missing"
+        );
+        roster
             .members
-            .iter_mut()
-            .find(|m| m.device.device_id == device)
-            .context("sync_membership_member_missing")?;
-        ensure!(member.active, "sync_membership_already_revoked");
-        member.active = false;
+            .retain(|member| member.active && member.device.device_id != device);
         roster.revision = roster
             .revision
             .checked_add(1)
@@ -122,74 +127,6 @@ impl Store {
              (SELECT id FROM sync_snapshot_exports WHERE recipient_device_id=?1)",
             [device],
         )?;
-        if let Some(tx) = tx {
-            tx.commit()?;
-        }
-        Ok(signed)
-    }
-
-    /// Owner-side handoff approval: verify the old processor's signed yield
-    /// proof against the live roster and issue the successor roster. The proof
-    /// never grants anything by itself; only the owner signature broadcasts it.
-    pub(crate) fn approve_processor_handoff(
-        &self,
-        proof: &crate::sync::membership::ProcessingYieldProof,
-        owner: &DeviceIdentity,
-    ) -> Result<SignedRoster> {
-        let tx = self.begin_write_transaction()?;
-        proof.validate()?;
-        let current = self
-            .current_signed_roster()?
-            .context("sync_authority_not_ready")?;
-        ensure!(
-            current.roster.owner.signing_key == owner.public_key(),
-            "sync_membership_owner_required"
-        );
-        ensure!(
-            proof.dataset_id == current.roster.dataset_id,
-            "sync_handoff_dataset_mismatch"
-        );
-        ensure!(
-            proof.roster_revision
-                == current
-                    .roster
-                    .revision
-                    .checked_add(1)
-                    .context("sync_membership_revision_exhausted")?,
-            "sync_handoff_revision_mismatch"
-        );
-        ensure!(
-            proof.from_device_id == current.roster.processor_device_id,
-            "sync_handoff_source_mismatch"
-        );
-        // The proof must verify under the old processor's registered member key.
-        let old_processor = current
-            .roster
-            .members
-            .iter()
-            .find(|m| m.active && m.device.device_id == current.roster.processor_device_id)
-            .context("sync_handoff_old_processor_inactive")?;
-        proof.verify(&old_processor.device.signing_key)?;
-        ensure!(
-            current
-                .roster
-                .members
-                .iter()
-                .any(|m| m.active && m.device.device_id == proof.to_device_id),
-            "sync_handoff_target_missing"
-        );
-        let mut roster = current.roster;
-        roster.revision = proof.roster_revision;
-        let language = self.knowledge_language_policy()?;
-        self.require_language_processor_capability(
-            &proof.to_device_id,
-            &language.output_locale,
-            language.policy_version,
-        )?;
-        roster.processor_device_id = proof.to_device_id.clone();
-        roster.handoff = Some(proof.clone());
-        let signed = SignedRoster::sign(roster, owner)?;
-        self.apply_signed_roster(&signed.encode()?)?;
         if let Some(tx) = tx {
             tx.commit()?;
         }
@@ -263,5 +200,60 @@ impl Store {
         )?;
         ensure!(known, "sync_snapshot_member_needs_authority");
         Ok(true)
+    }
+}
+
+impl Store {
+    /// Historical proof can register a source identity, never activate it.
+    pub(crate) fn import_snapshot_source_proof(
+        &self,
+        device: &str,
+        stream: &str,
+        proof: Option<&str>,
+    ) -> Result<()> {
+        let existing: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT stream_id FROM sync_member_keys WHERE device_id=?1",
+                [device],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(existing) = existing {
+            ensure!(existing == stream, "sync_snapshot_origin_identity_invalid");
+            return Ok(());
+        }
+        let proof = proof.context("sync_snapshot_member_needs_authority")?;
+        // An origin certificate can precede the current pairing anchor; its
+        // owner signature and dataset are checked independently of freshness.
+        let mut anchor = self.sync_pinned_authority()?;
+        let historical: SignedRoster = serde_json::from_str(proof)?;
+        anchor.revision = historical.roster.revision;
+        anchor.digest = historical.roster.digest()?;
+        let signed = SignedRoster::decode(proof.as_bytes(), &anchor)?;
+        let member = signed
+            .roster
+            .members
+            .iter()
+            .find(|m| m.device.device_id == device && m.device.stream_id == stream)
+            .context("sync_snapshot_origin_identity_invalid")?;
+        let current = self
+            .current_signed_roster()?
+            .context("sync_authority_not_ready")?;
+        ensure!(
+            signed.roster.revision <= current.roster.revision,
+            "sync_snapshot_source_proof_from_future"
+        );
+        ensure!(
+            !current
+                .roster
+                .members
+                .iter()
+                .any(|m| m.device.device_id == device || m.device.stream_id == stream),
+            "sync_snapshot_origin_identity_invalid"
+        );
+        self.connection.execute("INSERT INTO sync_member_keys(device_id,stream_id,signing_key,active,source_proof) VALUES(?1,?2,?3,0,?4)",params![device,stream,member.device.signing_key.as_slice(),proof.as_bytes()])?;
+        self.connection.execute("INSERT INTO sync_members(device_id,stream_id,active) VALUES(?1,?2,0) ON CONFLICT(stream_id) DO NOTHING",params![device,stream])?;
+        Ok(())
     }
 }

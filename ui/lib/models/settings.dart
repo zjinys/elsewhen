@@ -41,31 +41,6 @@ class AiProviderSettings {
   }
 }
 
-/// Memory strategy settings
-class MemorySettings {
-  final String strategyType;
-  final int? maxMessages;
-  final int? maxTokens;
-
-  const MemorySettings({
-    required this.strategyType,
-    this.maxMessages,
-    this.maxTokens,
-  });
-
-  MemorySettings copyWith({
-    String? strategyType,
-    int? maxMessages,
-    int? maxTokens,
-  }) {
-    return MemorySettings(
-      strategyType: strategyType ?? this.strategyType,
-      maxMessages: maxMessages ?? this.maxMessages,
-      maxTokens: maxTokens ?? this.maxTokens,
-    );
-  }
-}
-
 /// Storage adapter settings
 class StorageSettings {
   final String adapterType;
@@ -84,6 +59,7 @@ class StorageSettings {
 /// Application theme settings
 enum AppThemeMode {
   light,
+  softDark,
   dark,
   system;
 
@@ -91,6 +67,8 @@ enum AppThemeMode {
     switch (this) {
       case AppThemeMode.light:
         return AppLocalizationsZh().lightTheme;
+      case AppThemeMode.softDark:
+        return AppLocalizationsZh().softDarkTheme;
       case AppThemeMode.dark:
         return AppLocalizationsZh().darkTheme;
       case AppThemeMode.system:
@@ -99,7 +77,7 @@ enum AppThemeMode {
   }
 }
 
-/// 主题预设（flex_color_scheme 色卡）：决定配色观感，与深浅模式正交
+/// 主题预设：决定配色观感，与深浅模式正交
 enum AppThemePreset {
   amber('amber'),
   indigo('indigo'),
@@ -194,7 +172,6 @@ final class AppFonts {
 /// Complete application settings
 class AppSettings {
   final AiProviderSettings aiProvider;
-  final MemorySettings memory;
   final StorageSettings storage;
   final AppThemeMode themeMode;
   final AppThemePreset themePreset;
@@ -240,7 +217,6 @@ class AppSettings {
 
   const AppSettings({
     required this.aiProvider,
-    required this.memory,
     required this.storage,
     this.themeMode = AppThemeMode.system,
     this.themePreset = AppThemePreset.indigo,
@@ -254,7 +230,6 @@ class AppSettings {
 
   AppSettings copyWith({
     AiProviderSettings? aiProvider,
-    MemorySettings? memory,
     StorageSettings? storage,
     AppThemeMode? themeMode,
     AppThemePreset? themePreset,
@@ -264,7 +239,6 @@ class AppSettings {
   }) {
     return AppSettings(
       aiProvider: aiProvider ?? this.aiProvider,
-      memory: memory ?? this.memory,
       storage: storage ?? this.storage,
       themeMode: themeMode ?? this.themeMode,
       themePreset: themePreset ?? this.themePreset,
@@ -288,7 +262,6 @@ class AppSettings {
   }) {
     return AppSettings(
       aiProvider: aiProvider,
-      memory: memory,
       storage: storage,
       themeMode: themeMode,
       themePreset: themePreset,
@@ -320,7 +293,6 @@ class AppSettings {
         apiKey: '',
         temperature: 0.7,
       ),
-      memory: const MemorySettings(strategyType: 'simple', maxMessages: 20),
       storage: const StorageSettings(adapterType: 'sqlite'),
       themeMode: AppThemeMode.system,
       themePreset: AppThemePreset.indigo,

@@ -22,6 +22,14 @@ pub(crate) fn insert_raw_event_on(
 
 impl Store {
     pub fn insert_event(&self, event: NewEvent<'_>) -> Result<String> {
+        self.insert_event_with_input(event, None)
+    }
+
+    pub(crate) fn insert_event_with_input(
+        &self,
+        event: NewEvent<'_>,
+        record_id: Option<&str>,
+    ) -> Result<String> {
         let id = Uuid::new_v4().to_string();
         let now_at = chrono::Utc::now();
         let now = now_at.to_rfc3339();
@@ -78,7 +86,10 @@ impl Store {
         if let Some(input_id) = input_id {
             self.connection.execute("INSERT INTO chat_input_effects(input_message_id,event_id,created_at) VALUES(?1,?2,?3)", params![input_id,id,now])?;
         }
-        self.sync_record_capture(&id, None)?;
+        if let Some(record_id) = record_id {
+            self.connection.execute("UPDATE input_records SET event_id=?2,route_status='routed',updated_at=?3 WHERE id=?1", params![record_id,id,now])?;
+        }
+        self.sync_record_capture(&id, record_id)?;
         if let Some(transaction) = transaction {
             transaction.commit()?;
         }

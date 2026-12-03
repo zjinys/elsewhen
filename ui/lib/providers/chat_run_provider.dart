@@ -2,6 +2,7 @@ import '../l10n/notice_messages.dart';
 import '../l10n/app_localizations.dart';
 
 import 'dart:async';
+import 'chat_background_tasks_provider.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -510,6 +511,7 @@ final chatRunControllerProvider = Provider.autoDispose
         repository,
         id,
         onTerminal: () {
+          ref.invalidate(chatBackgroundTasksProvider);
           ref.invalidate(messagesProvider);
           ref.invalidate(wikiChatMessagesProvider(id));
           ref.invalidate(goalChatMessagesProvider(id));

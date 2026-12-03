@@ -8,6 +8,7 @@ import '../providers/wiki_provider.dart';
 import '../theme/app_theme.dart';
 import '../l10n/localization.dart';
 import 'app_error_notice.dart';
+import 'task_results_dialog.dart';
 
 import '../theme/design_tokens.dart';
 part 'todo_view_parts/todo_item.dart';
@@ -27,6 +28,7 @@ class _TodoListViewState extends ConsumerState<TodoListView> {
   final _inputController = TextEditingController();
   final _noteController = TextEditingController();
   bool _saving = false;
+  bool _history = false;
 
   @override
   void dispose() {
@@ -94,113 +96,160 @@ class _TodoListViewState extends ConsumerState<TodoListView> {
     final todosAsync = ref.watch(todosProvider);
     return Column(
       children: [
-        // 新建输入
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppTheme.space3,
-            AppTheme.space2,
-            AppTheme.space3,
-            AppTheme.space1,
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _history = !_history),
+            icon: Icon(_history ? Icons.checklist : Icons.history),
+            label: Text(
+              _history ? context.l10n.taskCurrent : context.l10n.taskHistory,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: _inputController,
-                enabled: !_saving,
-                onSubmitted: (_) => _add(),
-                decoration: InputDecoration(
-                  hintText: context.l10n.todoInputHint,
-                  hintStyle: TextStyle(
-                    fontSize: TypographyTokens.secondary,
-                    color: AppTheme.textTertiary,
-                  ),
-                  prefixIcon: const Icon(Icons.add_task, size: 16),
-                  prefixIconConstraints: const BoxConstraints(
-                    minWidth: 32,
-                    minHeight: 32,
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  filled: true,
-                  fillColor: AppTheme.surface2,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                    borderSide: BorderSide(color: AppTheme.surface3),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                    borderSide: BorderSide(color: AppTheme.surface3),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-                    borderSide: BorderSide(
-                      color: AppTheme.accentPrimary,
-                      width: 1.5,
+        ),
+        if (!_history)
+          // 新建输入
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.space3,
+              AppTheme.space2,
+              AppTheme.space3,
+              AppTheme.space1,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _inputController,
+                  enabled: !_saving,
+                  onSubmitted: (_) => _add(),
+                  decoration: InputDecoration(
+                    hintText: context.l10n.todoInputHint,
+                    hintStyle: TextStyle(
+                      fontSize: TypographyTokens.secondary,
+                      color: AppTheme.textTertiary,
+                    ),
+                    prefixIcon: const Icon(Icons.add_task, size: 16),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 32,
+                      minHeight: 32,
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    filled: true,
+                    fillColor: AppTheme.surface2,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                        AppTheme.radiusMedium,
+                      ),
+                      borderSide: BorderSide(color: AppTheme.surface3),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                        AppTheme.radiusMedium,
+                      ),
+                      borderSide: BorderSide(color: AppTheme.surface3),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                        AppTheme.radiusMedium,
+                      ),
+                      borderSide: BorderSide(
+                        color: AppTheme.accentPrimary,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppTheme.space1),
-              TextField(
-                controller: _noteController,
-                enabled: !_saving,
-                decoration: InputDecoration(
-                  hintText: context.l10n.todoNoteHint,
-                  hintStyle: TextStyle(
-                    fontSize: TypographyTokens.secondary,
-                    color: AppTheme.textTertiary,
-                  ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  filled: true,
-                  fillColor: AppTheme.surface1,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    borderSide: BorderSide(color: AppTheme.surface3),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
-                    borderSide: BorderSide(color: AppTheme.surface3),
+                const SizedBox(height: AppTheme.space1),
+                TextField(
+                  controller: _noteController,
+                  enabled: !_saving,
+                  decoration: InputDecoration(
+                    hintText: context.l10n.todoNoteHint,
+                    hintStyle: TextStyle(
+                      fontSize: TypographyTokens.secondary,
+                      color: AppTheme.textTertiary,
+                    ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    filled: true,
+                    fillColor: AppTheme.surface1,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      borderSide: BorderSide(color: AppTheme.surface3),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+                      borderSide: BorderSide(color: AppTheme.surface3),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: todosAsync.when(
-            data: (todos) {
-              if (todos.isEmpty) {
-                return _EmptyHint(
-                  icon: Icons.fact_check_outlined,
-                  message: context.l10n.todoEmptyHelp,
-                );
-              }
-              final open = todos.where((t) => !t.isDone).toList()
-                ..sort((a, b) => a.priorityRank.compareTo(b.priorityRank));
-              final done = todos.where((t) => t.isDone).toList();
-              return ListView(
-                padding: const EdgeInsets.symmetric(vertical: AppTheme.space1),
-                children: [
-                  if (open.isNotEmpty)
-                    _buildGroup(context.l10n.todoOpenGroup(open.length), open),
-                  if (done.isNotEmpty)
-                    _buildGroup(context.l10n.todoDoneGroup(done.length), done),
-                ],
-              );
-            },
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, stack) => Center(
-              child: Text(
-                context.l10n.loadFailed,
-                style: TextStyle(color: AppTheme.textSecondary),
-              ),
+              ],
             ),
           ),
+        Expanded(
+          child: _history
+              ? ref
+                    .watch(taskDiscussionHistoryProvider)
+                    .when(
+                      data: (pages) => ListView(
+                        children: [
+                          for (final page in pages)
+                            ListTile(
+                              title: Text(page.title),
+                              leading: const Icon(Icons.forum_outlined),
+                              onTap: () => openWikiPageTab(ref, page),
+                            ),
+                        ],
+                      ),
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, _) =>
+                          Center(child: Text(context.l10n.loadFailed)),
+                    )
+              : todosAsync.when(
+                  data: (todos) {
+                    if (todos.isEmpty) {
+                      return _EmptyHint(
+                        icon: Icons.fact_check_outlined,
+                        message: context.l10n.todoEmptyHelp,
+                      );
+                    }
+                    final open = todos.where((t) => !t.isDone).toList()
+                      ..sort(
+                        (a, b) => a.priorityRank.compareTo(b.priorityRank),
+                      );
+                    final done = todos.where((t) => t.isDone).toList();
+                    return ListView(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppTheme.space1,
+                      ),
+                      children: [
+                        if (open.isNotEmpty)
+                          _buildGroup(
+                            context.l10n.todoOpenGroup(open.length),
+                            open,
+                          ),
+                        if (done.isNotEmpty)
+                          _buildGroup(
+                            context.l10n.todoDoneGroup(done.length),
+                            done,
+                          ),
+                      ],
+                    );
+                  },
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (error, stack) => Center(
+                    child: Text(
+                      context.l10n.loadFailed,
+                      style: TextStyle(color: AppTheme.textSecondary),
+                    ),
+                  ),
+                ),
         ),
       ],
     );
@@ -233,6 +282,7 @@ class _TodoListViewState extends ConsumerState<TodoListView> {
             onToggle: () => _toggle(todo),
             onDelete: () => _delete(todo),
             onEdit: () => _edit(todo),
+            onResults: () => showTaskResults(context, todo),
             onOpenWiki: todo.relatedWikiSlug == null
                 ? null
                 : () {

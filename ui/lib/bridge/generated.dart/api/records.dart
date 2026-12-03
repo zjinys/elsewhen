@@ -80,6 +80,7 @@ sealed class AnalysisTriggerResult with _$AnalysisTriggerResult {
   /// 本轮成功处理了 count 条事件（含 0：队列为空或全部等待重试）
   const factory AnalysisTriggerResult.processed({
     required PlatformInt64 count,
+    required bool ruleReviewChanged,
   }) = AnalysisTriggerResult_Processed;
 }
 

@@ -1,14 +1,24 @@
 //! One bounded retrieval contract shared by dialogue, analysis and review.
+pub(crate) mod answer_check;
+pub(crate) mod answer_draft;
+pub(crate) mod answer_statements;
 pub(crate) mod authoring;
+pub(crate) mod background_query;
 pub(crate) mod conversation_support;
+pub(crate) mod delivery_contract;
 pub(crate) mod dependencies;
 pub(crate) mod event_reading;
 pub mod maintenance;
 pub(crate) mod negative;
 pub mod organization;
+pub(crate) mod query_delivery;
+pub(crate) mod query_summary;
 pub mod queue;
 pub(crate) mod reading;
 pub mod review;
+pub(crate) mod summary_constraints;
+pub(crate) mod summary_evidence;
+pub(crate) mod summary_tree;
 pub(crate) mod synthesis;
 pub mod workflows;
 use crate::ai::{
@@ -79,3 +89,13 @@ pub use select::{
     context_text, current_candidates, participating, select_knowledge, summary_mount,
 };
 pub(crate) use select::{mount_summary, query_terms, shorten};
+
+/// Accept only a bare JSON document or a single complete Markdown fence.
+pub(crate) fn json_document(text: &str) -> &str {
+    let text = text.trim();
+    text.strip_prefix("```json\n")
+        .or_else(|| text.strip_prefix("```\n"))
+        .and_then(|text| text.strip_suffix("```"))
+        .unwrap_or(text)
+        .trim()
+}

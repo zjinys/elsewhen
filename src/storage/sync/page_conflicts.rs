@@ -190,6 +190,9 @@ impl Store {
         ensure!(!op_id.trim().is_empty(), "wiki_conflict_op_invalid");
         let row = self.wiki_conflict_row(op_id)?;
         let op = SyncOperation::decode(row.payload.as_bytes())?;
+        let recovery_base = self
+            .sync_object_head("wiki_page", &row.object_id)?
+            .map(|head| head.0);
         // 本端现状绑定：与审阅时展示的行一致才允许裁决。
         let local_now: Option<String> = self
             .connection
@@ -300,6 +303,9 @@ impl Store {
                 }
                 return Err(anyhow!("sync_wiki_conflict_unexpected"));
             }
+        }
+        if accept_remote {
+            self.republish_recovered_conflict(&op, "wiki_page", &row.object_id, recovery_base)?;
         }
         if let Some(tx) = tx {
             tx.commit()?;

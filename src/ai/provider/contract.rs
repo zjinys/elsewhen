@@ -2,7 +2,7 @@
 
 use super::*;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct TokenUsage {
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
@@ -63,6 +63,17 @@ pub type PrepareRequest<'a> = dyn Fn(&RequestFit<'_>) -> Result<Vec<ContextMessa
 
 /// AI provider trait for generating replies
 pub trait AiProvider {
+    fn tracks_attempts(&self) -> bool {
+        false
+    }
+    fn request_budget_report(
+        &self,
+        _messages: &[ContextMessage],
+        _tools: Option<&[ToolSpec]>,
+    ) -> Result<Option<crate::ai::budget::BudgetReport>> {
+        Ok(None)
+    }
+
     /// 生成回复；`tools` 非空时走原生 tool-calling（服务端支持才生效）
     fn generate_reply_with_tools(
         &self,
@@ -134,6 +145,17 @@ pub trait AiProvider {
         _tools: Option<&[ToolSpec]>,
     ) -> Result<Option<(usize, String)>> {
         Ok(None)
+    }
+
+    /// Compact reversible request context before tools allocate their results.
+    /// Custom providers with no transport budget keep their existing behavior.
+    fn reserve_tool_results(
+        &self,
+        _messages: &mut Vec<ContextMessage>,
+        _tools: Option<&[ToolSpec]>,
+        _reserve: usize,
+    ) -> Result<()> {
+        Ok(())
     }
 
     /// 纯文本请求（不带 tools）

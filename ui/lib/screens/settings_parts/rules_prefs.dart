@@ -171,39 +171,54 @@ extension _RulesPrefs on _SettingsScreenState {
   /// 状态。只读展示——影子校验绝不改写对话，这里也不提供会反向影响对话
   /// 的操作；excluded（判定不适用）默认收起不打扰。
   Widget _buildChatRuleHits() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     String label(String status) => switch (status) {
       'pending' => context.l10n.l6Assessingd7b92,
+      'stale' => context.l10n.ruleEvidenceStale,
+      'gap' => context.l10n.ruleEvidenceGap,
       'applicable' => context.l10n.l6FollowedInConversationa3d02,
       _ => context.l10n.l6NotApplicableeec46,
     };
     IconData icon(String status) => status == 'applicable'
         ? Icons.verified_outlined
         : Icons.hourglass_top_outlined;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.l10n.l6RuleContextsInConversationsEvaluatedSilently95c0c,
-          style: TextStyle(
-            color: AppTheme.textSecondary,
-            fontSize: TypographyTokens.secondary,
+    final visible = _recentChatRuleHits
+        .where((h) => h.status != 'excluded')
+        .toList();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.78 : 0.95),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.l10n.l6RuleContextsInConversationsEvaluatedSilently95c0c,
+            style: TextStyle(
+              color: AppTheme.textSecondary,
+              fontSize: TypographyTokens.secondary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: AppTheme.space2),
-        for (final hit in _recentChatRuleHits.where(
-          (h) => h.status != 'excluded',
-        ))
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
+          const SizedBox(height: AppTheme.space2),
+          for (final (i, hit) in visible.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  icon(hit.status),
-                  size: DesignTokens.iconMicro,
-                  color: hit.status == 'applicable'
-                      ? AppTheme.accentPrimary
-                      : AppTheme.textTertiary,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    icon(hit.status),
+                    size: DesignTokens.iconMicro,
+                    color: hit.status == 'applicable'
+                        ? AppTheme.accentPrimary
+                        : AppTheme.textTertiary,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -211,54 +226,67 @@ extension _RulesPrefs on _SettingsScreenState {
                     '[${label(hit.status)}] ${hit.ruleContent}',
                     style: TextStyle(
                       color: AppTheme.textSecondary,
-                      fontSize: 12,
-                      height: 1.4,
+                      fontSize: TypographyTokens.secondary,
+                      height: 1.45,
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
   Widget _buildRecentRuleHits() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final helpfulCount = _recentRuleHits
         .where((h) => h.feedback == 'helpful')
         .length;
     final notRelevantCount = _recentRuleHits
         .where((h) => h.feedback == 'not_relevant')
         .length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              context.l10n.l6RecentReminderse3fba,
-              style: TextStyle(
-            color: AppTheme.textSecondary,
-            fontSize: TypographyTokens.secondary,
-          ),
-            ),
-            const Spacer(),
-            if (helpfulCount > 0 || notRelevantCount > 0)
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.78 : 0.95),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
               Text(
-                context.l10n.l6HelpfulArg0NotRelevantArg18e65c(
-                  (helpfulCount).toString(),
-                  (notRelevantCount).toString(),
+                context.l10n.l6RecentReminderse3fba,
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: TypographyTokens.secondary,
+                  fontWeight: FontWeight.w600,
                 ),
-                style: TextStyle(color: AppTheme.textTertiary, fontSize: 11),
               ),
-          ],
-        ),
-        const SizedBox(height: AppTheme.space2),
-        for (final hit in _recentRuleHits)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              const Spacer(),
+              if (helpfulCount > 0 || notRelevantCount > 0)
+                Text(
+                  context.l10n.l6HelpfulArg0NotRelevantArg18e65c(
+                    (helpfulCount).toString(),
+                    (notRelevantCount).toString(),
+                  ),
+                  style: TextStyle(
+                    color: AppTheme.textTertiary,
+                    fontSize: TypographyTokens.micro,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppTheme.space2),
+          for (final (i, hit) in _recentRuleHits.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Icon(
                   hit.isNotified
@@ -275,8 +303,8 @@ extension _RulesPrefs on _SettingsScreenState {
                     '${hit.ruleContent} · ${DateFormat('MM-dd HH:mm').format(hit.createdAt.toLocal())}',
                     style: TextStyle(
                       color: AppTheme.textSecondary,
-                      fontSize: 12,
-                      height: 1.4,
+                      fontSize: TypographyTokens.secondary,
+                      height: 1.45,
                     ),
                   ),
                 ),
@@ -319,8 +347,9 @@ extension _RulesPrefs on _SettingsScreenState {
                 ),
               ],
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
@@ -329,10 +358,12 @@ extension _RulesPrefs on _SettingsScreenState {
       text: rule.triggerKeywords.join(', '),
     );
     var scene = rule.triggerScene;
+    var alwaysCheck = rule.alwaysCheck;
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.l6TriggerConditionsf5c95),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -357,6 +388,12 @@ extension _RulesPrefs on _SettingsScreenState {
                 ),
               ),
               const SizedBox(height: AppTheme.space4),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.l10n.ruleAlwaysCheck),
+                value: alwaysCheck,
+                onChanged: (value) => setDialogState(() => alwaysCheck = value),
+              ),
               DropdownButtonFormField<String>(
                 initialValue: scene.isEmpty ? '' : scene,
                 decoration: InputDecoration(
@@ -408,6 +445,7 @@ extension _RulesPrefs on _SettingsScreenState {
       await repo.setRuleTrigger(
         rule.id,
         triggerScene: scene,
+        alwaysCheck: alwaysCheck,
         triggerKeywords: keywords,
       );
       if (!mounted) return;
@@ -448,6 +486,7 @@ extension _RulesPrefs on _SettingsScreenState {
   }
 
   Widget _buildRulesTab() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppTheme.space6),
       child: Column(
@@ -459,9 +498,34 @@ extension _RulesPrefs on _SettingsScreenState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildRuleTriggerPrefs(),
-                const SizedBox(height: AppTheme.space4),
-                _buildCompanionRevisitPrefs(),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface2.withValues(
+                      alpha: dark ? 0.85 : 1.0,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    border: DesignTokens.hairlineBorder(dark),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildRuleTriggerPrefs(),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(
+                          height: 1,
+                          thickness: 0.5,
+                          color: dark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : const Color(0xFF1E2638).withValues(alpha: 0.08),
+                        ),
+                      ),
+                      _buildCompanionRevisitPrefs(),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: AppTheme.space4),
                 _buildRulesContent(),
                 if (_recentRuleHits.isNotEmpty) ...[
@@ -472,10 +536,13 @@ extension _RulesPrefs on _SettingsScreenState {
                   const SizedBox(height: AppTheme.space4),
                   _buildChatRuleHits(),
                 ],
-                ChatProposalReviewButton(
-                  conversationId: null,
-                  label: context.l10n.l6ReviewHistoryIsNotAPersonaldee4d,
-                  onChanged: _loadRules,
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: ChatProposalReviewButton(
+                    conversationId: null,
+                    label: context.l10n.l6ReviewHistoryIsNotAPersonaldee4d,
+                    onChanged: _loadRules,
+                  ),
                 ),
               ],
             ),
@@ -492,6 +559,7 @@ extension _RulesPrefs on _SettingsScreenState {
   }
 
   Widget _buildRulesContent() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     if (_rulesLoading) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
@@ -521,53 +589,129 @@ extension _RulesPrefs on _SettingsScreenState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var i = 0; i < _rules.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: AppTheme.surface3),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 14),
-                child: Icon(Icons.check_circle_outline, size: 16),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    _rules[i].content,
-                    style: TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 14,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: Icon(
-                  _rules[i].hasTrigger
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_none,
-                  size: DesignTokens.icon,
-                ),
-                color: _rules[i].hasTrigger
-                    ? AppTheme.accentPrimary
-                    : AppTheme.textTertiary,
-                tooltip: _rules[i].hasTrigger
-                    ? context.l10n.l6TriggerConditionsConfigureda3704
-                    : context.l10n.l6ConfigureTriggerConditions168ff,
-                onPressed: () => _editRuleTrigger(_rules[i]),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline, size: 18),
-                color: AppTheme.textTertiary,
-                tooltip: context.l10n.l6DeleteRulef9ad3,
-                onPressed: () => _deleteRule(_rules[i]),
-              ),
-            ],
-          ),
+          if (i > 0) const SizedBox(height: 8),
+          _buildRuleCard(_rules[i], dark),
         ],
       ],
+    );
+  }
+
+  Widget _buildRuleCard(Rule rule, bool dark) {
+    final sceneLabel = switch (rule.triggerScene) {
+      'capture' => context.l10n.l6QuickCapturecfe6c,
+      'conversation' => context.l10n.conversation,
+      'daily_review' => context.l10n.l6DailyReview6bea3,
+      _ => '',
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface2.withValues(alpha: dark ? 0.85 : 1.0),
+        borderRadius: BorderRadius.circular(12),
+        border: DesignTokens.hairlineBorder(dark),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            margin: const EdgeInsets.only(top: 1),
+            decoration: BoxDecoration(
+              color: AppTheme.success.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              Icons.check_circle_outline,
+              size: 15,
+              color: AppTheme.success,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rule.content,
+                  style: TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: TypographyTokens.body,
+                    height: 1.55,
+                  ),
+                ),
+                if (rule.hasTrigger) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.accentPrimary.withValues(
+                        alpha: dark ? 0.12 : 0.08,
+                      ),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: AppTheme.accentPrimary.withValues(
+                          alpha: dark ? 0.25 : 0.18,
+                        ),
+                        width: 0.5,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.notifications_active_outlined,
+                          size: 11,
+                          color: AppTheme.accentPrimary,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            [
+                              if (sceneLabel.isNotEmpty) sceneLabel,
+                              rule.triggerKeywords.join(', '),
+                            ].join(' · '),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: TypographyTokens.micro,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            icon: Icon(
+              rule.hasTrigger
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_none,
+              size: DesignTokens.icon,
+            ),
+            color: rule.hasTrigger
+                ? AppTheme.accentPrimary
+                : AppTheme.textTertiary,
+            tooltip: rule.hasTrigger
+                ? context.l10n.l6TriggerConditionsConfigureda3704
+                : context.l10n.l6ConfigureTriggerConditions168ff,
+            onPressed: () => _editRuleTrigger(rule),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            color: AppTheme.textTertiary,
+            tooltip: context.l10n.l6DeleteRulef9ad3,
+            onPressed: () => _deleteRule(rule),
+          ),
+        ],
+      ),
     );
   }
 

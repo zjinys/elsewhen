@@ -259,8 +259,6 @@ fn background_preheat_advances_summary_tree_outside_generation_turns() {
         .query_row("SELECT COUNT(*) FROM chat_summary_nodes", [], |r| r.get(0))
         .unwrap();
     // 生产同款 budget 尺度（window 128K 级）：触发线必然被上下文跨过。
-    // 树需求约 92 请求 ∈ (MAX_REQUESTS=64, tick 预算 128)：单批撞顶后，
-    // (c) 的多批循环必须在同一 tick 内续跑完，且不触发 tick 预算熔断。
     let advanced = background_preheat_with(
         &store,
         &conversation,
@@ -287,12 +285,20 @@ fn background_preheat_advances_summary_tree_outside_generation_turns() {
         )
         .unwrap();
     assert!(mark > 0, "预热成功后应固化为 auto 翻篇标记");
-    // (c) 的核心断言：单批 64 不够建完这棵树，循环必须多批推进。
-    let total = provider.requests.get();
-    assert!(
-        total > super::probe_max_requests(),
-        "树需求超过单批上限，tick 内应多批推进（实际请求 {total}）"
+    let mounted = crate::ai::memory::prepare_uncompressed_context(&conversation, &store).unwrap();
+    assert_eq!(
+        mounted
+            .iter()
+            .filter(|m| m.segment.purpose == SegmentPurpose::Summary)
+            .count(),
+        1
     );
+    assert!(
+        mounted.iter().filter(|message| matches!(message.segment.purpose, SegmentPurpose::History | SegmentPurpose::Summary))
+            .map(|message| crate::ai::budget::text_tokens("gpt-4o", &message.content) + 8).sum::<usize>() <= 8_000,
+        "预热须释放目标空间，而非只发布几个小前缀"
+    );
+    assert!(provider.requests.get() <= 128);
     // 账本：本次预热应留 summary-preheat 记录
     let ledger: i64 = store
         .connection
@@ -305,4 +311,39 @@ fn background_preheat_advances_summary_tree_outside_generation_turns() {
     assert_eq!(ledger, 1, "预热应写运行账本");
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn foreground_and_preheat_share_failure_cooldown_and_recover_after_reopen() {
+    let (database, store, conversation) = fixture();
+    add_history(&store, &conversation);
+    let original = store.list_messages(&conversation).unwrap();
+    let broken = FakeProvider::new(AiReply::text("invalid JSON"));
+    background_preheat_with(&store, &conversation, &broken, "fixture", "fixture", "fixture", 1800).unwrap();
+    assert_eq!(broken.requests.get(), 1);
+    let failed_basis: String = store.connection.query_row(
+        "SELECT basis FROM chat_compaction_attempts WHERE status='failed'", [], |row| row.get(0),
+    ).unwrap();
+    let healthy = FakeProvider::new(good_reply());
+    let mut foreground = context(&store, &conversation);
+    let progress = apply_summary(&store, &conversation, &healthy, "fixture", "fixture", "fixture", 1800, &mut foreground).unwrap();
+    assert!(progress.failed);
+    assert_eq!(healthy.requests.get(), 0, "foreground must respect the background node cooldown");
+    assert!(foreground.iter().any(|m| m.segment.purpose == SegmentPurpose::BudgetNotice));
+    drop(store);
+    let store = Store::open(&database.0).unwrap();
+    store.connection.execute("UPDATE chat_compaction_attempts SET retry_after='2000-01-01'", []).unwrap();
+    store.connection.execute("UPDATE knowledge_background_runs SET started_at='2000-01-01' WHERE task='summary-preheat'", []).unwrap();
+    assert!(background_preheat_with(&store, &conversation, &healthy, "fixture", "fixture", "fixture", 1800).unwrap() > 0);
+    let state: String = store.connection.query_row("SELECT status FROM chat_compaction_attempts WHERE basis=?1", [&failed_basis], |row| row.get(0)).unwrap();
+    assert_eq!(state, "completed", "recovery must finish the original failed node");
+    let calls = healthy.requests.get();
+    let progress = apply_summary(&store, &conversation, &healthy, "fixture", "fixture", "fixture", 1800, &mut foreground).unwrap();
+    assert!(!progress.failed);
+    assert_eq!(healthy.requests.get(), calls, "foreground must reuse preheated nodes");
+    assert!(!foreground.iter().any(|m| m.segment.purpose == SegmentPurpose::BudgetNotice));
+    assert!(foreground.iter().any(|m| m.segment.purpose == SegmentPurpose::Summary));
+    assert!(foreground.iter().any(|m| m.content == "当前问题必须原样保留"));
+    let after = store.list_messages(&conversation).unwrap();
+    assert_eq!(original.iter().map(|m| (&m.id, &m.content)).collect::<Vec<_>>(), after.iter().map(|m| (&m.id, &m.content)).collect::<Vec<_>>());
 }

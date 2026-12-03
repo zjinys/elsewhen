@@ -31,7 +31,8 @@ fn list_events_by_date_returns_days_events() {
     let result = dispatch(&call, &registry, &store, "conv-1");
     assert!(result.content.contains("今天的事件"), "{}", result.content);
     assert!(!result.content.contains("昨天的事件"), "{}", result.content);
-    assert!(result.content.contains("条事件"), "{}", result.content);
+    let page: serde_json::Value = serde_json::from_str(&result.content).unwrap();
+    assert_eq!(page["entry_count"], 1);
 
     let call = ToolCall::new(
         "list_events_by_date",
@@ -46,11 +47,10 @@ fn list_events_by_date_returns_days_events() {
     assert!(result.content.contains("YYYY-MM-DD"), "{}", result.content);
     let call = ToolCall::new("list_events_by_date", json!({"date": "2030-01-01"}));
     let result = dispatch(&call, &registry, &store, "conv-1");
-    assert!(
-        result.content.contains("没有事件记录"),
-        "{}",
-        result.content
-    );
+    let empty: serde_json::Value = serde_json::from_str(&result.content).unwrap();
+    assert_eq!(empty["events"], json!([]));
+    assert_eq!(empty["entry_count"], 0);
+    assert!(empty["next_cursor"].is_null());
     drop(store);
     let _ = std::fs::remove_file(path);
 }
@@ -234,4 +234,69 @@ fn approval_followup_injects_and_throttles() {
         )
         .unwrap()
     );
+}
+
+#[test]
+fn long_todos_plans_and_events_continue_to_the_exact_tail() {
+    let (store, path) = temp_db();
+    let long = format!("{}末尾证据", "🙂换行\n".repeat(1800));
+    let todo = store
+        .create_todo(&long, "normal", None, None, None, None, false)
+        .unwrap();
+    let plan = store.create_plan(&long, "", "[]").unwrap();
+    let now = chrono::Utc::now();
+    store
+        .insert_event(crate::event::NewEvent {
+            raw_text: &long,
+            occurred_at: now,
+            recorded_at: now,
+            source: "test",
+        })
+        .unwrap();
+    let date = now.with_timezone(&chrono::Local).date_naive();
+    let registry = ToolRegistry::default();
+    for (name, field, args) in [
+        ("list_todos", "todos", json!({"status":"open"})),
+        ("list_plans", "plans", json!({})),
+        (
+            "list_events_by_date",
+            "events",
+            json!({"date":date.to_string()}),
+        ),
+    ] {
+        let mut args = args;
+        let mut text = String::new();
+        for _ in 0..100 {
+            let reply = dispatch(
+                &ToolCall::new(name, args.clone()),
+                &registry,
+                &store,
+                "conv",
+            );
+            assert!(reply.success, "{}", reply.content);
+            assert!(
+                crate::ai::budget::text_tokens("unknown", &json!(reply.content).to_string())
+                    <= 1260
+            );
+            let page: serde_json::Value = serde_json::from_str(&reply.content).unwrap();
+            let row = &page[field][0];
+            if name == "list_todos" {
+                assert_eq!(row["id"], todo.id);
+            }
+            if name == "list_plans" {
+                assert_eq!(row["id"], plan.id);
+            }
+            assert_eq!(row["start"], text.chars().count());
+            text.push_str(row["content"].as_str().unwrap());
+            assert_eq!(row["end"], text.chars().count());
+            if page["next_cursor"].is_null() {
+                assert_eq!(row["total"], row["end"]);
+                break;
+            }
+            args["cursor"] = page["next_cursor"].clone();
+        }
+        assert!(text.contains(&long), "{name}");
+    }
+    drop(store);
+    let _ = std::fs::remove_file(path);
 }

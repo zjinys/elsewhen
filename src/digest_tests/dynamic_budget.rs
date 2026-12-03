@@ -39,6 +39,7 @@ fn provider(
         meter: OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
             model: "unknown-byte-budget-model".into(),
             context_window: Some(window),
+            max_tokens: Some(16384),
             base_url: "http://127.0.0.1:1/v1".into(),
             api_key: "synthetic".into(),
             ..Default::default()

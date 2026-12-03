@@ -228,7 +228,7 @@ fn time_hints_follow_removed_turns_and_reanchor_after_smaller_retry() {
         .fit("unknown", &mut request, 2000, 256)
         .unwrap_err();
     assert!(
-        error.to_string().contains("最近两轮对话不可省略"),
+        error.to_string().contains("当前轮本身已超过可用上下文"),
         "实际错误：{error}"
     );
 }
@@ -272,30 +272,11 @@ fn optional_removal_keeps_time_policy_indices_in_sync() {
     // 退步重试装不下剩余两轮（579 token > 预算）时砍轮撞上
     // 「最近两轮不可省略」→ 诚实失败，而不是把上一轮也吞掉。
     let error = policies.fit("unknown", &mut request, 512, 64).unwrap_err();
-    assert!(error.to_string().contains("最近两轮对话不可省略"));
+    assert!(error.to_string().contains("当前轮本身已超过可用上下文"));
     assert_eq!(
         request["messages"].as_array().unwrap().len(),
         policies.messages.len()
     );
-}
-
-#[test]
-fn default_window_recognizes_mainstream_model_families() {
-    assert_eq!(default_window("gpt-4o"), 65536);
-    assert_eq!(default_window("deepseek-chat"), 65536);
-    assert_eq!(default_window("deepseek-v4.1-flash"), 65536);
-    assert_eq!(default_window("glm-5.3-flash"), 131072);
-    assert_eq!(default_window("qwen3-235b"), 131072);
-    assert_eq!(default_window("kimi-k2"), 131072);
-    assert_eq!(default_window("moonshot-v1-128k"), 131072);
-    assert_eq!(default_window("doubao-seed-1.6"), 131072);
-    assert_eq!(default_window("claude-opus-4-6"), 131072);
-    assert_eq!(default_window("gemini-3.0-pro"), 131072);
-    // openrouter 风格 vendor 前缀
-    assert_eq!(default_window("zai-org/glm-5.3"), 131072);
-    // 未知模型保守兜底
-    assert_eq!(default_window("llama3-8b"), 32768);
-    assert_eq!(default_window("my-finetune-v2"), 32768);
 }
 
 #[test]
@@ -316,6 +297,18 @@ fn default_output_recognizes_model_families() {
     // 未知模型仍保守，但不再回到老默认的 4K 档
     assert_eq!(default_output("llama3-8b"), 16384);
     assert_eq!(default_output("my-finetune-v2"), 16384);
+}
+
+#[test]
+fn chat_working_window_leaves_room_for_observed_fixed_context() {
+    let output = chat_output_for_window("glm-5.3-flash", 32768);
+    assert_eq!(output, 8192);
+    // Production run 4c923692: even after history pruning, required messages
+    // plus tools needed 17,040 tokens. A 16K output reserve deadlocked it.
+    assert!(input_limit(32768, output).unwrap() > 17040);
+    assert!(input_limit(32768, chat_output("glm-5.3-flash")).unwrap() < 17040);
+    assert_eq!(chat_output_for_window("glm-5.3-flash", 16384), 4096);
+    assert_eq!(chat_output_for_window("glm-5.3-flash", 65536), 16384);
 }
 
 #[test]
@@ -615,5 +608,181 @@ fn oversized_supplement_is_truncated_instead_of_rejecting_the_turn() {
     assert!(
         mounted_chars < original_chars,
         "截断必须实际发生：{mounted_chars} vs {original_chars}"
+    );
+}
+
+#[test]
+fn tool_reservation_releases_older_recent_turns_before_starving_results() {
+    use crate::ai::memory::ContextMessage;
+    let mut context = vec![ContextMessage::new(
+        "system",
+        "固定配置与工具说明。".repeat(1300),
+    )];
+    for round in 0..14 {
+        context.push(ContextMessage::new("user", format!("历史问题 {round}")));
+        context.push(ContextMessage::new(
+            "assistant",
+            "历史讨论内容与背景。".repeat(95),
+        ));
+    }
+    context.push(ContextMessage::new("user", "查询知识库中的相关资料"));
+    let raw = serde_json::json!({"messages":context.iter().map(|message|serde_json::json!({"role":message.role,"content":message.content})).collect::<Vec<_>>()});
+    RequestPolicies::from_context(&context)
+        .reserve_tool_results("deepseek-flash", &raw, &mut context, 32768, 8192, 14336)
+        .unwrap();
+    let fitted = serde_json::json!({"messages":context.iter().map(|message|serde_json::json!({"role":message.role,"content":message.content})).collect::<Vec<_>>()});
+    let headroom = input_limit(32768, 8192)
+        .unwrap()
+        .saturating_sub(input_tokens("deepseek-flash", &fitted));
+    assert!(headroom >= 4096 - 128, "工具结果余量仅 {headroom}");
+    assert!(
+        context
+            .iter()
+            .any(|message| message.content == "历史问题 13")
+    );
+    assert_eq!(context.last().unwrap().content, "查询知识库中的相关资料");
+}
+
+#[test]
+fn speculative_tool_room_preserves_the_previous_question_and_answer() {
+    use crate::ai::memory::ContextMessage;
+    let previous = "Would you be able to reach this audience?".repeat(25);
+    let mut context = vec![
+        ContextMessage::new("user", "unrelated older topic".repeat(80)),
+        ContextMessage::new("assistant", "older answer".repeat(80)),
+        ContextMessage::new("user", "Which audience should I choose?"),
+        ContextMessage::new("assistant", &previous),
+        ContextMessage::new("user", "My children are in that age group."),
+    ];
+    let raw = serde_json::json!({"messages":context.iter().map(|m|serde_json::json!({"role":m.role,"content":m.content})).collect::<Vec<_>>()});
+    RequestPolicies::from_context(&context)
+        .reserve_tool_results("deepseek-flash", &raw, &mut context, 4096, 1024, 8192)
+        .unwrap();
+    let visible: Vec<_> = context
+        .iter()
+        .filter(|m| m.role != "system")
+        .map(|m| m.content.as_str())
+        .collect();
+    assert_eq!(
+        visible,
+        [
+            "Which audience should I choose?",
+            &previous,
+            "My children are in that age group."
+        ]
+    );
+}
+
+#[test]
+fn tool_probe_retains_multiple_short_followups_inside_recent_token_budget() {
+    use crate::ai::memory::ContextMessage;
+    let mut context = Vec::new();
+    for round in 0..8 {
+        context.push(ContextMessage::new("user", format!("question {round}")));
+        context.push(ContextMessage::new("assistant", format!("answer {round}")));
+    }
+    context.push(ContextMessage::new("user", "continue"));
+    let raw = serde_json::json!({"messages":context.iter().map(|m|serde_json::json!({"role":m.role,"content":m.content})).collect::<Vec<_>>()});
+    RequestPolicies::from_context(&context)
+        .reserve_tool_results("deepseek-flash", &raw, &mut context, 8192, 2048, 8192)
+        .unwrap();
+    assert_eq!(context.len(), 17);
+    assert_eq!(context[0].content, "question 0");
+}
+
+#[test]
+fn exact_rule_deduplication_uses_fitted_bodies_and_restores_on_retry() {
+    use crate::ai::memory::{ContextMessage, OmissionPolicy, SegmentOrigin, SegmentPurpose};
+    let body = "技术回答先给结论，条件不足时先核对依据";
+    let rules = ContextMessage::new(
+        "system",
+        serde_json::json!({"active_rules":[{"content":body,"id":"rule","body_hash":crate::storage::knowledge::content_hash(body),"start":0,"end":body.chars().count(),"total":body.chars().count()}]}).to_string(),
+    )
+    .with_segment(
+        SegmentPurpose::ToolResult,
+        SegmentOrigin::Rules,
+        Some("read-active-rules"),
+        OmissionPolicy::OptionalBackground,
+    );
+    let memory = |text: &str| {
+        ContextMessage::new("system",serde_json::json!({"id":"memory","body_hash":crate::storage::knowledge::content_hash(text.trim()),"excerpt":text}).to_string()).with_segment(SegmentPurpose::PersonalMemory,SegmentOrigin::KnowledgeSelection,Some(text),OmissionPolicy::Required)
+    };
+    let context = vec![
+        ContextMessage::new("system", "setup"),
+        rules,
+        memory(body),
+        memory("技术回答不先给结论，条件不足时先核对依据"),
+        ContextMessage::new("user", "技术问题"),
+    ];
+    let mut partial_context = context.clone();
+    let prefix = &body[..body.char_indices().nth(4).unwrap().0];
+    partial_context[1].content = serde_json::json!({"active_rules":[{
+        "id":"rule","content":prefix,"body_hash":crate::storage::knowledge::content_hash(body),
+        "start":0,"end":4,"total":body.chars().count()
+    }]})
+    .to_string();
+    let mut partial_request = serde_json::json!({"messages":partial_context.iter().map(|m|serde_json::json!({"role":m.role,"content":m.content})).collect::<Vec<_>>()});
+    let (_, partial_report) = RequestPolicies::from_context(&partial_context).fit_reported(
+        "unknown",
+        &mut partial_request,
+        12000,
+        1000,
+    );
+    assert_eq!(
+        partial_request["messages"].as_array().unwrap().len(),
+        partial_context.len()
+    );
+    assert!(
+        partial_report
+            .segments
+            .iter()
+            .all(|s| s.omission_reason != Some("duplicate_active_rule"))
+    );
+    let mut policies = RequestPolicies::from_context(&context);
+    let mut request = serde_json::json!({"messages":context.iter().map(|m|serde_json::json!({"role":m.role,"content":m.content})).collect::<Vec<_>>()});
+    let (_, report) = policies.fit_reported("unknown", &mut request, 12000, 1000);
+    assert!(
+        report
+            .segments
+            .iter()
+            .any(|s| s.omission_reason == Some("duplicate_active_rule"))
+    );
+    assert_eq!(request["messages"].as_array().unwrap().len(), 4);
+    let mut reusable = context.clone();
+    let raw = serde_json::json!({"messages":context.iter().map(|m|serde_json::json!({"role":m.role,"content":m.content})).collect::<Vec<_>>()});
+    RequestPolicies::from_context(&context)
+        .reserve_tool_results("unknown", &raw, &mut reusable, 12000, 1000, 0)
+        .unwrap();
+    assert_eq!(
+        reusable
+            .iter()
+            .filter(|m| m.segment.purpose == SegmentPurpose::PersonalMemory)
+            .count(),
+        2
+    );
+    // A smaller-window retry discards optional rule bodies. The memory is
+    // restored BEFORE fitting; it cannot stay omitted based on an old attempt.
+    request["messages"][1]["content"] =
+        serde_json::json!({"active_rules":[{"content":body,"id":"rule","body_hash":crate::storage::knowledge::content_hash(body),"start":0,"end":body.chars().count(),"total":body.chars().count()}],"padding":"x".repeat(20000)})
+            .to_string()
+            .into();
+    let (_, report) = policies.fit_reported("unknown", &mut request, 6000, 1000);
+    assert!(report.outcome == "ready");
+    assert!(
+        !report
+            .segments
+            .iter()
+            .any(|s| s.omission_reason == Some("duplicate_active_rule"))
+    );
+    assert_eq!(
+        request["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["content"]
+                .as_str()
+                .is_some_and(|s| s.contains("body_hash")))
+            .count(),
+        2
     );
 }

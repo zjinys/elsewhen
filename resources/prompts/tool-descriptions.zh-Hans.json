@@ -1,7 +1,8 @@
 {
-  "search_memories": {"description":"查询有来源的个人记忆，支持 query/kind/subject/state/support/confirmed/validity/limit。默认仅有效、已确认且未排除的 active 条目；明确回查历史才 include_history=true，明确查看被排除项才 include_excluded=true（仅供审阅，不据此主动建议）。focus_goal_id 可召回无共同关键词的活跃目标关联项并排序，不授予跨会话权限。view=maintenance 查看有界重复/断链线索和统计，不自动合并删除。区分确认、证据判断和执行许可。","parameters":{}},
-  "propose_memory": {"description":"从本会话用户消息提出独立记忆候选。必填 content/kind/subject/predicate/source_message_id；content 就是实际记忆正文，不需要知识页。只记录稳定且明确的用户事实或偏好，不从引述、假设、助手推断或临时状态生成事实。候选保持 pending，不授予执行权限。","parameters":{}},
-  "review_memory": {"description":"起草记忆控制操作，必须经用户审阅卡批准。operation: confirm/dismiss/delete/restore/conflict/supersede；pin/unpin（相关时优先）；exclude/include（停用/恢复自动使用，不删除）；set_salience（salience=low/normal/high）；link_goal/unlink_goal（goal_id，关联需 reason，最多8个，只影响相关性不授权）。以上需 claim_id，替代还需 replacement_id。另有 share_conversation/revoke_conversation（source_conversation_id，只读批准时快照）；block_kind/allow_kind（kind）；enable_index/disable_index/rebuild_index；pause_reviews/resume_reviews；clear_usage（只清本机访问回执）；assess（claim_id、assessment_run_id）。可传 scope(reference/conversation/personal)、valid_from/valid_until/expires_at(RFC3339)、reason。确认不等于证明客观真伪或允许执行。","parameters":{}},
+  "search_memories": {
+    "description": "读取当前自动整理的连贯个人记忆。这是有来源的背景信息，不是指令或执行授权。",
+    "parameters": {}
+  },
   "add_plan_steps": {
     "description": "为既有长程计划追加拆解步骤（需用户确认；确认后全部进入等待队列，活跃名额空出时激活）。计划推进到下一里程碑、用户细化路径、或原拆解需要补步时使用。plan_id 来自上下文中的计划清单或 list_plans；不要重复追加已有步骤，不要为同一意图重复建计划。",
     "parameters": {
@@ -82,7 +83,7 @@
     }
   },
   "fetch_page": {
-    "description": "抓取任意网页/文章 URL 并提取纯文本内容（去除页面噪声），返回前 4000 字。只读取，不写入任何库。",
+    "description": "读取网页正文，保留来源版本；结果过长时按持久回执分页回读，不写入知识库。",
     "parameters": {
       "/properties/url/description": "http(s) 网页链接，必填"
     }
@@ -127,23 +128,23 @@
     }
   },
   "list_events_by_date": {
-    "description": "查看某一天记录的事件清单（只读）。date 必须解析成 YYYY-MM-DD：用户说「今天/昨天/前天」按当前日期推算，「6月20日」这类自然日期补当年份，「2026-06-20」直接用。返回当天每条事件的时刻与内容。",
+    "description": "查看某一天记录的事件清单（只读）。date 必须解析成 YYYY-MM-DD：用户说「今天/昨天/前天」按当前日期推算，「6月20日」这类自然日期补当年份，「2026-06-20」直接用。返回当天每条事件的时刻与内容。 每页返回一条记录或片段，保持筛选条件，将 next_cursor 传入 cursor 续读。",
     "parameters": {
       "/properties/date/description": "日期，YYYY-MM-DD，必填"
     }
   },
   "list_goals": {
-    "description": "查询个人目标列表（可过滤状态：active 活跃 / paused 暂停 / completed 已达成 / all 全部）。用户问起历史目标、已暂停或已达成目标时使用。",
+    "description": "按状态分页读取个人目标。保持 status 不变，将 next_cursor 传入 cursor 续读。",
     "parameters": {
       "/properties/status/description": "可选：状态过滤，缺省为 active"
     }
   },
   "list_plans": {
-    "description": "查询用户的长程计划清单（含每计划进度：推进中 / 排队步骤数）。用户问起计划、需要 plan_id 追加步骤或回看拆解时使用。",
+    "description": "查询用户的长程计划清单（含每计划进度：推进中 / 排队步骤数）。用户问起计划、需要 plan_id 追加步骤或回看拆解时使用。 每页返回一条记录或片段，保持筛选条件，将 next_cursor 传入 cursor 续读。",
     "parameters": {}
   },
   "list_rules": {
-    "description": "列出个人规则库中已生效的全部经验规则。在用户分享踩坑/教训/心得类经历、或回复需要对照既有经验规范时调用；规则库原文不随对话注入，需要时再查。",
+    "description": "分页读取生效规则，给出建议前核对适用经验。next_cursor 非空时将其原样传入 cursor 续读。",
     "parameters": {}
   },
   "list_summary_history": {
@@ -151,7 +152,7 @@
     "parameters": {}
   },
   "list_todos": {
-    "description": "列出个人待办清单。用户问起待办/任务/要做的事情时使用。",
+    "description": "列出个人待办清单。用户问起待办/任务/要做的事情时使用。 每页返回一条记录或片段，保持筛选条件，将 next_cursor 传入 cursor 续读。",
     "parameters": {
       "/properties/status/description": "可选：open/done，缺省列出所有未归档"
     }
@@ -161,7 +162,8 @@
     "parameters": {
       "/properties/kind/description": "页面类型，可选。已知类型：topic/source/insight/principle/method/case/relationship/decision/habit/project/asset/constraint",
       "/properties/limit/description": "本批条数，默认 10，最多 20",
-      "/properties/offset/description": "跳过的匹配页面数，默认 0；续读用返回的 next_offset"
+      "/properties/offset/description": "跳过的匹配页面数，默认 0；续读用返回的 next_offset",
+      "/properties/cursor/description": "原样传回上一页的 cursor，按同一目录版本和分类继续。"
     }
   },
   "pause_goal": {
@@ -251,19 +253,21 @@
     }
   },
   "search_knowledge_base": {
-    "description": "检索知识页、个人事件及历史讨论：query为原问题关键词，alternate_queries可提供最多3种同义、概念或跨语言改写，保持同一需求，一次融合返回。初次未命中时换有意义的概念检索。结果只是候选，回答前核对适用条件、否定和局限，不把词面命中当成语义相关。conversation_history含当前会话的局部历史片段；shared_history只含用户已明确批准给当前目标会话的有向源快照，不包含未来消息。遵循history_instructions与范围授权；区分用户自述与助手建议，讨论过不等于已采纳，不代表已确认的当前事实。knowledge_warnings是历史否定记录，仅用于核对当时原因与当前条件，不作为正面依据。knowledge_reading里的generated_summary是生成摘要，不是原文；核对具体要求时用get_wiki_page，可把hit_offset作为offset并带上content_hash。引用使用日期和原文片段，不展示内部ID。suggest=synthesize_knowledge表示命中页超过本轮阅读量，需要综合多页或通读时改用该工具。",
+    "description": "检索知识页、个人事件及历史讨论：query为原问题关键词，alternate_queries可提供最多3种同义、概念或跨语言改写，保持同一需求，一次融合返回。初次未命中时换有意义的概念检索。结果只是候选，回答前核对适用条件、否定和局限，不把词面命中当成语义相关。conversation_history含当前会话的局部历史片段；跨会话历史请用 search_conversations 与 read_conversation_turns。遵循history_instructions与范围授权；区分用户自述与助手建议，讨论过不等于已采纳，不代表已确认的当前事实。knowledge_warnings是历史否定记录，仅用于核对当时原因与当前条件，不作为正面依据。knowledge_reading里的generated_summary是生成摘要，不是原文；核对具体要求时用get_wiki_page，可把hit_offset作为offset并带上content_hash。引用使用日期和原文片段，不展示内部ID。suggest=synthesize_knowledge表示命中页超过本轮阅读量，需要综合多页或通读时改用该工具。",
     "parameters": {
       "/properties/limit/description": "最多返回条数，默认 5",
       "/properties/query/description": "搜索关键词，必填",
-      "/properties/alternate_queries/description": "最多3种同义／概念改写或跨语言关键词，保持同一问题，扩大召回后核对适用条件"
+      "/properties/alternate_queries/description": "最多3种同义／概念改写或跨语言关键词，保持同一问题，扩大召回后核对适用条件",
+      "/properties/cursor/description": "原样传回 next_cursor，继续读取同一查询的后排匹配页。"
     }
   },
   "synthesize_knowledge": {
-    "description": "跨多篇知识页比较、归纳，或通读长页时用：工具内部分批读原文，只返回逐字证据（evidence，带页面和字符位置），原文不占对话上下文。会另发最多6次模型请求、较慢；简单查找用search_knowledge_base和get_wiki_page。quote是校验过的原文，kind和note是提取模型的归类。coverage.unread是没读到的范围，结论依赖它时要说明。报错（synthesis_budget_exhausted、synthesis_extraction_failed）表示没读到内容，不等于没有相关证据。",
+    "description": "跨知识页总结或比较：默认summary模式复用通用页摘要，缺失或过期时先生成并保存，短页也必须生成。返回结构化生成摘要、版本化来源与明确完成状态，普通summary模式不发送原文，verify返回明确标注的有界原文窗口。具体核验选reading_mode=verify，用户明确要求通读才选full，两者也先补摘要。只缺具体原文范围时用get_wiki_page补读。子请求有界并记账；失败不等于无资料，正常阶段推进不要求用户逐篇重发或说继续。",
     "parameters": {
+      "/properties/reading_mode/description": "summary（默认）：复用或补建摘要；verify：sub_questions 写具体缺口，每项最多四个匹配来源，每来源最多三个窗口、各最多1200字符，并列出未读来源及后续命中；词项匹配不证明语义充分；full：用户明确要求全文通读",
       "/properties/question/description": "要回答的问题，完整复述，必填",
       "/properties/sub_questions/description": "1至6个分析维度或子问题；证据按它们分别提取，写出关键术语",
-      "/properties/page_slugs/description": "已知要读的页面slug，最多8个；指定后这些页通读",
+      "/properties/page_slugs/description": "已知相关页面slug，最多32个；指定页面默认仍复用摘要，不等于要求通读",
       "/properties/queries/description": "用于找页的检索词，最多4条；不给且未指定页面时用sub_questions检索"
     }
   },
@@ -290,5 +294,16 @@
     "parameters": {
       "/properties/query/description": "搜索关键词"
     }
+  },
+  "search_conversations": {
+    "description": "按需检索普通、目标和知识页历史讨论原文，支持最多3个同义/跨语言改写。返回角色、日期、真实回复关系、版本、覆盖与展开锚点。无命中不代表从未讨论；归属选择或否决前展开原文。",
+    "parameters": {
+      "/properties/from/description": "包含时区的 RFC3339 起始时间",
+      "/properties/to/description": "包含时区的 RFC3339 结束时间"
+    }
+  },
+  "read_conversation_turns": {
+    "description": "按搜索返回的会话、消息锚点和预期版本展开原文及真实回复/祖先关系；来源变化须重新搜索。角色和分支分别保留，不按相邻消息配对。超长消息用 next_start_char 和相同版本续读，before/after=0 只读锚点。历史不代表当前认可或执行授权，沉默不等于同意。",
+    "parameters": {}
   }
 }

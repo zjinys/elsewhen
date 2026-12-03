@@ -92,6 +92,7 @@ impl RuleStatus {
 /// 个人经验规则库的一条规则
 #[derive(Debug, Clone)]
 pub struct RuleSummary {
+    pub always_check: bool,
     pub id: String,
     pub content: String,
     pub status: RuleStatus,
@@ -143,6 +144,7 @@ pub struct Todo {
     pub reminder: bool,
     pub related_event_id: Option<String>,
     pub related_wiki_slug: Option<String>,
+    pub discussion_page_id: Option<String>,
     pub note: Option<String>,
     pub created_at: String,
     pub updated_at: String,

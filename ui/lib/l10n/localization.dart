@@ -26,14 +26,16 @@ extension AppLocalizationContext on BuildContext {
   String notice(Object? message) =>
       resolveNotice(message, l10n) ?? l10n.operationFailed(l10n.l6Actionf3ea6);
 
-  String errorMessage(String action, Object error) => reportUiError(
-    action,
-    error,
-    userMessage:
-        resolveNotice(error, l10n) ??
-        AppError.decode(error)?.message(l10n) ??
-        l10n.operationFailed(action),
-  );
+  String errorMessage(String action, Object error, {bool log = true}) =>
+      reportUiError(
+        action,
+        error,
+        log: log,
+        userMessage:
+            resolveNotice(error, l10n) ??
+            AppError.decode(error)?.message(l10n) ??
+            l10n.operationFailed(action),
+      );
 
   String artifactTypeLabel(String type) => l10n.artifactType(switch (type) {
     '摘要' => 'summary',
@@ -45,6 +47,7 @@ extension AppLocalizationContext on BuildContext {
   });
 
   String pageKindLabel(String kind) => switch (kind) {
+    'work_item' => l10n.pageKindWorkItem,
     'profile' => l10n.pageKindProfile,
     'person' => l10n.pageKindPerson,
     'recurring_cost' => l10n.pageKindRecurringCost,
@@ -63,6 +66,8 @@ extension AppLocalizationContext on BuildContext {
     'series' => l10n.pageKindSeries,
     'source' => l10n.pageKindSource,
     'note' => l10n.pageKindNote,
+    'query_result' =>
+      l10n.localeName.startsWith('zh') ? '查询整理' : 'Query synthesis',
     _ => kind,
   };
 }

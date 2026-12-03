@@ -212,6 +212,7 @@ pub(super) fn generate(
     mut policies: crate::ai::budget::RequestPolicies,
     mut window: usize,
     output: usize,
+    capacity: crate::ai::capacity::RequestCapacity,
     observer: &mut dyn FnMut(ProviderEvent<'_>) -> Result<()>,
 ) -> Result<AiReply> {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -243,8 +244,9 @@ pub(super) fn generate(
         loop {
             observer(ProviderEvent::Poll)?;
             attempt += 1;
-            let (result, report) =
+            let (result, mut report) =
                 policies.fit_reported(&config.model, &mut payload, window, output);
+            capacity.annotate(&mut report);
             observer(ProviderEvent::Budget {
                 attempt,
                 trigger,
@@ -329,10 +331,11 @@ pub(super) fn generate(
                     // context_window 严重虚高或硬上限就是放不下。用可
                     // 诊断的语义错误替代泛化 HTTP 400，收尾层与人工排查
                     // 才能区分「溢出死了」与「网关坏了」。
-                    bail!(
+                    return Err(crate::ai::budget::RequestBudgetError(format!(
                         "Provider 上下文窗口不足：窗口自适应重试后仍被上游拒绝（HTTP {}）",
                         status.as_u16()
-                    );
+                    ))
+                    .into());
                 }
                 // Only an explicit unsupported-stream signal authorizes one fallback.
                 if !protocol_retry
@@ -348,7 +351,7 @@ pub(super) fn generate(
                     trigger = "explicit_stream_unsupported";
                     continue;
                 }
-                bail!("AI provider returned HTTP {}", status.as_u16());
+                return Err(super::ProviderHttpError(status.as_u16()).into());
             }
             observer(ProviderEvent::Poll)?;
             if sse {
@@ -409,9 +412,7 @@ pub(super) fn cancellable_json(
                 _ = heartbeat.tick() => observer(ProviderEvent::Poll)?,
             }
         };
-        if !response.status().is_success() {
-            bail!("Provider returned HTTP {}", response.status().as_u16());
-        }
+        let status = response.status();
         let mut body = Vec::new();
         loop {
             let read = response.chunk();
@@ -430,6 +431,13 @@ pub(super) fn cancellable_json(
                 bail!("Provider response exceeds limit");
             }
             body.extend_from_slice(&chunk);
+        }
+        if !status.is_success() {
+            let error_body = serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null);
+            if crate::ai::budget::is_context_overflow(status.as_u16(), &error_body) {
+                return Err(super::UpstreamContextOverflow.into());
+            }
+            return Err(super::ProviderHttpError(status.as_u16()).into());
         }
         Ok(serde_json::from_slice(&body).context("Invalid provider JSON response")?)
     })

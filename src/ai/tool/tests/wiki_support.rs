@@ -94,6 +94,374 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn wiki_support_original_growth_question_discovers_four_imported_sources() {
+    let f = Fixture::new();
+    let titles = [
+        "小红书涨粉保姆级攻略：第一篇定位与选题",
+        "小红书涨粉保姆级攻略：第二篇内容与复盘",
+        "小红书运营案例：新账号如何验证受众",
+        "小红书运营方法：持续涨粉与转化边界",
+    ];
+    let mut expected = Vec::new();
+    for (index, title) in titles.iter().enumerate() {
+        let page = f.page(&format!("source/imported-growth-{index}"), title,
+            &format!("小红书运营涨粉资料。先明确受众，再持续发布并复盘收藏与互动。适用条件：{}；不可把作者个案当成普遍保证。", index));
+        f.store
+            .connection
+            .execute(
+                "UPDATE wiki_pages SET kind='source',opinion=NULL WHERE id=?1",
+                [&page.id],
+            )
+            .unwrap();
+        expected.push(page.slug);
+    }
+    f.page(
+        "method/review-growth",
+        "小红书运营复盘方法",
+        "比较选题、互动和转化，保留不同阶段的适用限制。",
+    );
+    f.page(
+        "source/other-platform",
+        "B站运营案例",
+        "B站视频发布与观众互动分析，不能直接替代其他平台的经验。",
+    );
+    // The request supplies no target IDs, titles or slugs.
+    let result = f.call(
+        "search_knowledge_base",
+        json!({"query":"你看看现在的知识库，找找关于小红书运营、涨粉的知识页，总结一下"}),
+    );
+    assert!(result.success, "{}", result.content);
+    let value: Value = serde_json::from_str(&result.content).unwrap();
+    let candidates = value["knowledge_candidates"].as_array().unwrap();
+    for slug in &expected {
+        assert!(
+            candidates
+                .iter()
+                .any(|candidate| candidate["page_slug"] == *slug
+                    && candidate["category"] == "来源材料/未认可"),
+            "missing {slug}: {}",
+            result.content
+        );
+    }
+    let auto =
+        crate::knowledge::select_knowledge(&f.store, "小红书运营涨粉", "test", 12000).unwrap();
+    assert!(
+        auto.iter()
+            .all(|candidate| !expected.contains(&candidate.page_slug))
+    );
+}
+
+#[test]
+fn wiki_support_active_search_discovers_unendorsed_sources_without_auto_recall() {
+    let f = Fixture::new();
+    let page = f.page(
+        "source/xiaohongshu-growth",
+        "小红书涨粉运营",
+        "小红书运营需要明确受众并持续验证内容。",
+    );
+    f.store
+        .connection
+        .execute(
+            "UPDATE wiki_pages SET kind='source',opinion=NULL WHERE id=?1",
+            [&page.id],
+        )
+        .unwrap();
+    // First query builds and uses FTS; a dirty index inside a transaction
+    // forces the same query through the scan fallback.
+    for fallback in [false, true] {
+        if fallback {
+            f.store
+                .connection
+                .execute_batch("BEGIN; UPDATE wiki_pages SET title=title;")
+                .unwrap();
+        }
+        let result = f.call("search_knowledge_base", json!({"query":"小红书运营涨粉"}));
+        assert!(result.success, "{}", result.content);
+        let value: Value = serde_json::from_str(&result.content).unwrap();
+        let hits = value["knowledge_candidates"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0]["page_slug"], page.slug);
+        assert_eq!(hits[0]["category"], "来源材料/未认可");
+        let supplied: Vec<crate::knowledge::KnowledgeCitation> =
+            serde_json::from_value(value["knowledge_candidates"].clone()).unwrap();
+        assert!(
+            crate::knowledge::current_candidates(&f.store, &supplied)
+                .unwrap()
+                .is_empty()
+        );
+        let current =
+            crate::knowledge::select::current_candidates_scoped(&f.store, &supplied, &supplied)
+                .unwrap();
+        assert_eq!(current.len(), 1);
+        let (_, cited) =
+            crate::knowledge::validate_answer_citations(&format!("[[kb:{}]]", page.slug), &current);
+        crate::knowledge::record_usage(&f.store, "query-scope-test", "fixture", &supplied, &cited)
+            .unwrap();
+        assert_eq!(
+            crate::knowledge::latest_citations(&f.store, "query-scope-test", "fixture")
+                .unwrap()
+                .len(),
+            1
+        );
+        f.store
+            .connection
+            .execute(
+                "UPDATE wiki_pages SET opinion='reject' WHERE id=?1",
+                [&page.id],
+            )
+            .unwrap();
+        assert!(
+            crate::knowledge::select::current_candidates_scoped(&f.store, &supplied, &supplied)
+                .unwrap()
+                .is_empty()
+        );
+        f.store
+            .connection
+            .execute("UPDATE wiki_pages SET opinion=NULL WHERE id=?1", [&page.id])
+            .unwrap();
+        assert!(
+            crate::knowledge::select_knowledge(&f.store, "小红书运营涨粉", "test", 4000)
+                .unwrap()
+                .is_empty()
+        );
+        if fallback {
+            f.store.connection.execute_batch("ROLLBACK").unwrap();
+        }
+    }
+    f.store
+        .connection
+        .execute(
+            "UPDATE wiki_pages SET opinion='reject' WHERE id=?1",
+            [&page.id],
+        )
+        .unwrap();
+    let result = f.call("search_knowledge_base", json!({"query":"小红书运营涨粉"}));
+    let value: Value = serde_json::from_str(&result.content).unwrap();
+    assert!(value["knowledge_candidates"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn wiki_support_directory_budget_preserves_continuation_offset() {
+    let f = Fixture::new();
+    for index in 0..5 {
+        f.page(
+            &format!("method/directory-budget-{index}"),
+            &"目录标题".repeat(24),
+            &"目录摘要".repeat(30),
+        );
+    }
+    let args = json!({"limit":5});
+    let full = f.call_with_budget("list_wiki_pages", args.clone(), 100_000);
+    assert!(full.success);
+    let cost = crate::ai::budget::text_tokens("fixture", &Value::String(full.content).to_string());
+    let budget = cost - 100;
+    let partial = f.call_with_budget("list_wiki_pages", args.clone(), budget);
+    assert!(partial.success, "{}", partial.content);
+    assert!(
+        crate::ai::budget::text_tokens(
+            "fixture",
+            &Value::String(partial.content.clone()).to_string()
+        ) <= budget
+    );
+    let returned = partial
+        .content
+        .lines()
+        .filter(|line| line.starts_with("- "))
+        .count();
+    assert!(returned > 0 && returned < 5);
+    assert!(
+        partial.content.contains(&format!("next_offset={returned}")),
+        "{}",
+        partial.content
+    );
+    let cursor = partial
+        .content
+        .split_once("cursor=")
+        .unwrap()
+        .1
+        .split_once(" 和 limit")
+        .unwrap()
+        .0;
+    let next = f.call_with_budget(
+        "list_wiki_pages",
+        json!({"limit":5,"cursor":cursor}),
+        100_000,
+    );
+    assert!(next.success);
+    assert_eq!(
+        next.content
+            .lines()
+            .filter(|line| line.starts_with("- "))
+            .count(),
+        5 - returned
+    );
+    f.page("method/new-directory-page", "新条目", "目录版本变化");
+    let stale = f.call_with_budget("list_wiki_pages", json!({"cursor":cursor}), 1000);
+    assert!(!stale.success && stale.content.contains("stale"));
+    assert!(!f.call_with_budget("list_wiki_pages", args, 0).success);
+    for (name, args, marker) in [
+        ("list_wiki_pages", json!({"offset":2}), "offset=2"),
+        (
+            "search_conversations",
+            json!({"query":"目录"}),
+            "evidence_omitted_by_budget",
+        ),
+    ] {
+        let receipt = f.call_with_budget(name, args, 43);
+        assert!(
+            receipt.success && receipt.content.contains(marker),
+            "{}",
+            receipt.content
+        );
+        assert!(
+            crate::ai::budget::text_tokens(
+                "deepseek-v4.1-flash",
+                &json!(receipt.content).to_string()
+            ) <= 43
+        );
+    }
+}
+
+#[test]
+fn wiki_search_retains_hits_after_reserving_space_in_a_crowded_32k_request() {
+    use crate::ai::memory::ContextMessage;
+    use crate::ai::provider::{
+        AiProvider, OllamaConfig, OllamaProvider, OpenAiCompatibleConfig, OpenAiCompatibleProvider,
+    };
+    let fixture = Fixture::new();
+    fixture.page(
+        "method/search-space",
+        "检索预算",
+        "检索预算需要为搜索结果留出空间。",
+    );
+    let model = "deepseek-v4.1-flash";
+    let openai = OpenAiCompatibleProvider::new(OpenAiCompatibleConfig {
+        model: model.into(),
+        context_window: Some(32768),
+        ..Default::default()
+    })
+    .unwrap()
+    .with_output_reserve(8192);
+    let ollama = OllamaProvider::new(OllamaConfig {
+        model: model.into(),
+        context_window: Some(32768),
+        ..Default::default()
+    })
+    .unwrap()
+    .with_output_reserve(8192);
+    let tools = ToolRegistry::deferred_runtime().eager_specs(false);
+    for provider in [&openai as &dyn AiProvider, &ollama] {
+        let mut context = vec![ContextMessage::new("system", "固定对话配置。".repeat(600))];
+        for round in 0..14 {
+            context.push(ContextMessage::new("user", format!("历史问题 {round}")));
+            context.push(ContextMessage::new(
+                "assistant",
+                "历史讨论内容与背景。".repeat(95),
+            ));
+        }
+        context.push(ContextMessage::new("user", "检索预算"));
+        let call = ToolCall::new("search_knowledge_base", json!({"query":"检索预算"}));
+        context.push(ContextMessage::assistant_with_tool_calls(
+            String::new(),
+            vec![call.clone()],
+            None,
+        ));
+        context.push(ContextMessage::tool_result(call.id.clone(), String::new()));
+        provider
+            .reserve_tool_results(&mut context, Some(&tools), 8192)
+            .unwrap();
+        let (headroom, _) = provider
+            .input_headroom(&context, Some(&tools))
+            .unwrap()
+            .unwrap();
+        let tokens = headroom.saturating_sub(2048);
+        assert!(tokens >= 1024, "搜索结果预算仅 {tokens}");
+        assert!(
+            context
+                .iter()
+                .any(|message| message.content == "历史问题 13")
+        );
+        let result = dispatch_with_knowledge(
+            &call,
+            &ToolRegistry::default(),
+            &fixture.store,
+            &fixture.conv,
+            &[],
+            ToolRuntime {
+                provider: None,
+                result_budget: Some((tokens, model)),
+            },
+        );
+        assert!(result.success, "{}", result.content);
+        let value: Value = serde_json::from_str(&result.content).unwrap();
+        assert_eq!(
+            value["knowledge_candidates"][0]["page_slug"],
+            "method/search-space"
+        );
+        context.last_mut().unwrap().content = result.content;
+        assert!(
+            provider
+                .input_headroom(&context, Some(&tools))
+                .unwrap()
+                .unwrap()
+                .0
+                >= 2048
+        );
+    }
+}
+
+#[test]
+fn wiki_support_search_trims_complete_records_to_result_budget() {
+    let f = Fixture::new();
+    for index in 0..4 {
+        f.page(
+            &format!("method/search-budget-{index}"),
+            "小红书运营涨粉",
+            &"小红书运营涨粉需要核对适用条件。".repeat(120),
+        );
+    }
+    for budget in [0, 64, 500, 1500, 8000] {
+        let result = f.call_with_budget(
+            "search_knowledge_base",
+            json!({"query":"小红书运营涨粉"}),
+            budget,
+        );
+        if result.success {
+            assert!(
+                crate::ai::budget::text_tokens(
+                    "fixture",
+                    &Value::String(result.content.clone()).to_string()
+                ) <= budget
+            );
+            let value: Value = serde_json::from_str(&result.content).unwrap();
+            let candidates = value["knowledge_candidates"].as_array().unwrap();
+            assert_eq!(
+                value["knowledge_reading"].as_object().unwrap().len(),
+                candidates.len()
+            );
+            for candidate in candidates {
+                assert!(
+                    value["knowledge_reading"]
+                        .get(candidate["page_slug"].as_str().unwrap())
+                        .is_some()
+                );
+            }
+        } else {
+            assert!(
+                result
+                    .content
+                    .contains("knowledge_result_budget_insufficient"),
+                "{}",
+                result.content
+            );
+        }
+        if budget == 0 {
+            assert!(!result.success);
+        }
+    }
+}
+
+#[test]
 fn wiki_support_long_page_reading_reaches_tail_without_mixing_versions() {
     let f = Fixture::new();
     let body = format!(

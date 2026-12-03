@@ -173,8 +173,22 @@ fn chat_shadow_screen_pends_resolves_and_stays_idempotent() {
         .unwrap();
 
     // 预筛命中 → pending，幂等（重复预筛不重复落行）。
-    store.screen_chat_message(&conversation, &message_id, "今天推进 X项目 联调时踩了个坑");
-    store.screen_chat_message(&conversation, &message_id, "今天推进 X项目 联调时踩了个坑");
+    store
+        .screen_chat_message(
+            &conversation,
+            &message_id,
+            "今天推进 X项目 联调时踩了个坑",
+            None,
+        )
+        .unwrap();
+    store
+        .screen_chat_message(
+            &conversation,
+            &message_id,
+            "今天推进 X项目 联调时踩了个坑",
+            None,
+        )
+        .unwrap();
     let pending = store.pending_chat_hits(10).unwrap();
     assert_eq!(pending.len(), 1, "幂等：同输入同消息只落一条 pending");
     assert_eq!(pending[0].rule_id, rule);
@@ -196,6 +210,66 @@ fn chat_shadow_screen_pends_resolves_and_stays_idempotent() {
 }
 
 #[test]
+fn chat_rule_scope_orders_always_and_related_then_covers_explicit_checks() {
+    let store = memory_store();
+    let unrelated = add_rule_with_keywords(&store, "无关经验", &[]);
+    let related = store
+        .add_rule_with_essence(
+            "预算经验",
+            crate::storage::RuleStatus::Active,
+            None,
+            Some("开销"),
+        )
+        .unwrap();
+    let always = add_rule_with_keywords(&store, "先写验收条件", &[]);
+    store.set_rule_trigger(&always, None, None, true).unwrap();
+    let conv = store.create_conversation(None, None).unwrap();
+    let screen = |text: &str| {
+        let input = store.send_message(&conv, "user", text, None).unwrap();
+        store
+            .screen_chat_message(&conv, &input, text, None)
+            .unwrap();
+        store
+            .connection
+            .prepare("SELECT rule_id FROM chat_rule_hits WHERE input_message_id=?1 ORDER BY rowid")
+            .unwrap()
+            .query_map([input], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    };
+    assert!(screen("谢谢！").is_empty());
+    assert_eq!(
+        screen("应该如何估算成本？"),
+        vec![always.clone(), related.clone()]
+    );
+    store.set_rule_trigger_mode("off").unwrap();
+    assert!(screen("怎么估算成本？").is_empty());
+    assert_eq!(screen("请按规则核对成本"), vec![always, related, unrelated]);
+}
+
+#[test]
+fn chat_shadow_late_verdict_keeps_original_rule_basis() {
+    let store = memory_store();
+    let rule = add_rule_with_keywords(&store, "原始依据", &["keyword"]);
+    let conv = store.create_conversation(None, None).unwrap();
+    let input = store.send_message(&conv, "user", "keyword", None).unwrap();
+    store
+        .screen_chat_message(&conv, &input, "keyword", None)
+        .unwrap();
+    let hit = store.pending_chat_hits(1).unwrap().pop().unwrap();
+    store
+        .connection
+        .execute("UPDATE rules SET content='已变更' WHERE id=?1", [rule])
+        .unwrap();
+    assert!(!store.resolve_chat_hit(&hit.id, true, Some(0.9)).unwrap());
+    assert!(store.pending_chat_hits(1).unwrap().is_empty());
+    let stale = store.recent_chat_rule_hits(1).unwrap().pop().unwrap();
+    assert_eq!(stale.status, "stale");
+    assert_eq!(stale.rule_content, "原始依据");
+}
+
+#[test]
 fn chat_shadow_respects_mode_off_and_offline_messages() {
     let store = memory_store();
     add_rule_with_keywords(&store, "X 项目相关要提醒", &["X项目"]);
@@ -204,14 +278,18 @@ fn chat_shadow_respects_mode_off_and_offline_messages() {
         .send_message(&conversation, "user", "X项目 推进-normal", None)
         .unwrap();
     set_rule_trigger_mode(&store.connection, RULE_TRIGGER_MODE_OFF).unwrap();
-    store.screen_chat_message(&conversation, &message_id, "X项目 推进-normal");
+    store
+        .screen_chat_message(&conversation, &message_id, "X项目 推进-normal", None)
+        .unwrap();
     assert!(
         store.pending_chat_hits(10).unwrap().is_empty(),
         "mode=off 不预筛"
     );
     // 不参与预筛的规则不建记录（match_rules_for_text 只认 trigger_keywords）。
     set_rule_trigger_mode(&store.connection, RULE_TRIGGER_MODE_INSTANT).unwrap();
-    store.screen_chat_message(&conversation, &message_id, "今天聊点别的");
+    store
+        .screen_chat_message(&conversation, &message_id, "今天聊点别的", None)
+        .unwrap();
     assert!(store.pending_chat_hits(10).unwrap().is_empty());
 }
 

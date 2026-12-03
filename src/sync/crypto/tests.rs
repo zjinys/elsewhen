@@ -183,17 +183,6 @@ fn malformed_wire_is_rejected_without_echoing_payload() {
 }
 
 #[test]
-fn handoff_signature_domain_separates_and_verifies() {
-    let identity = DeviceIdentity::generate().unwrap();
-    let payload = b"{\"dataset_id\":\"ds\",\"from\":\"dev-a\",\"to\":\"dev-b\"}";
-    let signature = identity.sign_handoff(payload).unwrap();
-    assert!(verify_handoff_signature(&identity.public_key(), payload, &signature).is_ok());
-    let stranger = DeviceIdentity::generate().unwrap();
-    assert!(verify_handoff_signature(&stranger.public_key(), payload, &signature).is_err());
-    assert!(verify_membership_signature(&identity.public_key(), payload, &signature).is_err());
-}
-
-#[test]
 fn header_framing_separates_adjacent_identifiers() {
     let left = EnvelopeHeader::new("ab", "c", "d", 1, "m").unwrap();
     let right = EnvelopeHeader::new("a", "bc", "d", 1, "m").unwrap();

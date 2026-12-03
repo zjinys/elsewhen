@@ -3,6 +3,67 @@ use super::*;
 use crate::storage::Store;
 use anyhow::Result;
 
+/// Summary cache writes have their own tool receipt and are not knowledge-page
+/// publication. Exempt only the exact cache-generation phrase when a completed
+/// summary result exists; other write claims in the same answer still verify.
+pub(crate) fn write_claim_requires_verification(
+    content: &str,
+    results: &[crate::ai::tool::ToolResultMsg],
+) -> bool {
+    let summarized = results.iter().any(|result| {
+        if result.call_name != "synthesize_knowledge" || !result.success {
+            return false;
+        }
+        serde_json::from_str::<serde_json::Value>(&result.content).is_ok_and(|value| {
+            value["coverage"]["mode"] == "summary_first"
+                && value["coverage"]["status"] == "completed"
+                && value["knowledge_page_summaries"]
+                    .as_array()
+                    .is_some_and(|pages| !pages.is_empty())
+        })
+    });
+    if !summarized {
+        return write_claim_detected(content);
+    }
+    let mut remaining = content.to_owned();
+    for phrase in ["已生成摘要", "已生成通用摘要", "已生成页级摘要"] {
+        remaining = remaining.replace(phrase, "摘要");
+    }
+    write_claim_detected(&remaining)
+}
+
+#[cfg(test)]
+mod summary_receipt_tests {
+    use super::*;
+    #[test]
+    fn summary_cache_receipt_never_exempts_other_writes_or_partial_work() {
+        use crate::ai::tool::{ToolCall, ToolResultMsg};
+        let receipt=ToolResultMsg::ok(&ToolCall::new("synthesize_knowledge",serde_json::json!({})),
+            serde_json::json!({"coverage":{"mode":"summary_first","status":"completed"},"knowledge_page_summaries":[{"page_slug":"source/example"}]}).to_string());
+        assert!(!write_claim_requires_verification(
+            "四篇已生成摘要，主要限制如下。",
+            &[receipt.clone()]
+        ));
+        assert!(write_claim_requires_verification(
+            "已生成摘要，且已保存知识页。",
+            &[receipt.clone()]
+        ));
+        assert!(write_claim_requires_verification(
+            "已生成派生产物。",
+            &[receipt.clone()]
+        ));
+        assert!(write_claim_requires_verification("已生成摘要。", &[]));
+        let partial = ToolResultMsg {
+            content: receipt.content.replace("completed", "partial"),
+            ..receipt
+        };
+        assert!(write_claim_requires_verification(
+            "已生成摘要。",
+            &[partial]
+        ));
+    }
+}
+
 /// 写完成声明检测：回复声称“已保存/已创建”类动作完成。
 /// 排除讲解/检索/否定语境（搜、查、没有、还没、未、失败、疑问），只抓肯定式完成声明。
 pub(crate) fn write_claim_detected(content: &str) -> bool {

@@ -31,8 +31,6 @@ pub(crate) struct NetworkTickReport {
     pub acknowledgement_failed: bool,
     /// Re-snapshot exports staged this tick for lagging members.
     pub resnapshot_staged: usize,
-    /// Re-snapshot requests completed this tick (export ack applied).
-    pub resnapshot_completed: usize,
     /// Members still flagged `needs_resnapshot` after this tick.
     pub resnapshot_pending: Vec<String>,
     /// 本轮从 blob 拉齐并发布了一份快照。
@@ -92,10 +90,6 @@ pub(crate) fn tick(config: &AppConfig) -> Result<Option<NetworkTickReport>> {
         // Sync was never initialized here: nothing to synchronize.
         return Ok(None);
     }
-    // Owner devices pass via their pinned authority; a joined device must
-    // still be an active roster member before it may touch the relay.
-    store.require_local_sync_membership()?;
-    store.announce_language_capability()?;
     let (master, revision, installation) = {
         let all = sessions().lock().unwrap_or_else(|p| p.into_inner());
         let Some(session) = all.get(&config.data_dir) else {
@@ -115,6 +109,8 @@ pub(crate) fn tick(config: &AppConfig) -> Result<Option<NetworkTickReport>> {
             session.installation.clone(),
         )
     };
+    store.require_local_sync_membership()?;
+    store.announce_language_capability()?;
     let vault = store.load_sync_vault(&installation, &master, revision)?;
     // The session's confirmed revision must still be the durable vault
     // revision; native-confirmed P2 changes invalidate older sessions.
@@ -341,10 +337,8 @@ pub(crate) fn tick(config: &AppConfig) -> Result<Option<NetworkTickReport>> {
         }
         report.merge(&peer_report);
     }
-    // Re-snapshot scheduling: GC flagged members get exactly one in-flight
-    // export each, built with a fresh authority roster frame; the durable
-    // wire outbox owns the upload retries. Completion is what un-freezes GC.
-    report.resnapshot_completed = store.finish_sync_resnapshot_requests()?;
+    // Missing history uses one durable recovery export. Cached uploads resume
+    // immediately; the manifest outbox and application receipt finish delivery.
     let _gc = store.run_sync_gc()?;
     let pending = store.sync_resnapshot_pending()?;
     for member in &pending {
@@ -354,10 +348,10 @@ pub(crate) fn tick(config: &AppConfig) -> Result<Option<NetworkTickReport>> {
         if !peers.iter().any(|(id, _)| id == member) {
             continue;
         }
-        let Some(claim) = store.claim_sync_resnapshot(member)? else {
+        let (send_key, _, key_version) = vault.peer_keys(&identity.dataset_id, member)?;
+        let Some(claim) = store.claim_sync_resnapshot(member, key_version)? else {
             continue;
         };
-        let (send_key, _, key_version) = vault.peer_keys(&identity.dataset_id, member)?;
         // 重快照和初始快照走同一条数据面。拿不到上传通道（relay 没有 `/blob/*`）
         // 只跳过这一轮重快照：claim 会在下一拍重新领，别的同步工作不受影响。
         let upload =

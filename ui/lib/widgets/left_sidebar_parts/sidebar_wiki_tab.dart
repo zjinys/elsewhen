@@ -20,6 +20,7 @@ class _WikiTabState extends ConsumerState<_WikiTab> {
       children: [
         Expanded(
           child: pagesAsync.when(
+            skipLoadingOnReload: true,
             data: (pages) {
               if (pages.isEmpty) {
                 return _EmptyState(
@@ -133,6 +134,10 @@ class _WikiTabState extends ConsumerState<_WikiTab> {
                               _closeModalDrawer(context);
                             },
                           ),
+                        const Divider(height: AppTheme.space3),
+                        const _ArchivedPagesTile(
+                          key: ValueKey('sidebar-archived-pages-tile'),
+                        ),
                       ],
                     ),
                   ),

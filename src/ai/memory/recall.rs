@@ -80,9 +80,6 @@ pub(crate) fn refresh_recalled_context(
     if let Ok(Some(today)) = today_memory_background(store, conversation_id) {
         context.push(today);
     }
-    if let Ok(Some(profile)) = user_cognition_profile_background(store, conversation_id) {
-        context.push(profile);
-    }
     for message in context
         .iter_mut()
         .filter(|m| m.role == "system" || m.role == "tool")
@@ -101,7 +98,14 @@ pub(crate) fn refresh_recalled_context(
 
 fn evidence_current(store: &Store, message: &ContextMessage) -> Result<bool> {
     let candidates = crate::knowledge::candidates_in_context(std::slice::from_ref(message));
-    if crate::knowledge::current_candidates(store, &candidates)?.len() != candidates.len() {
+    let explicit = if crate::knowledge::select::explicit_read_receipt(message) {
+        candidates.as_slice()
+    } else {
+        &[]
+    };
+    if crate::knowledge::select::current_candidates_scoped(store, &candidates, explicit)?.len()
+        != candidates.len()
+    {
         return Ok(false);
     }
     // The search tool also contains original event snippets; a later manual

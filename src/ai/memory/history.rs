@@ -37,8 +37,6 @@ pub(crate) struct HistoryRecall {
     scope: &'static str,
     coverage: &'static str,
     turns: Vec<HistoryTurn>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    permission: Option<serde_json::Value>,
 }
 
 fn terms(queries: &[String]) -> Vec<String> {
@@ -134,32 +132,6 @@ pub(crate) fn search(
     queries: &[String],
     visible: &[ContextMessage],
 ) -> Result<Option<HistoryRecall>> {
-    search_scoped(store, conversation_id, queries, visible, None)
-}
-
-pub(crate) fn search_shared(
-    store: &Store,
-    target: &str,
-    queries: &[String],
-) -> Result<Vec<HistoryRecall>> {
-    let mut results = Vec::new();
-    for source in store.memory_shared_sources(target)? {
-        if let Some(permission) = store.memory_grant(&source, target)? {
-            if let Some(recall) = search_scoped(store, &source, queries, &[], Some(permission))? {
-                results.push(recall);
-            }
-        }
-    }
-    Ok(results)
-}
-
-fn search_scoped(
-    store: &Store,
-    conversation_id: &str,
-    queries: &[String],
-    visible: &[ContextMessage],
-    permission: Option<serde_json::Value>,
-) -> Result<Option<HistoryRecall>> {
     let Some(conversation) = store.get_conversation(conversation_id)? else {
         return Ok(None);
     };
@@ -172,29 +144,15 @@ fn search_scoped(
     if query.is_empty() {
         return Ok(None);
     }
-    let mut messages = messages(store, conversation_id)?;
-    if let Some(permission) = &permission {
-        let bound = permission["message_bound"].as_i64().unwrap_or(0);
-        let ids: HashSet<String> = store
-            .connection
-            .prepare("SELECT id FROM messages WHERE conversation_id=?1 AND rowid<=?2")?
-            .query_map(rusqlite::params![conversation_id, bound], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        messages
-            .to_mut()
-            .retain(|message| ids.contains(&message.id));
-    }
+    let messages = messages(store, conversation_id)?;
     let Some(current) = messages.iter().rposition(|message| message.role == "user") else {
         return Ok(None);
     };
-    let mut starts: Vec<usize> = messages[..=current]
+    let starts: Vec<usize> = messages[..=current]
         .iter()
         .enumerate()
         .filter_map(|(position, message)| (message.role == "user").then_some(position))
         .collect();
-    if permission.is_some() {
-        starts.push(messages.len());
-    }
     let fully_visible: HashSet<_> = visible
         .iter()
         .filter(|message| message.segment.origin == SegmentOrigin::StoredMessage)
@@ -336,20 +294,16 @@ fn search_scoped(
         conversation_title: conversation
             .title
             .map(|title| title.chars().take(80).collect()),
-        scope: if permission.is_some() {
-            "approved_conversation_snapshot"
-        } else {
-            "current_conversation_only"
-        },
-        coverage: "partial_keyword_retrieval",
         turns,
-        permission,
+        scope: "current_conversation_only",
+        coverage: "partial_keyword_retrieval",
     }))
 }
 
 pub(crate) fn refresh(store: &Store, conversation_id: &str, context: &mut Vec<ContextMessage>) {
     context.retain(|message| message.segment.purpose != SegmentPurpose::RecalledHistory);
     refresh_tool_results(store, conversation_id, context);
+    super::episodic::refresh(store, conversation_id, context);
     let Ok(Some(conversation)) = store.get_conversation(conversation_id) else {
         return;
     };
@@ -395,8 +349,7 @@ pub(crate) fn refresh(store: &Store, conversation_id: &str, context: &mut Vec<Co
     let recall = search(store, conversation_id, &queries, context)
         .ok()
         .flatten();
-    let mut recalls: Vec<_> = recall.into_iter().collect();
-    recalls.extend(search_shared(store, conversation_id, &queries).unwrap_or_default());
+    let recalls: Vec<_> = recall.into_iter().collect();
     let Ok(instructions) = store.render_context_instruction("history_recall", &[]) else {
         return;
     };
@@ -426,10 +379,7 @@ fn valid_recall(store: &Store, conversation_id: &str, value: &serde_json::Value)
         return Ok(false);
     };
     if source_id != conversation_id {
-        let grant = store.memory_grant(source_id, conversation_id)?;
-        if grant.is_none() || grant.as_ref() != value.get("permission") {
-            return Ok(false);
-        }
+        return Ok(false);
     }
     if !crate::storage::personal_memory::grants::conversation_current(store, source_id)?
         || !crate::storage::personal_memory::grants::conversation_current(store, conversation_id)?
@@ -462,27 +412,14 @@ fn valid_recall(store: &Store, conversation_id: &str, value: &serde_json::Value)
             let source = store
                 .connection
                 .query_row(
-                    "SELECT content,role,rowid FROM messages WHERE id=?1 AND conversation_id=?2",
+                    "SELECT content,role FROM messages WHERE id=?1 AND conversation_id=?2",
                     rusqlite::params![id, source_id],
-                    |row| {
-                        Ok((
-                            row.get::<_, String>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, i64>(2)?,
-                        ))
-                    },
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
                 )
                 .optional()?;
-            let Some((content, role, position)) = source else {
+            let Some((content, role)) = source else {
                 return Ok(false);
             };
-            if source_id != conversation_id
-                && value["permission"]["message_bound"]
-                    .as_i64()
-                    .is_none_or(|bound| position > bound)
-            {
-                return Ok(false);
-            }
             if message
                 .get("source_version")
                 .and_then(serde_json::Value::as_str)
@@ -517,6 +454,7 @@ pub(crate) fn context_current(
     }
     let mut refreshed = context.to_vec();
     refresh_tool_results(store, conversation, &mut refreshed);
+    super::episodic::refresh(store, conversation, &mut refreshed);
     Ok(refreshed
         .iter()
         .zip(context)
@@ -552,15 +490,18 @@ fn refresh_tool_results(store: &Store, conversation_id: &str, context: &mut [Con
             message.segment.version = crate::storage::knowledge::content_hash(&message.content);
             continue;
         };
-        let mut changed = false;
-        if let Some(shared) = value
-            .get_mut("shared_history")
-            .and_then(serde_json::Value::as_array_mut)
+        if value
+            .get("shared_history")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|items| !items.is_empty())
         {
-            let previous_len = shared.len();
-            shared.retain(|history| valid_recall(store, conversation_id, history).unwrap_or(false));
-            changed |= shared.len() != previous_len;
+            message.content =
+                serde_json::json!({"history_status":"legacy_snapshot_replaced_search_again"})
+                    .to_string();
+            message.segment.version = crate::storage::knowledge::content_hash(&message.content);
+            continue;
         }
+        let mut changed = false;
         if let Some(history) = value.get("conversation_history") {
             if !valid_recall(store, conversation_id, history).unwrap_or(false) {
                 value["conversation_history"] = serde_json::Value::Null;
@@ -594,3 +535,6 @@ fn refresh_tool_results(store: &Store, conversation_id: &str, context: &mut [Con
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod quality;

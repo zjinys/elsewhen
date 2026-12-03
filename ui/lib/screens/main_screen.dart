@@ -21,9 +21,10 @@ import '../widgets/ai_provider_setup_hint.dart';
 import '../widgets/companion_revisit_hint.dart';
 import '../widgets/sync_backlog_banner.dart';
 import '../widgets/glass.dart';
-import '../widgets/review_view.dart';
 import '../widgets/goal_view.dart';
 import '../widgets/chat_proposal_review.dart';
+import '../widgets/chat_background_tasks.dart';
+import '../providers/chat_background_tasks_provider.dart';
 import '../widgets/sync_workspace.dart';
 import '../widgets/scout_view.dart';
 import '../bridge/rust_bridge_repository.dart';
@@ -44,6 +45,7 @@ class MainScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(sidebarTabProvider);
+    ref.watch(chatBackgroundTasksProvider);
     // 切到知识库时强制刷新页面列表：对话里 AI 可能刚导入过页面（含用户确认后
     // 落库），沿用缓存会看不到最新数据。挂在这里而不是导航抽屉里：抽屉收起
     // 时不在树上，而入口也会被别处的代码直接切换。
@@ -120,11 +122,12 @@ class MainScreen extends ConsumerWidget {
                         : const [_TabNavTitleBarActions()])
                   : null,
               actions: [
+                if (compact) const ChatBackgroundTasksButton(compact: true),
                 if (!compact)
                   IconButton(
                     icon: const Icon(Icons.settings_outlined),
                     iconSize: DesignTokens.icon,
-                    color: const Color(0xFF6C7A89),
+                    color: AppTheme.textSecondary,
                     tooltip: context.l10n.settings,
                     onPressed: () async {
                       // await 前先取全局 ProviderContainer：返回后 MainScreen
@@ -231,8 +234,6 @@ class MainScreen extends ConsumerWidget {
                         child: switch (tab) {
                           SidebarTab.conversation => const MessageArea(),
                           SidebarTab.wiki => const WikiPageDetailView(),
-                          // 回顾页（R1）：日/周/月三粒度，事件明细并入日视图
-                          SidebarTab.review => const ReviewView(),
                           // 同步工作区（一级入口）：LocalSyncSettings 整包，
                           // 非桌面后端（repository 非 RustBridge）维持占位空态。
                           // 同步工作区没有主区级滚动容器（内容短），Row 的

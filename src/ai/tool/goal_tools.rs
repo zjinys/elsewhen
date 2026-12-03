@@ -20,6 +20,7 @@ impl Tool for ListGoalsTool {
         json!({
             "type": "object",
             "properties": {
+                "cursor":{"type":"string"},
                 "status": {
                     "type": "string",
                     "enum": ["active", "paused", "completed", "all"],
@@ -28,6 +29,9 @@ impl Tool for ListGoalsTool {
             },
             "additionalProperties": false
         })
+    }
+    fn minimum_result_tokens(&self) -> usize {
+        512
     }
     fn deferred(&self) -> bool {
         true
@@ -44,21 +48,15 @@ impl Tool for ListGoalsTool {
             "active" => ctx.store.list_active_goals()?,
             "paused" => ctx.store.list_paused_goals()?,
             "completed" => ctx.store.list_completed_goals()?,
-            "all" => {
-                let mut list = ctx.store.list_active_goals()?;
-                list.extend(ctx.store.list_paused_goals()?);
-                list.extend(ctx.store.list_completed_goals()?);
-                list
-            }
-            _ => ctx.store.list_active_goals()?,
+            "all" => ctx.store.list_all_goals()?,
+            _ => anyhow::bail!("invalid goal status"),
         };
-        if goals.is_empty() {
-            return Ok(format!("当前暂无状态为 {status} 的目标。"));
-        }
-        let mut out = format!("目标清单（{status}）：\n");
+        let mut entries = Vec::with_capacity(goals.len());
         for g in goals {
+            let mut out = String::new();
             out.push_str(&format!(
-                "- [{}] [ID:{}] {}\n",
+                "- [{}] [{}] [ID:{}] {}\n",
+                g.status.as_str(),
                 g.phase.label(),
                 g.id,
                 g.content
@@ -83,8 +81,9 @@ impl Tool for ListGoalsTool {
                     out.push_str(&format!("  · 完成判据：{}\n", done.trim()));
                 }
             }
+            entries.push((g.id, out));
         }
-        Ok(out)
+        super::read_tools::list_fragment("goals", status, entries, args, ctx)
     }
 }
 

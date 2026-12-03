@@ -259,7 +259,7 @@ extension _WikiPageBodyEdit on _WikiPageBodyState {
                       _SourceChip(url: widget.page.sourceUrl!),
                 ],
               ),
-              if (widget.page.tags.contains('work-item')) ...[
+              if (widget.page.kind == 'work_item') ...[
                 const SizedBox(height: AppTheme.space2),
                 _WorkItemPanel(page: widget.page),
               ],
@@ -505,19 +505,8 @@ extension _WikiPageBodyEdit on _WikiPageBodyState {
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final tag in widget.page.tags)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: AppTheme.surface2,
-              borderRadius: BorderRadius.circular(AppTheme.radiusFull),
-              border: Border.all(color: AppTheme.surface3),
-            ),
-            child: Text(
-              '#$tag',
-              style: TextStyle(fontSize: 11, color: AppTheme.textSecondary),
-            ),
-          ),
+        for (final tag in widget.page.tags.where(isUserWikiTag))
+          WikiTagChip(tag: tag),
         InkWell(
           onTap: () => _editTags(context),
           borderRadius: BorderRadius.circular(AppTheme.radiusFull),
@@ -527,13 +516,15 @@ extension _WikiPageBodyEdit on _WikiPageBodyState {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  widget.page.tags.isEmpty ? Icons.add : Icons.edit_outlined,
+                  !widget.page.tags.any(isUserWikiTag)
+                      ? Icons.add
+                      : Icons.edit_outlined,
                   size: DesignTokens.iconMicro,
                   color: AppTheme.textTertiary,
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  widget.page.tags.isEmpty
+                  !widget.page.tags.any(isUserWikiTag)
                       ? context.l10n.wikiAddTags
                       : context.l10n.wikiEditTags,
                   style: TextStyle(fontSize: 11, color: AppTheme.textTertiary),
@@ -581,7 +572,9 @@ extension _WikiPageBodyEdit on _WikiPageBodyState {
   Future<void> _editTags(BuildContext context) async {
     final submitted = await showDialog<String>(
       context: context,
-      builder: (_) => _EditTagsDialog(initial: widget.page.tags.join(' ')),
+      builder: (_) => _EditTagsDialog(
+        initial: widget.page.tags.where(isUserWikiTag).join(' '),
+      ),
     );
     if (submitted == null || !context.mounted) return;
 
@@ -590,6 +583,7 @@ extension _WikiPageBodyEdit on _WikiPageBodyState {
         .map((t) => t.trim().replaceFirst(RegExp(r'^#+'), '').trim())
         .where((t) => t.isNotEmpty)
         .toList();
+    tags.addAll(widget.page.tags.where((tag) => !isUserWikiTag(tag)));
 
     try {
       final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;

@@ -67,65 +67,48 @@ impl ToolRegistry {
             catalog.0.len() == self.tools.len(),
             "tool_locale_catalog_mismatch"
         );
+        let chinese = builtin_catalog(false)?;
+        let english = builtin_catalog(true)?;
         for tool in &self.tools {
-            let translated = catalog.0.get(tool.name()).context("tool_locale_missing")?;
+            let translated = catalog
+                .0
+                .get_mut(tool.name())
+                .context("tool_locale_missing")?;
             ensure!(
                 !translated.description.trim().is_empty(),
                 "tool_description_empty"
             );
-            let schema = tool.parameters_schema();
+            let builtin = if has_cjk(&translated.description) {
+                &chinese
+            } else {
+                &english
+            };
+            let defaults = &builtin
+                .0
+                .get(tool.name())
+                .context("tool_locale_missing")?
+                .parameters;
             let mut pointers = BTreeMap::new();
-            collect_descriptions(&schema, "", &mut pointers);
+            collect_descriptions(&tool.parameters_schema(), "", &mut pointers);
             ensure!(
-                translated
-                    .parameters
-                    .keys()
-                    .all(|key| pointers.contains_key(key))
-                    && pointers
+                defaults.keys().eq(pointers.keys())
+                    && translated
+                        .parameters
                         .keys()
-                        .all(|key| translated.parameters.contains_key(key)
-                            || matches!(
-                                (tool.name(), key.as_str()),
-                                (
-                                    "search_knowledge_base",
-                                    "/properties/alternate_queries/description"
-                                ) | (
-                                    "save_wiki_revision",
-                                    "/properties/source_slugs/description"
-                                        | "/properties/include_current_event/description"
-                                ) | (
-                                    "save_knowledge_draft",
-                                    "/properties/distinct_reason/description"
-                                )
-                            )),
+                        .all(|key| pointers.contains_key(key)),
                 "tool_locale_parameters_mismatch:{}",
                 tool.name()
             );
+            for (key, value) in defaults {
+                translated
+                    .parameters
+                    .entry(key.clone())
+                    .or_insert_with(|| value.clone());
+            }
             ensure!(
                 translated.parameters.values().all(|v| !v.trim().is_empty()),
                 "tool_parameter_description_empty"
             );
-        }
-        // Historical run bundles predate these optional schema additions. Keep
-        // their existing text frozen, filling only the newly introduced fields
-        // from the same language's built-in resource.
-        for (name, translated) in &mut catalog.0 {
-            let current = builtin_catalog(!has_cjk(&translated.description))?;
-            let schema = self
-                .tools
-                .iter()
-                .find(|t| t.name() == name)
-                .context("tool_locale_missing")?
-                .parameters_schema();
-            let mut pointers = BTreeMap::new();
-            collect_descriptions(&schema, "", &mut pointers);
-            for key in pointers.keys() {
-                if !translated.parameters.contains_key(key) {
-                    translated
-                        .parameters
-                        .insert(key.clone(), current.0[name].parameters[key].clone());
-                }
-            }
         }
         self.description_catalog = Some(catalog);
         self.metadata = Some(metadata);
@@ -160,6 +143,7 @@ impl ToolRegistry {
             name: tool.name().into(),
             description: tool.description().into(),
             parameters: tool.parameters_schema(),
+            is_readonly: tool.is_readonly(),
         };
         if let Some(catalog) = &self.description_catalog {
             // configure_language validates coverage once before the first request.

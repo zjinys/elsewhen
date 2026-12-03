@@ -304,11 +304,42 @@ fn direct_query_matches_rules_question() {
             None,
         )
         .unwrap();
-    let hit = direct_query(&store, "我的规则库里现在有哪些规则？")
-        .expect("直查不报错")
-        .expect("应命中规则直查");
-    assert_eq!(hit.0, "个人规则库");
-    assert!(hit.1.contains("留痕"), "{}", hit.1);
+    let conversation = store.create_conversation(None, None).unwrap();
+    store
+        .send_message(&conversation, "user", "我的规则库里现在有哪些规则？", None)
+        .unwrap();
+    let list = generate_with_provider_configs(&conversation, &store, None, vec![]).unwrap();
+    assert!(list.contains("留痕"), "{list}");
+    assert!(
+        super::super::tool_protocol::local_rule_list(&store, "按我的规则检查这个建议")
+            .unwrap()
+            .is_none()
+    );
+    drop(store);
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn local_goal_list_preserves_long_original_without_a_channel() {
+    let (store, path) = temporary_database();
+    let body = format!("{}特有的末尾", "目标内容".repeat(2000));
+    store
+        .create_goal(&body, crate::storage::GoalPhase::Near)
+        .unwrap();
+    let conv = store.create_conversation(None, None).unwrap();
+    store
+        .send_message(&conv, "user", "列出我的目标", None)
+        .unwrap();
+    assert!(
+        generate_with_provider_configs(&conv, &store, None, vec![])
+            .unwrap()
+            .contains(&body)
+    );
+    assert!(
+        super::super::tool_protocol::local_goal_list(&store, "按我的目标分析这个机会")
+            .unwrap()
+            .is_none()
+    );
     drop(store);
     let _ = std::fs::remove_file(path);
 }
@@ -432,7 +463,7 @@ fn web_search_intent_enabled_deferred_points_at_enable_tools() {
 }
 
 #[test]
-fn web_search_intent_absent_marks_nothing() {
+fn web_search_capability_is_visible_without_keywords_and_respects_no_search() {
     let (store, path) = agent_store();
     store
         .save_web_search_config(true, "tavily", "", "k-test", 5)
@@ -441,10 +472,18 @@ fn web_search_intent_absent_marks_nothing() {
     // 否定词优先 + 无触发词的两类文本都不打扰
     let mut context = vec![ContextMessage::new("user", "别搜了，先帮我整理一下笔记")];
     crate::ai::conversation::note_web_search_intent(&mut context, &registry, &store).unwrap();
-    assert!(intent_system_notes(&context).is_empty(), "否定词优先不触发");
-    let mut context = vec![ContextMessage::new("user", "整理一下今天的事件")];
+    assert!(intent_system_notes(&context)[0].contains("尊重用户明确不联网"));
+    let mut context = vec![ContextMessage::new(
+        "user",
+        "12月2日，国务院国资委宣布组建中国特种化工集团，这个会对未来有什么影响",
+    )];
     crate::ai::conversation::note_web_search_intent(&mut context, &registry, &store).unwrap();
-    assert!(intent_system_notes(&context).is_empty(), "非意图文本零注入");
+    let notes = intent_system_notes(&context);
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].contains("web-search"));
+    let mut enabled = std::collections::HashSet::new();
+    registry.enable_result(&["web-search".into()], &mut enabled);
+    assert!(enabled.contains("web_search"));
     drop(path);
 }
 

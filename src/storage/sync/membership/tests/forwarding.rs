@@ -103,10 +103,7 @@ fn only_the_pinned_owner_can_attest_another_active_members_operation() {
     roster.revision += 1;
     roster
         .members
-        .iter_mut()
-        .find(|m| m.device.device_id == "c")
-        .unwrap()
-        .active = false;
+        .retain(|member| member.device.device_id != "c");
     b.store
         .apply_signed_roster(
             &SignedRoster::sign(roster, &a.signer)

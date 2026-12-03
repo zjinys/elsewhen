@@ -97,7 +97,7 @@ class _HabitNudgeSettingsContentState
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           ),
           error: (error, stack) => Text(
-            context.errorMessage(context.l10n.load, error),
+            context.errorMessage(context.l10n.load, error, log: false),
             style: TextStyle(color: AppTheme.error, fontSize: 12),
           ),
           data: (entries) => _buildList(entries),
