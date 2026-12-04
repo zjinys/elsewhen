@@ -18,6 +18,7 @@ import 'api/entities.dart';
 import 'api/event_stats.dart';
 import 'api/fonts.dart';
 import 'api/goal_grounding.dart';
+import 'api/goal_workspace.dart';
 import 'api/goals.dart';
 import 'api/habit_nudges.dart';
 import 'api/import.dart';
@@ -350,6 +351,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalChatPredecessorDto dco_decode_goal_chat_predecessor_dto(dynamic raw);
 
   @protected
+  GoalChecklistItemDto dco_decode_goal_checklist_item_dto(dynamic raw);
+
+  @protected
   GoalCompassAssessmentDto dco_decode_goal_compass_assessment_dto(dynamic raw);
 
   @protected
@@ -359,6 +363,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalCompassNudgeDto dco_decode_goal_compass_nudge_dto(dynamic raw);
 
   @protected
+  GoalDeliverableDto dco_decode_goal_deliverable_dto(dynamic raw);
+
+  @protected
   GoalDto dco_decode_goal_dto(dynamic raw);
 
   @protected
@@ -366,6 +373,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GoalReferencesDto dco_decode_goal_references_dto(dynamic raw);
+
+  @protected
+  GoalWorkspaceDto dco_decode_goal_workspace_dto(dynamic raw);
 
   @protected
   GuidanceDto dco_decode_guidance_dto(dynamic raw);
@@ -563,9 +573,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EventSummaryDto> dco_decode_list_event_summary_dto(dynamic raw);
 
   @protected
+  List<GoalChecklistItemDto> dco_decode_list_goal_checklist_item_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<GoalCompassEvidenceDto> dco_decode_list_goal_compass_evidence_dto(
     dynamic raw,
   );
+
+  @protected
+  List<GoalDeliverableDto> dco_decode_list_goal_deliverable_dto(dynamic raw);
 
   @protected
   List<GoalDto> dco_decode_list_goal_dto(dynamic raw);
@@ -1499,6 +1517,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GoalChecklistItemDto sse_decode_goal_checklist_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GoalCompassAssessmentDto sse_decode_goal_compass_assessment_dto(
     SseDeserializer deserializer,
   );
@@ -1514,6 +1537,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GoalDeliverableDto sse_decode_goal_deliverable_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GoalDto sse_decode_goal_dto(SseDeserializer deserializer);
 
   @protected
@@ -1523,6 +1551,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalReferencesDto sse_decode_goal_references_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  GoalWorkspaceDto sse_decode_goal_workspace_dto(SseDeserializer deserializer);
 
   @protected
   GuidanceDto sse_decode_guidance_dto(SseDeserializer deserializer);
@@ -1794,7 +1825,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<GoalChecklistItemDto> sse_decode_list_goal_checklist_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<GoalCompassEvidenceDto> sse_decode_list_goal_compass_evidence_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GoalDeliverableDto> sse_decode_list_goal_deliverable_dto(
     SseDeserializer deserializer,
   );
 
@@ -3392,6 +3433,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_goal_checklist_item_dto(GoalChecklistItemDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_String(raw.id),
+      cst_encode_String(raw.text),
+      cst_encode_bool(raw.done),
+      cst_encode_String(raw.createdAt),
+    ].jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_goal_compass_assessment_dto(GoalCompassAssessmentDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
@@ -3437,6 +3489,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_goal_deliverable_dto(GoalDeliverableDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_String(raw.id),
+      cst_encode_String(raw.title),
+      cst_encode_String(raw.content),
+      cst_encode_opt_String(raw.sourceMessageId),
+      cst_encode_String(raw.updatedAt),
+    ].jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_goal_dto(GoalDto raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return [
@@ -3473,6 +3537,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     return [
       cst_encode_list_goal_reference_dto(raw.pages),
       cst_encode_opt_String(raw.updatedAt),
+    ].jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_goal_workspace_dto(GoalWorkspaceDto raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return [
+      cst_encode_list_goal_checklist_item_dto(raw.checklist),
+      cst_encode_list_goal_deliverable_dto(raw.deliverables),
     ].jsify()!;
   }
 
@@ -4145,11 +4218,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  JSAny cst_encode_list_goal_checklist_item_dto(
+    List<GoalChecklistItemDto> raw,
+  ) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw.map(cst_encode_goal_checklist_item_dto).toList().jsify()!;
+  }
+
+  @protected
   JSAny cst_encode_list_goal_compass_evidence_dto(
     List<GoalCompassEvidenceDto> raw,
   ) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     return raw.map(cst_encode_goal_compass_evidence_dto).toList().jsify()!;
+  }
+
+  @protected
+  JSAny cst_encode_list_goal_deliverable_dto(List<GoalDeliverableDto> raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    return raw.map(cst_encode_goal_deliverable_dto).toList().jsify()!;
   }
 
   @protected
@@ -6375,6 +6462,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_goal_checklist_item_dto(
+    GoalChecklistItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_compass_assessment_dto(
     GoalCompassAssessmentDto self,
     SseSerializer serializer,
@@ -6393,6 +6486,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_goal_deliverable_dto(
+    GoalDeliverableDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_dto(GoalDto self, SseSerializer serializer);
 
   @protected
@@ -6404,6 +6503,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_goal_references_dto(
     GoalReferencesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_goal_workspace_dto(
+    GoalWorkspaceDto self,
     SseSerializer serializer,
   );
 
@@ -6747,8 +6852,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_goal_checklist_item_dto(
+    List<GoalChecklistItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_goal_compass_evidence_dto(
     List<GoalCompassEvidenceDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_goal_deliverable_dto(
+    List<GoalDeliverableDto> self,
     SseSerializer serializer,
   );
 
@@ -7790,6 +7907,16 @@ class RustLibWire implements BaseWire {
     alias,
   );
 
+  void wire__crate__api__goal_workspace__add_goal_checklist_items(
+    NativePortType port_,
+    String goal_id,
+    JSAny texts,
+  ) => wasmModule.wire__crate__api__goal_workspace__add_goal_checklist_items(
+    port_,
+    goal_id,
+    texts,
+  );
+
   void wire__crate__api__knowledge__add_knowledge_relation(
     NativePortType port_,
     String from_slug,
@@ -8319,6 +8446,26 @@ class RustLibWire implements BaseWire {
     feeling,
   );
 
+  void wire__crate__api__goal_workspace__delete_goal_checklist_item(
+    NativePortType port_,
+    String goal_id,
+    String item_id,
+  ) => wasmModule.wire__crate__api__goal_workspace__delete_goal_checklist_item(
+    port_,
+    goal_id,
+    item_id,
+  );
+
+  void wire__crate__api__goal_workspace__delete_goal_deliverable(
+    NativePortType port_,
+    String goal_id,
+    String deliverable_id,
+  ) => wasmModule.wire__crate__api__goal_workspace__delete_goal_deliverable(
+    port_,
+    goal_id,
+    deliverable_id,
+  );
+
   void wire__crate__api__habit_nudges__delete_habit_nudge(
     NativePortType port_,
     String id,
@@ -8715,6 +8862,14 @@ class RustLibWire implements BaseWire {
     NativePortType port_,
     String goal_id,
   ) => wasmModule.wire__crate__api__goal_grounding__get_goal_references(
+    port_,
+    goal_id,
+  );
+
+  void wire__crate__api__goal_workspace__get_goal_workspace(
+    NativePortType port_,
+    String goal_id,
+  ) => wasmModule.wire__crate__api__goal_workspace__get_goal_workspace(
     port_,
     goal_id,
   );
@@ -10032,6 +10187,22 @@ class RustLibWire implements BaseWire {
     doh_mode,
   );
 
+  void wire__crate__api__goal_workspace__save_goal_deliverable(
+    NativePortType port_,
+    String goal_id,
+    String? deliverable_id,
+    String title,
+    String content,
+    String? source_message_id,
+  ) => wasmModule.wire__crate__api__goal_workspace__save_goal_deliverable(
+    port_,
+    goal_id,
+    deliverable_id,
+    title,
+    content,
+    source_message_id,
+  );
+
   void wire__crate__api__goal_grounding__save_goal_references(
     NativePortType port_,
     String goal_id,
@@ -10768,6 +10939,18 @@ class RustLibWire implements BaseWire {
   void wire__crate__api__scout__tick_scout_weekly(NativePortType port_) =>
       wasmModule.wire__crate__api__scout__tick_scout_weekly(port_);
 
+  void wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+    NativePortType port_,
+    String goal_id,
+    String item_id,
+    bool done,
+  ) => wasmModule.wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+    port_,
+    goal_id,
+    item_id,
+    done,
+  );
+
   void wire__crate__api__knowledge_workflows__topic_organization_history(
     NativePortType port_,
     String slug,
@@ -10852,6 +11035,18 @@ class RustLibWire implements BaseWire {
     id,
     content,
     phase,
+  );
+
+  void wire__crate__api__goal_workspace__update_goal_checklist_item(
+    NativePortType port_,
+    String goal_id,
+    String item_id,
+    String text,
+  ) => wasmModule.wire__crate__api__goal_workspace__update_goal_checklist_item(
+    port_,
+    goal_id,
+    item_id,
+    text,
   );
 
   void wire__crate__api__goals__update_goal_facets(
@@ -11112,6 +11307,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String entity_kind,
     String entity_slug,
     String alias,
+  );
+
+  external void wire__crate__api__goal_workspace__add_goal_checklist_items(
+    NativePortType port_,
+    String goal_id,
+    JSAny texts,
   );
 
   external void wire__crate__api__knowledge__add_knowledge_relation(
@@ -11443,6 +11644,18 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String feeling,
   );
 
+  external void wire__crate__api__goal_workspace__delete_goal_checklist_item(
+    NativePortType port_,
+    String goal_id,
+    String item_id,
+  );
+
+  external void wire__crate__api__goal_workspace__delete_goal_deliverable(
+    NativePortType port_,
+    String goal_id,
+    String deliverable_id,
+  );
+
   external void wire__crate__api__habit_nudges__delete_habit_nudge(
     NativePortType port_,
     String id,
@@ -11728,6 +11941,11 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
   );
 
   external void wire__crate__api__goal_grounding__get_goal_references(
+    NativePortType port_,
+    String goal_id,
+  );
+
+  external void wire__crate__api__goal_workspace__get_goal_workspace(
     NativePortType port_,
     String goal_id,
   );
@@ -12651,6 +12869,15 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String doh_mode,
   );
 
+  external void wire__crate__api__goal_workspace__save_goal_deliverable(
+    NativePortType port_,
+    String goal_id,
+    String? deliverable_id,
+    String title,
+    String content,
+    String? source_message_id,
+  );
+
   external void wire__crate__api__goal_grounding__save_goal_references(
     NativePortType port_,
     String goal_id,
@@ -13132,6 +13359,13 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
   );
 
+  external void wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+    NativePortType port_,
+    String goal_id,
+    String item_id,
+    bool done,
+  );
+
   external void
   wire__crate__api__knowledge_workflows__topic_organization_history(
     NativePortType port_,
@@ -13189,6 +13423,13 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     String id,
     String content,
     String phase,
+  );
+
+  external void wire__crate__api__goal_workspace__update_goal_checklist_item(
+    NativePortType port_,
+    String goal_id,
+    String item_id,
+    String text,
   );
 
   external void wire__crate__api__goals__update_goal_facets(

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.14.0-beta.2";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1339673452;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2115556014;
 
 // Section: executor
 
@@ -192,6 +192,34 @@ fn wire__crate__api__entities__add_entity_alias_impl(
                             api_entity_kind,
                             api_entity_slug,
                             api_alias,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__goal_workspace__add_goal_checklist_items_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+    texts: impl CstDecode<Vec<String>>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "add_goal_checklist_items",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            let api_texts = texts.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::goal_workspace::add_goal_checklist_items(
+                            api_goal_id,
+                            api_texts,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),
@@ -1670,6 +1698,62 @@ fn wire__crate__api__companion_flow__delete_event_emotion_impl(
         },
     )
 }
+fn wire__crate__api__goal_workspace__delete_goal_checklist_item_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+    item_id: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "delete_goal_checklist_item",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            let api_item_id = item_id.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::goal_workspace::delete_goal_checklist_item(
+                            api_goal_id,
+                            api_item_id,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__goal_workspace__delete_goal_deliverable_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+    deliverable_id: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "delete_goal_deliverable",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            let api_deliverable_id = deliverable_id.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::goal_workspace::delete_goal_deliverable(
+                            api_goal_id,
+                            api_deliverable_id,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__habit_nudges__delete_habit_nudge_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     id: impl CstDecode<String>,
@@ -3008,6 +3092,30 @@ fn wire__crate__api__goal_grounding__get_goal_references_impl(
                     (move || {
                         let output_ok =
                             crate::api::goal_grounding::get_goal_references(api_goal_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__goal_workspace__get_goal_workspace_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "get_goal_workspace",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::goal_workspace::get_goal_workspace(api_goal_id)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -7388,6 +7496,43 @@ fn wire__crate__api__web_search__save_doh_settings_impl(
         },
     )
 }
+fn wire__crate__api__goal_workspace__save_goal_deliverable_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+    deliverable_id: impl CstDecode<Option<String>>,
+    title: impl CstDecode<String>,
+    content: impl CstDecode<String>,
+    source_message_id: impl CstDecode<Option<String>>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "save_goal_deliverable",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            let api_deliverable_id = deliverable_id.cst_decode();
+            let api_title = title.cst_decode();
+            let api_content = content.cst_decode();
+            let api_source_message_id = source_message_id.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::goal_workspace::save_goal_deliverable(
+                            api_goal_id,
+                            api_deliverable_id,
+                            api_title,
+                            api_content,
+                            api_source_message_id,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__goal_grounding__save_goal_references_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     goal_id: impl CstDecode<String>,
@@ -9547,6 +9692,37 @@ fn wire__crate__api__scout__tick_scout_weekly_impl(
         },
     )
 }
+fn wire__crate__api__goal_workspace__toggle_goal_checklist_item_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+    item_id: impl CstDecode<String>,
+    done: impl CstDecode<bool>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "toggle_goal_checklist_item",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            let api_item_id = item_id.cst_decode();
+            let api_done = done.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::goal_workspace::toggle_goal_checklist_item(
+                            api_goal_id,
+                            api_item_id,
+                            api_done,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__knowledge_workflows__topic_organization_history_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     slug: impl CstDecode<String>,
@@ -9809,6 +9985,37 @@ fn wire__crate__api__goals__update_goal_impl(
                     (move || {
                         let output_ok =
                             crate::api::goals::update_goal(api_id, api_content, api_phase)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__goal_workspace__update_goal_checklist_item_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    goal_id: impl CstDecode<String>,
+    item_id: impl CstDecode<String>,
+    text: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "update_goal_checklist_item",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_goal_id = goal_id.cst_decode();
+            let api_item_id = item_id.cst_decode();
+            let api_text = text.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::goal_workspace::update_goal_checklist_item(
+                            api_goal_id,
+                            api_item_id,
+                            api_text,
+                        )?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -11414,6 +11621,22 @@ impl SseDecode for crate::api::goals::GoalChatPredecessorDto {
     }
 }
 
+impl SseDecode for crate::api::goal_workspace::GoalChecklistItemDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_done = <bool>::sse_decode(deserializer);
+        let mut var_createdAt = <String>::sse_decode(deserializer);
+        return crate::api::goal_workspace::GoalChecklistItemDto {
+            id: var_id,
+            text: var_text,
+            done: var_done,
+            created_at: var_createdAt,
+        };
+    }
+}
+
 impl SseDecode for crate::api::goals::GoalCompassAssessmentDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11488,6 +11711,24 @@ impl SseDecode for crate::api::goals::GoalCompassNudgeDto {
     }
 }
 
+impl SseDecode for crate::api::goal_workspace::GoalDeliverableDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_content = <String>::sse_decode(deserializer);
+        let mut var_sourceMessageId = <Option<String>>::sse_decode(deserializer);
+        let mut var_updatedAt = <String>::sse_decode(deserializer);
+        return crate::api::goal_workspace::GoalDeliverableDto {
+            id: var_id,
+            title: var_title,
+            content: var_content,
+            source_message_id: var_sourceMessageId,
+            updated_at: var_updatedAt,
+        };
+    }
+}
+
 impl SseDecode for crate::api::goals::GoalDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -11547,6 +11788,20 @@ impl SseDecode for crate::api::goal_grounding::GoalReferencesDto {
         return crate::api::goal_grounding::GoalReferencesDto {
             pages: var_pages,
             updated_at: var_updatedAt,
+        };
+    }
+}
+
+impl SseDecode for crate::api::goal_workspace::GoalWorkspaceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_checklist =
+            <Vec<crate::api::goal_workspace::GoalChecklistItemDto>>::sse_decode(deserializer);
+        let mut var_deliverables =
+            <Vec<crate::api::goal_workspace::GoalDeliverableDto>>::sse_decode(deserializer);
+        return crate::api::goal_workspace::GoalWorkspaceDto {
+            checklist: var_checklist,
+            deliverables: var_deliverables,
         };
     }
 }
@@ -12736,6 +12991,18 @@ impl SseDecode for Vec<crate::api::review_flow::EventSummaryDto> {
     }
 }
 
+impl SseDecode for Vec<crate::api::goal_workspace::GoalChecklistItemDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::goal_workspace::GoalChecklistItemDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::goals::GoalCompassEvidenceDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -12745,6 +13012,18 @@ impl SseDecode for Vec<crate::api::goals::GoalCompassEvidenceDto> {
             ans_.push(<crate::api::goals::GoalCompassEvidenceDto>::sse_decode(
                 deserializer,
             ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::goal_workspace::GoalDeliverableDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::goal_workspace::GoalDeliverableDto>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -16884,6 +17163,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::goals::GoalChatPredecessorDto
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::goal_workspace::GoalChecklistItemDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.text.into_into_dart().into_dart(),
+            self.done.into_into_dart().into_dart(),
+            self.created_at.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::goal_workspace::GoalChecklistItemDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::goal_workspace::GoalChecklistItemDto>
+    for crate::api::goal_workspace::GoalChecklistItemDto
+{
+    fn into_into_dart(self) -> crate::api::goal_workspace::GoalChecklistItemDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::goals::GoalCompassAssessmentDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -16965,6 +17267,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::goals::GoalCompassNudgeDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::goal_workspace::GoalDeliverableDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.content.into_into_dart().into_dart(),
+            self.source_message_id.into_into_dart().into_dart(),
+            self.updated_at.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::goal_workspace::GoalDeliverableDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::goal_workspace::GoalDeliverableDto>
+    for crate::api::goal_workspace::GoalDeliverableDto
+{
+    fn into_into_dart(self) -> crate::api::goal_workspace::GoalDeliverableDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::goals::GoalDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -17032,6 +17358,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::goal_grounding::GoalReference
     for crate::api::goal_grounding::GoalReferencesDto
 {
     fn into_into_dart(self) -> crate::api::goal_grounding::GoalReferencesDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::goal_workspace::GoalWorkspaceDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.checklist.into_into_dart().into_dart(),
+            self.deliverables.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::goal_workspace::GoalWorkspaceDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::goal_workspace::GoalWorkspaceDto>
+    for crate::api::goal_workspace::GoalWorkspaceDto
+{
+    fn into_into_dart(self) -> crate::api::goal_workspace::GoalWorkspaceDto {
         self
     }
 }
@@ -20530,6 +20877,16 @@ impl SseEncode for crate::api::goals::GoalChatPredecessorDto {
     }
 }
 
+impl SseEncode for crate::api::goal_workspace::GoalChecklistItemDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.text, serializer);
+        <bool>::sse_encode(self.done, serializer);
+        <String>::sse_encode(self.created_at, serializer);
+    }
+}
+
 impl SseEncode for crate::api::goals::GoalCompassAssessmentDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -20575,6 +20932,17 @@ impl SseEncode for crate::api::goals::GoalCompassNudgeDto {
     }
 }
 
+impl SseEncode for crate::api::goal_workspace::GoalDeliverableDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.content, serializer);
+        <Option<String>>::sse_encode(self.source_message_id, serializer);
+        <String>::sse_encode(self.updated_at, serializer);
+    }
+}
+
 impl SseEncode for crate::api::goals::GoalDto {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -20609,6 +20977,20 @@ impl SseEncode for crate::api::goal_grounding::GoalReferencesDto {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::goal_grounding::GoalReferenceDto>>::sse_encode(self.pages, serializer);
         <Option<String>>::sse_encode(self.updated_at, serializer);
+    }
+}
+
+impl SseEncode for crate::api::goal_workspace::GoalWorkspaceDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::goal_workspace::GoalChecklistItemDto>>::sse_encode(
+            self.checklist,
+            serializer,
+        );
+        <Vec<crate::api::goal_workspace::GoalDeliverableDto>>::sse_encode(
+            self.deliverables,
+            serializer,
+        );
     }
 }
 
@@ -21386,12 +21768,32 @@ impl SseEncode for Vec<crate::api::review_flow::EventSummaryDto> {
     }
 }
 
+impl SseEncode for Vec<crate::api::goal_workspace::GoalChecklistItemDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::goal_workspace::GoalChecklistItemDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::goals::GoalCompassEvidenceDto> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::goals::GoalCompassEvidenceDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::goal_workspace::GoalDeliverableDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::goal_workspace::GoalDeliverableDto>::sse_encode(item, serializer);
         }
     }
 }
@@ -24349,6 +24751,19 @@ mod io {
             }
         }
     }
+    impl CstDecode<crate::api::goal_workspace::GoalChecklistItemDto>
+        for wire_cst_goal_checklist_item_dto
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::api::goal_workspace::GoalChecklistItemDto {
+            crate::api::goal_workspace::GoalChecklistItemDto {
+                id: self.id.cst_decode(),
+                text: self.text.cst_decode(),
+                done: self.done.cst_decode(),
+                created_at: self.created_at.cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::api::goals::GoalCompassAssessmentDto>
         for wire_cst_goal_compass_assessment_dto
     {
@@ -24396,6 +24811,18 @@ mod io {
             }
         }
     }
+    impl CstDecode<crate::api::goal_workspace::GoalDeliverableDto> for wire_cst_goal_deliverable_dto {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::api::goal_workspace::GoalDeliverableDto {
+            crate::api::goal_workspace::GoalDeliverableDto {
+                id: self.id.cst_decode(),
+                title: self.title.cst_decode(),
+                content: self.content.cst_decode(),
+                source_message_id: self.source_message_id.cst_decode(),
+                updated_at: self.updated_at.cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::api::goals::GoalDto> for wire_cst_goal_dto {
         // Codec=Cst (C-struct based), see doc to use other codecs
         fn cst_decode(self) -> crate::api::goals::GoalDto {
@@ -24433,6 +24860,15 @@ mod io {
             crate::api::goal_grounding::GoalReferencesDto {
                 pages: self.pages.cst_decode(),
                 updated_at: self.updated_at.cst_decode(),
+            }
+        }
+    }
+    impl CstDecode<crate::api::goal_workspace::GoalWorkspaceDto> for wire_cst_goal_workspace_dto {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::api::goal_workspace::GoalWorkspaceDto {
+            crate::api::goal_workspace::GoalWorkspaceDto {
+                checklist: self.checklist.cst_decode(),
+                deliverables: self.deliverables.cst_decode(),
             }
         }
     }
@@ -25258,11 +25694,35 @@ mod io {
             vec.into_iter().map(CstDecode::cst_decode).collect()
         }
     }
+    impl CstDecode<Vec<crate::api::goal_workspace::GoalChecklistItemDto>>
+        for *mut wire_cst_list_goal_checklist_item_dto
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> Vec<crate::api::goal_workspace::GoalChecklistItemDto> {
+            let vec = unsafe {
+                let wrap = flutter_rust_bridge::for_generated::box_from_leak_ptr(self);
+                flutter_rust_bridge::for_generated::vec_from_leak_ptr(wrap.ptr, wrap.len)
+            };
+            vec.into_iter().map(CstDecode::cst_decode).collect()
+        }
+    }
     impl CstDecode<Vec<crate::api::goals::GoalCompassEvidenceDto>>
         for *mut wire_cst_list_goal_compass_evidence_dto
     {
         // Codec=Cst (C-struct based), see doc to use other codecs
         fn cst_decode(self) -> Vec<crate::api::goals::GoalCompassEvidenceDto> {
+            let vec = unsafe {
+                let wrap = flutter_rust_bridge::for_generated::box_from_leak_ptr(self);
+                flutter_rust_bridge::for_generated::vec_from_leak_ptr(wrap.ptr, wrap.len)
+            };
+            vec.into_iter().map(CstDecode::cst_decode).collect()
+        }
+    }
+    impl CstDecode<Vec<crate::api::goal_workspace::GoalDeliverableDto>>
+        for *mut wire_cst_list_goal_deliverable_dto
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> Vec<crate::api::goal_workspace::GoalDeliverableDto> {
             let vec = unsafe {
                 let wrap = flutter_rust_bridge::for_generated::box_from_leak_ptr(self);
                 flutter_rust_bridge::for_generated::vec_from_leak_ptr(wrap.ptr, wrap.len)
@@ -27910,6 +28370,21 @@ mod io {
             Self::new_with_null_ptr()
         }
     }
+    impl NewWithNullPtr for wire_cst_goal_checklist_item_dto {
+        fn new_with_null_ptr() -> Self {
+            Self {
+                id: core::ptr::null_mut(),
+                text: core::ptr::null_mut(),
+                done: Default::default(),
+                created_at: core::ptr::null_mut(),
+            }
+        }
+    }
+    impl Default for wire_cst_goal_checklist_item_dto {
+        fn default() -> Self {
+            Self::new_with_null_ptr()
+        }
+    }
     impl NewWithNullPtr for wire_cst_goal_compass_assessment_dto {
         fn new_with_null_ptr() -> Self {
             Self {
@@ -27967,6 +28442,22 @@ mod io {
             Self::new_with_null_ptr()
         }
     }
+    impl NewWithNullPtr for wire_cst_goal_deliverable_dto {
+        fn new_with_null_ptr() -> Self {
+            Self {
+                id: core::ptr::null_mut(),
+                title: core::ptr::null_mut(),
+                content: core::ptr::null_mut(),
+                source_message_id: core::ptr::null_mut(),
+                updated_at: core::ptr::null_mut(),
+            }
+        }
+    }
+    impl Default for wire_cst_goal_deliverable_dto {
+        fn default() -> Self {
+            Self::new_with_null_ptr()
+        }
+    }
     impl NewWithNullPtr for wire_cst_goal_dto {
         fn new_with_null_ptr() -> Self {
             Self {
@@ -28015,6 +28506,19 @@ mod io {
         }
     }
     impl Default for wire_cst_goal_references_dto {
+        fn default() -> Self {
+            Self::new_with_null_ptr()
+        }
+    }
+    impl NewWithNullPtr for wire_cst_goal_workspace_dto {
+        fn new_with_null_ptr() -> Self {
+            Self {
+                checklist: core::ptr::null_mut(),
+                deliverables: core::ptr::null_mut(),
+            }
+        }
+    }
+    impl Default for wire_cst_goal_workspace_dto {
         fn default() -> Self {
             Self::new_with_null_ptr()
         }
@@ -30058,6 +30562,15 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__add_goal_checklist_items(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+        texts: *mut wire_cst_list_String,
+    ) {
+        wire__crate__api__goal_workspace__add_goal_checklist_items_impl(port_, goal_id, texts)
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__knowledge__add_knowledge_relation(
         port_: i64,
         from_slug: *mut wire_cst_list_prim_u_8_strict,
@@ -30629,6 +31142,28 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__delete_goal_checklist_item(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+        item_id: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__goal_workspace__delete_goal_checklist_item_impl(port_, goal_id, item_id)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__delete_goal_deliverable(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+        deliverable_id: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__goal_workspace__delete_goal_deliverable_impl(
+            port_,
+            goal_id,
+            deliverable_id,
+        )
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__habit_nudges__delete_habit_nudge(
         port_: i64,
         id: *mut wire_cst_list_prim_u_8_strict,
@@ -31100,6 +31635,14 @@ mod io {
         goal_id: *mut wire_cst_list_prim_u_8_strict,
     ) {
         wire__crate__api__goal_grounding__get_goal_references_impl(port_, goal_id)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__get_goal_workspace(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__goal_workspace__get_goal_workspace_impl(port_, goal_id)
     }
 
     #[unsafe(no_mangle)]
@@ -32643,6 +33186,25 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__save_goal_deliverable(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+        deliverable_id: *mut wire_cst_list_prim_u_8_strict,
+        title: *mut wire_cst_list_prim_u_8_strict,
+        content: *mut wire_cst_list_prim_u_8_strict,
+        source_message_id: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__goal_workspace__save_goal_deliverable_impl(
+            port_,
+            goal_id,
+            deliverable_id,
+            title,
+            content,
+            source_message_id,
+        )
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_grounding__save_goal_references(
         port_: i64,
         goal_id: *mut wire_cst_list_prim_u_8_strict,
@@ -33457,6 +34019,18 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+        item_id: *mut wire_cst_list_prim_u_8_strict,
+        done: bool,
+    ) {
+        wire__crate__api__goal_workspace__toggle_goal_checklist_item_impl(
+            port_, goal_id, item_id, done,
+        )
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__knowledge_workflows__topic_organization_history(
         port_: i64,
         slug: *mut wire_cst_list_prim_u_8_strict,
@@ -33547,6 +34121,18 @@ mod io {
         phase: *mut wire_cst_list_prim_u_8_strict,
     ) {
         wire__crate__api__goals__update_goal_impl(port_, id, content, phase)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__goal_workspace__update_goal_checklist_item(
+        port_: i64,
+        goal_id: *mut wire_cst_list_prim_u_8_strict,
+        item_id: *mut wire_cst_list_prim_u_8_strict,
+        text: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__goal_workspace__update_goal_checklist_item_impl(
+            port_, goal_id, item_id, text,
+        )
     }
 
     #[unsafe(no_mangle)]
@@ -34410,12 +34996,40 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_cst_new_list_goal_checklist_item_dto(
+        len: i32,
+    ) -> *mut wire_cst_list_goal_checklist_item_dto {
+        let wrap = wire_cst_list_goal_checklist_item_dto {
+            ptr: flutter_rust_bridge::for_generated::new_leak_vec_ptr(
+                <wire_cst_goal_checklist_item_dto>::new_with_null_ptr(),
+                len,
+            ),
+            len,
+        };
+        flutter_rust_bridge::for_generated::new_leak_box_ptr(wrap)
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_elsewhen_ui_cst_new_list_goal_compass_evidence_dto(
         len: i32,
     ) -> *mut wire_cst_list_goal_compass_evidence_dto {
         let wrap = wire_cst_list_goal_compass_evidence_dto {
             ptr: flutter_rust_bridge::for_generated::new_leak_vec_ptr(
                 <wire_cst_goal_compass_evidence_dto>::new_with_null_ptr(),
+                len,
+            ),
+            len,
+        };
+        flutter_rust_bridge::for_generated::new_leak_box_ptr(wrap)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_cst_new_list_goal_deliverable_dto(
+        len: i32,
+    ) -> *mut wire_cst_list_goal_deliverable_dto {
+        let wrap = wire_cst_list_goal_deliverable_dto {
+            ptr: flutter_rust_bridge::for_generated::new_leak_vec_ptr(
+                <wire_cst_goal_deliverable_dto>::new_with_null_ptr(),
                 len,
             ),
             len,
@@ -35817,6 +36431,14 @@ mod io {
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
+    pub struct wire_cst_goal_checklist_item_dto {
+        id: *mut wire_cst_list_prim_u_8_strict,
+        text: *mut wire_cst_list_prim_u_8_strict,
+        done: bool,
+        created_at: *mut wire_cst_list_prim_u_8_strict,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
     pub struct wire_cst_goal_compass_assessment_dto {
         id: *mut wire_cst_list_prim_u_8_strict,
         classification: *mut wire_cst_list_prim_u_8_strict,
@@ -35853,6 +36475,15 @@ mod io {
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
+    pub struct wire_cst_goal_deliverable_dto {
+        id: *mut wire_cst_list_prim_u_8_strict,
+        title: *mut wire_cst_list_prim_u_8_strict,
+        content: *mut wire_cst_list_prim_u_8_strict,
+        source_message_id: *mut wire_cst_list_prim_u_8_strict,
+        updated_at: *mut wire_cst_list_prim_u_8_strict,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
     pub struct wire_cst_goal_dto {
         id: *mut wire_cst_list_prim_u_8_strict,
         content: *mut wire_cst_list_prim_u_8_strict,
@@ -35881,6 +36512,12 @@ mod io {
     pub struct wire_cst_goal_references_dto {
         pages: *mut wire_cst_list_goal_reference_dto,
         updated_at: *mut wire_cst_list_prim_u_8_strict,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct wire_cst_goal_workspace_dto {
+        checklist: *mut wire_cst_list_goal_checklist_item_dto,
+        deliverables: *mut wire_cst_list_goal_deliverable_dto,
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -36448,8 +37085,20 @@ mod io {
     }
     #[repr(C)]
     #[derive(Clone, Copy)]
+    pub struct wire_cst_list_goal_checklist_item_dto {
+        ptr: *mut wire_cst_goal_checklist_item_dto,
+        len: i32,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
     pub struct wire_cst_list_goal_compass_evidence_dto {
         ptr: *mut wire_cst_goal_compass_evidence_dto,
+        len: i32,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct wire_cst_list_goal_deliverable_dto {
+        ptr: *mut wire_cst_goal_deliverable_dto,
         len: i32,
     }
     #[repr(C)]
@@ -38807,6 +39456,28 @@ mod web {
             }
         }
     }
+    impl CstDecode<crate::api::goal_workspace::GoalChecklistItemDto>
+        for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::api::goal_workspace::GoalChecklistItemDto {
+            let self_ = self
+                .dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
+                .unwrap();
+            assert_eq!(
+                self_.length(),
+                4,
+                "Expected 4 elements, got {}",
+                self_.length()
+            );
+            crate::api::goal_workspace::GoalChecklistItemDto {
+                id: self_.get(0).cst_decode(),
+                text: self_.get(1).cst_decode(),
+                done: self_.get(2).cst_decode(),
+                created_at: self_.get(3).cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::api::goals::GoalCompassAssessmentDto>
         for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
     {
@@ -38885,6 +39556,29 @@ mod web {
             }
         }
     }
+    impl CstDecode<crate::api::goal_workspace::GoalDeliverableDto>
+        for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::api::goal_workspace::GoalDeliverableDto {
+            let self_ = self
+                .dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
+                .unwrap();
+            assert_eq!(
+                self_.length(),
+                5,
+                "Expected 5 elements, got {}",
+                self_.length()
+            );
+            crate::api::goal_workspace::GoalDeliverableDto {
+                id: self_.get(0).cst_decode(),
+                title: self_.get(1).cst_decode(),
+                content: self_.get(2).cst_decode(),
+                source_message_id: self_.get(3).cst_decode(),
+                updated_at: self_.get(4).cst_decode(),
+            }
+        }
+    }
     impl CstDecode<crate::api::goals::GoalDto>
         for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
     {
@@ -38955,6 +39649,26 @@ mod web {
             crate::api::goal_grounding::GoalReferencesDto {
                 pages: self_.get(0).cst_decode(),
                 updated_at: self_.get(1).cst_decode(),
+            }
+        }
+    }
+    impl CstDecode<crate::api::goal_workspace::GoalWorkspaceDto>
+        for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> crate::api::goal_workspace::GoalWorkspaceDto {
+            let self_ = self
+                .dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
+                .unwrap();
+            assert_eq!(
+                self_.length(),
+                2,
+                "Expected 2 elements, got {}",
+                self_.length()
+            );
+            crate::api::goal_workspace::GoalWorkspaceDto {
+                checklist: self_.get(0).cst_decode(),
+                deliverables: self_.get(1).cst_decode(),
             }
         }
     }
@@ -40109,11 +40823,35 @@ mod web {
                 .collect()
         }
     }
+    impl CstDecode<Vec<crate::api::goal_workspace::GoalChecklistItemDto>>
+        for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> Vec<crate::api::goal_workspace::GoalChecklistItemDto> {
+            self.dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
+                .unwrap()
+                .iter()
+                .map(CstDecode::cst_decode)
+                .collect()
+        }
+    }
     impl CstDecode<Vec<crate::api::goals::GoalCompassEvidenceDto>>
         for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
     {
         // Codec=Cst (C-struct based), see doc to use other codecs
         fn cst_decode(self) -> Vec<crate::api::goals::GoalCompassEvidenceDto> {
+            self.dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
+                .unwrap()
+                .iter()
+                .map(CstDecode::cst_decode)
+                .collect()
+        }
+    }
+    impl CstDecode<Vec<crate::api::goal_workspace::GoalDeliverableDto>>
+        for flutter_rust_bridge::for_generated::wasm_bindgen::JsValue
+    {
+        // Codec=Cst (C-struct based), see doc to use other codecs
+        fn cst_decode(self) -> Vec<crate::api::goal_workspace::GoalDeliverableDto> {
             self.dyn_into::<flutter_rust_bridge::for_generated::js_sys::Array>()
                 .unwrap()
                 .iter()
@@ -42962,6 +43700,15 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__add_goal_checklist_items(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+        texts: flutter_rust_bridge::for_generated::wasm_bindgen::JsValue,
+    ) {
+        wire__crate__api__goal_workspace__add_goal_checklist_items_impl(port_, goal_id, texts)
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__knowledge__add_knowledge_relation(
         port_: flutter_rust_bridge::for_generated::MessagePort,
         from_slug: String,
@@ -43537,6 +44284,28 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__delete_goal_checklist_item(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+        item_id: String,
+    ) {
+        wire__crate__api__goal_workspace__delete_goal_checklist_item_impl(port_, goal_id, item_id)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__delete_goal_deliverable(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+        deliverable_id: String,
+    ) {
+        wire__crate__api__goal_workspace__delete_goal_deliverable_impl(
+            port_,
+            goal_id,
+            deliverable_id,
+        )
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__habit_nudges__delete_habit_nudge(
         port_: flutter_rust_bridge::for_generated::MessagePort,
         id: String,
@@ -44010,6 +44779,14 @@ mod web {
         goal_id: String,
     ) {
         wire__crate__api__goal_grounding__get_goal_references_impl(port_, goal_id)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__get_goal_workspace(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+    ) {
+        wire__crate__api__goal_workspace__get_goal_workspace_impl(port_, goal_id)
     }
 
     #[wasm_bindgen]
@@ -45587,6 +46364,25 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__save_goal_deliverable(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+        deliverable_id: Option<String>,
+        title: String,
+        content: String,
+        source_message_id: Option<String>,
+    ) {
+        wire__crate__api__goal_workspace__save_goal_deliverable_impl(
+            port_,
+            goal_id,
+            deliverable_id,
+            title,
+            content,
+            source_message_id,
+        )
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__goal_grounding__save_goal_references(
         port_: flutter_rust_bridge::for_generated::MessagePort,
         goal_id: String,
@@ -46413,6 +47209,18 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+        item_id: String,
+        done: bool,
+    ) {
+        wire__crate__api__goal_workspace__toggle_goal_checklist_item_impl(
+            port_, goal_id, item_id, done,
+        )
+    }
+
+    #[wasm_bindgen]
     pub fn wire__crate__api__knowledge_workflows__topic_organization_history(
         port_: flutter_rust_bridge::for_generated::MessagePort,
         slug: String,
@@ -46503,6 +47311,18 @@ mod web {
         phase: String,
     ) {
         wire__crate__api__goals__update_goal_impl(port_, id, content, phase)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__goal_workspace__update_goal_checklist_item(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        goal_id: String,
+        item_id: String,
+        text: String,
+    ) {
+        wire__crate__api__goal_workspace__update_goal_checklist_item_impl(
+            port_, goal_id, item_id, text,
+        )
     }
 
     #[wasm_bindgen]

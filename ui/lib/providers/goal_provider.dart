@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/goal.dart';
+import '../models/goal_workspace.dart';
 import '../models/plan.dart';
 import '../bridge/rust_bridge_repository.dart';
 import 'state_holder.dart';
@@ -121,3 +122,28 @@ final goalPanelSeedProvider =
     NotifierProvider.family<StateHolder<String?>, String?, String>(
       (scope) => StateHolder<String?>(null),
     );
+
+/// 单条目标的执行工作区（清单与沉淀产出物/草稿）。
+final goalWorkspaceProvider = FutureProvider.family<GoalWorkspace, String>((
+  ref,
+  goalId,
+) async {
+  final repo = ref.read(storageRepositoryProvider);
+  if (repo is! RustBridgeRepository) return const GoalWorkspace();
+  return repo.getGoalWorkspace(goalId);
+});
+
+/// 目标关联的参考知识页（最多 3 篇，AI 讨论时自动注入）。
+final goalReferencesProvider =
+    FutureProvider.family<GoalReferencesData, String>((ref, goalId) async {
+      final repo = ref.read(storageRepositoryProvider);
+      if (repo is! RustBridgeRepository) return const GoalReferencesData();
+      return repo.getGoalReferences(goalId);
+    });
+
+/// 用户的规划档案（「关于我」profile/me）。
+final planningProfileProvider = FutureProvider<PlanningProfile>((ref) async {
+  final repo = ref.read(storageRepositoryProvider);
+  if (repo is! RustBridgeRepository) return const PlanningProfile();
+  return repo.getPlanningProfile();
+});

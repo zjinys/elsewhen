@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../bridge/rust_bridge_repository.dart';
 import '../models/conversation.dart';
@@ -14,7 +15,11 @@ import '../models/tweet_fetch.dart';
 import '../providers/chat_run_provider.dart';
 import '../providers/conversation_provider.dart';
 import '../providers/goal_provider.dart';
+import '../providers/settings_provider.dart';
 import '../theme/app_theme.dart';
+import '../theme/chat_bubble_style.dart';
+import '../theme/chat_type_scale.dart';
+import 'feedback_toast.dart';
 import 'chat_input_queue.dart';
 import 'chat_proposal_review.dart';
 import 'chat_run_status.dart';
@@ -22,6 +27,7 @@ import 'composer_field.dart';
 import 'chat_reading_controller.dart';
 import 'goal_view.dart' show refreshGoalProviders;
 import 'goal_chat_ui_blocks.dart';
+import 'goal_workspace_panel.dart';
 import 'wiki_ai_chat_panel.dart';
 import '../l10n/localization.dart';
 import '../theme/design_tokens.dart';
@@ -244,9 +250,7 @@ class _GoalChatPanelState extends ConsumerState<GoalChatPanel> {
               _predecessorMessageCount,
             );
             if (!mounted || _conversationId != id) return;
-            setState(
-              () => _predecessorMessages = predecessorMessages,
-            );
+            setState(() => _predecessorMessages = predecessorMessages);
             // 承接消息不在 observeMessages 跟踪的当前会话列表里：初始的
             // follow 滚底发生在空列表上，承接内容随后追加进列表时没人
             // 再触发滚动，停在顶部。承接到位后补一次滚底——落在分割线
@@ -551,42 +555,23 @@ class _GoalChatPanelState extends ConsumerState<GoalChatPanel> {
     );
   }
 
-  /// 前序承接消息的只读渲染：与正常气泡同款样式，但剥离生成式 UI/
-  /// 选项块后只出纯正文气泡，不带任何可点交互（选项按钮、生成按钮
-  /// 都不出现——那是前序会话的历史，不能在当前会话里触发动作）。
+  /// 前序消息可选入当前工作区，但历史生成式 UI/选项不再触发动作。
   Widget _buildPredecessorMessage(Message message) {
+    var content = message.content;
     if (!message.isUser) {
       final ui = extractGoalUiBlock(message.content);
       if (ui != null) {
-        if (ui.strippedContent.isEmpty) return const SizedBox.shrink();
-        return WikiChatBubble(
-          message: ContentChatMessage(
-            role: message.role.name,
-            content: ui.strippedContent,
-          ),
-        );
-      }
-      final choices = _extractChoices(message.content);
-      if (choices != null) {
-        return WikiChatBubble(
-          message: ContentChatMessage(
-            role: message.role.name,
-            content: choices.strippedContent,
-          ),
-        );
+        content = ui.strippedContent;
+      } else {
+        content = _extractChoices(message.content)?.strippedContent ?? content;
       }
     }
-    return WikiChatBubble(
-      message: ContentChatMessage(role: message.role.name, content: message.content),
-    );
+    if (content.trim().isEmpty) return const SizedBox.shrink();
+    return _buildMessageBubble(message, content);
   }
 
   Widget _buildMessage(Message message, {bool canGenerate = false}) {
-    // 可操作选项：assistant 消息里的 elsewhen-choices 围栏块渲染成
-    // 可点选按钮（点击即发送），块本身从 markdown 正文中剥掉。
     if (!message.isUser) {
-      // 生成式 UI：elsewhen-ui 块（UITree JSON）优先渲染为原生组件；
-      // 解析失败回退到 choices/纯文本路径。
       final ui = extractGoalUiBlock(message.content);
       if (ui != null) {
         return Column(
@@ -594,12 +579,7 @@ class _GoalChatPanelState extends ConsumerState<GoalChatPanel> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (ui.strippedContent.isNotEmpty)
-              WikiChatBubble(
-                message: ContentChatMessage(
-                  role: message.role.name,
-                  content: ui.strippedContent,
-                ),
-              ),
+              _buildMessageBubble(message, ui.strippedContent),
             GoalUiBlock(
               tree: ui.tree,
               onAction: (name, params) => _handleUiAction(name, params),
@@ -613,23 +593,14 @@ class _GoalChatPanelState extends ConsumerState<GoalChatPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            WikiChatBubble(
-              message: ContentChatMessage(
-                role: message.role.name,
-                content: choices.strippedContent,
-              ),
-            ),
+            if (choices.strippedContent.isNotEmpty)
+              _buildMessageBubble(message, choices.strippedContent),
             _buildChoiceChips(choices.options),
           ],
         );
       }
     }
-    final bubble = WikiChatBubble(
-      message: ContentChatMessage(
-        role: message.role.name,
-        content: message.content,
-      ),
-    );
+    final bubble = _buildMessageBubble(message, message.content);
     if (canGenerate) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -645,6 +616,93 @@ class _GoalChatPanelState extends ConsumerState<GoalChatPanel> {
       );
     }
     return bubble;
+  }
+
+  Widget _buildMessageBubble(Message message, String content) {
+    final canAdd = !widget.studio && widget.goalId.isNotEmpty;
+    return WikiChatBubble(
+      header: _buildMessageHeader(message, content, canAdd: canAdd),
+      onUseSelection: canAdd
+          ? (text) => _addMessageToWorkspace(message.id, text)
+          : null,
+      message: ContentChatMessage(role: message.role.name, content: content),
+    );
+  }
+
+  void _addMessageToWorkspace(String id, String content) {
+    showGoalMessageToWorkspace(
+      context,
+      ref,
+      goalId: widget.goalId,
+      messageId: id,
+      content: content,
+    );
+  }
+
+  Widget _buildMessageHeader(
+    Message message,
+    String content, {
+    required bool canAdd,
+  }) {
+    final palette = ChatBubbleStyle.of(context);
+    final metadataSize = ref.watch(
+      settingsProvider.select((settings) => chatTypeScaleOf(settings).meta),
+    );
+    final time = message.createdAt.toLocal();
+    final now = DateTime.now();
+    final isToday = DateUtils.isSameDay(time, now);
+    final formatter = isToday
+        ? DateFormat.Hm(context.l10n.localeName)
+        : DateFormat.Md(context.l10n.localeName).add_Hm();
+    final sender = message.isUser ? context.l10n.me : 'AI';
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            '$sender · ${formatter.format(time)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: metadataSize,
+              color: palette.metadataColor,
+            ),
+          ),
+        ),
+        const SizedBox(width: 2),
+        IconButton(
+          tooltip: context.l10n.copyThisMessage,
+          icon: Icon(
+            Icons.copy_rounded,
+            size: 13,
+            color: palette.metadataColor,
+          ),
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 24, minHeight: 20),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: content));
+            if (!mounted) return;
+            FeedbackToast.of(context)
+                .show(SnackBar(content: Text(context.l10n.copiedMessage)));
+          },
+        ),
+        if (canAdd && content.trim().isNotEmpty)
+          IconButton(
+            key: ValueKey('workspace-add-${message.id}'),
+            tooltip: context.l10n.goalPinToWorkspace,
+            onPressed: () => _addMessageToWorkspace(message.id, content),
+            icon: Icon(
+              Icons.push_pin_outlined,
+              size: 13,
+              color: palette.accent,
+            ),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 24, minHeight: 20),
+          ),
+      ],
+    );
   }
 
   /// 选项按钮组：点击即把选项原文作为用户消息发送。

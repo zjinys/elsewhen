@@ -21,6 +21,7 @@ import '../models/tweet_fetch.dart';
 import '../models/rule.dart';
 import '../models/relation.dart';
 import '../models/goal.dart';
+import '../models/goal_workspace.dart';
 import '../models/plan.dart';
 import '../sync/background_failure_policy.dart';
 import '../sync/sync_setup_controller.dart';
@@ -946,6 +947,99 @@ class RustBridgeRepository implements StorageRepository {
       activeCompassNudge.value = null;
     }
   }
+
+  // ── 目标执行工作区与参考资料（虚分派，便于测试 Fake 覆写）──
+
+  Future<GoalWorkspace> getGoalWorkspace(String goalId) async =>
+      GoalWorkspace.fromDto(await api.getGoalWorkspace(goalId: goalId));
+
+  Future<GoalWorkspace> addGoalChecklistItems(
+    String goalId,
+    List<String> texts,
+  ) async => GoalWorkspace.fromDto(
+    await api.addGoalChecklistItems(goalId: goalId, texts: texts),
+  );
+
+  Future<GoalWorkspace> toggleGoalChecklistItem(
+    String goalId,
+    String itemId,
+    bool done,
+  ) async => GoalWorkspace.fromDto(
+    await api.toggleGoalChecklistItem(
+      goalId: goalId,
+      itemId: itemId,
+      done: done,
+    ),
+  );
+
+  Future<GoalWorkspace> updateGoalChecklistItem(
+    String goalId,
+    String itemId,
+    String text,
+  ) async => GoalWorkspace.fromDto(
+    await api.updateGoalChecklistItem(
+      goalId: goalId,
+      itemId: itemId,
+      text: text,
+    ),
+  );
+
+  Future<GoalWorkspace> deleteGoalChecklistItem(
+    String goalId,
+    String itemId,
+  ) async => GoalWorkspace.fromDto(
+    await api.deleteGoalChecklistItem(goalId: goalId, itemId: itemId),
+  );
+
+  Future<GoalWorkspace> saveGoalDeliverable({
+    required String goalId,
+    String? deliverableId,
+    required String title,
+    required String content,
+    String? sourceMessageId,
+  }) async => GoalWorkspace.fromDto(
+    await api.saveGoalDeliverable(
+      goalId: goalId,
+      deliverableId: deliverableId,
+      title: title,
+      content: content,
+      sourceMessageId: sourceMessageId,
+    ),
+  );
+
+  Future<GoalWorkspace> deleteGoalDeliverable(
+    String goalId,
+    String deliverableId,
+  ) async => GoalWorkspace.fromDto(
+    await api.deleteGoalDeliverable(
+      goalId: goalId,
+      deliverableId: deliverableId,
+    ),
+  );
+
+  Future<GoalReferencesData> getGoalReferences(String goalId) async =>
+      GoalReferencesData.fromDto(await api.getGoalReferences(goalId: goalId));
+
+  Future<List<GoalReference>> findGoalReferences(String query) async =>
+      (await api.findGoalReferences(query: query))
+          .map(GoalReference.fromDto)
+          .toList();
+
+  Future<void> saveGoalReferences({
+    required String goalId,
+    required List<String> pageIds,
+    String? expectedUpdatedAt,
+  }) => api.saveGoalReferences(
+    goalId: goalId,
+    pageIds: pageIds,
+    expectedUpdatedAt: expectedUpdatedAt,
+  );
+
+  Future<PlanningProfile> getPlanningProfile() async =>
+      PlanningProfile.fromDto(await api.getPlanningProfile());
+
+  Future<void> savePlanningProfile(PlanningProfile profile) =>
+      api.savePlanningProfile(profile: profile.toDto());
 }
 
 /// Storage repository provider

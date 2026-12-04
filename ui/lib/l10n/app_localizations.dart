@@ -15591,6 +15591,216 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。'**
   String get wikiTagCategoryHelp;
+
+  /// No description provided for @goalChecklistTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'待办'**
+  String get goalChecklistTitle;
+
+  /// No description provided for @goalChecklistAddHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加待办…'**
+  String get goalChecklistAddHint;
+
+  /// No description provided for @goalChecklistEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有拆出具体动作。可直接在上方输入，或把右侧 AI 回复拆入清单。'**
+  String get goalChecklistEmpty;
+
+  /// No description provided for @goalChecklistEditTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑执行项'**
+  String get goalChecklistEditTitle;
+
+  /// No description provided for @goalDeliverablesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'文档'**
+  String get goalDeliverablesTitle;
+
+  /// No description provided for @goalDeliverablesAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建文档'**
+  String get goalDeliverablesAdd;
+
+  /// No description provided for @goalDeliverablesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'把右侧讨论产出的文案、SOP 或提示词固定到这里，随时复制复用，不必翻聊天记录。'**
+  String get goalDeliverablesEmpty;
+
+  /// No description provided for @goalDeliverableTitleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'标题'**
+  String get goalDeliverableTitleHint;
+
+  /// No description provided for @goalDeliverableContentHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'正文'**
+  String get goalDeliverableContentHint;
+
+  /// No description provided for @goalDeliverableEditTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑文档'**
+  String get goalDeliverableEditTitle;
+
+  /// No description provided for @goalDeliverableCreateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入文档'**
+  String get goalDeliverableCreateTitle;
+
+  /// No description provided for @goalDeliverableCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制'**
+  String get goalDeliverableCopied;
+
+  /// No description provided for @goalPinToWorkspace.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入工作区'**
+  String get goalPinToWorkspace;
+
+  /// No description provided for @goalExtractToChecklist.
+  ///
+  /// In zh, this message translates to:
+  /// **'拆入清单'**
+  String get goalExtractToChecklist;
+
+  /// No description provided for @goalExtractChecklistTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入待办'**
+  String get goalExtractChecklistTitle;
+
+  /// No description provided for @goalExtractChecklistHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要加入的待办'**
+  String get goalExtractChecklistHint;
+
+  /// No description provided for @goalExtractChecklistEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'每行一项'**
+  String get goalExtractChecklistEmpty;
+
+  /// No description provided for @goalExtractAddCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入 {count} 项'**
+  String goalExtractAddCount(int count);
+
+  /// No description provided for @goalPlanContextTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'计划脉络与前提假设'**
+  String get goalPlanContextTitle;
+
+  /// No description provided for @goalReferencesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'关联参考资料'**
+  String get goalReferencesTitle;
+
+  /// No description provided for @goalReferencesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多关联 3 篇知识页，AI 讨论时会自动带上这些背景。'**
+  String get goalReferencesEmpty;
+
+  /// No description provided for @goalReferencesAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'关联资料'**
+  String get goalReferencesAdd;
+
+  /// No description provided for @goalReferencesSearchHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索知识页标题或摘要…'**
+  String get goalReferencesSearchHint;
+
+  /// No description provided for @goalReferencesNoMatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到可关联的知识页'**
+  String get goalReferencesNoMatch;
+
+  /// No description provided for @goalReferencesMaxReached.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多关联 3 篇参考资料'**
+  String get goalReferencesMaxReached;
+
+  /// No description provided for @goalProfileTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于我 · 规划档案'**
+  String get goalProfileTitle;
+
+  /// No description provided for @goalProfileHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 立项与拆解时会优先参考这里的技能、资源、现实限制与偏好底线。'**
+  String get goalProfileHelp;
+
+  /// No description provided for @goalProfileSkills.
+  ///
+  /// In zh, this message translates to:
+  /// **'能力与经验'**
+  String get goalProfileSkills;
+
+  /// No description provided for @goalProfileResources.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有资源'**
+  String get goalProfileResources;
+
+  /// No description provided for @goalProfileLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间与现实限制'**
+  String get goalProfileLimits;
+
+  /// No description provided for @goalProfilePreferences.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好与底线'**
+  String get goalProfilePreferences;
+
+  /// No description provided for @goalProfileSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存规划档案'**
+  String get goalProfileSaved;
+
+  /// No description provided for @goalUseSelection.
+  ///
+  /// In zh, this message translates to:
+  /// **'将选中内容加入工作区'**
+  String get goalUseSelection;
+
+  /// No description provided for @goalWorkspaceDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标详情'**
+  String get goalWorkspaceDetails;
+
+  /// No description provided for @goalWorkspaceContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'背景与参考资料'**
+  String get goalWorkspaceContext;
 }
 
 class _AppLocalizationsDelegate

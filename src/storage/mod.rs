@@ -18,6 +18,7 @@ pub(crate) mod event_readings;
 mod events;
 mod goal_data_reset;
 pub(crate) mod goal_grounding;
+pub(crate) mod goal_workspace;
 mod goals;
 mod habit_nudges;
 pub(crate) mod knowledge;

@@ -5,14 +5,18 @@ import 'package:elsewhen_ui/l10n/app_localizations.dart';
 import 'package:elsewhen_ui/bridge/rust_bridge_repository.dart';
 import 'package:elsewhen_ui/models/conversation.dart';
 import 'package:elsewhen_ui/models/goal.dart';
+import 'package:elsewhen_ui/models/goal_workspace.dart';
 import 'package:elsewhen_ui/models/plan.dart';
 import 'package:elsewhen_ui/providers/conversation_provider.dart';
 import 'package:elsewhen_ui/providers/goal_provider.dart';
 import 'package:elsewhen_ui/providers/state_holder.dart';
 import 'package:elsewhen_ui/widgets/goal_chat_panel.dart';
 import 'package:elsewhen_ui/widgets/goal_view.dart';
+import 'package:elsewhen_ui/widgets/wiki_ai_chat_panel.dart';
 import 'package:elsewhen_ui/widgets/message_area.dart';
+import 'package:elsewhen_ui/widgets/markdown_view.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -133,12 +137,14 @@ Widget _mainView({
   List<Goal> active = const [],
   List<Goal> archived = const [],
   FakeGoalChatRepo? repository,
+  List<PlanBoardEntry> planBoard = const [],
 }) {
   return ProviderScope(
     overrides: _goalOverrides(
       active: active,
       archived: archived,
       repository: repository,
+      planBoard: planBoard,
     ),
     child: const MaterialApp(home: Scaffold(body: GoalListView())),
   );
@@ -393,6 +399,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('发布 Elsewhen 1.0'), findsWidgets); // 详情卡 + 讨论面板标题
+      expect(find.textContaining('验证个人认知系统闭环'), findsNothing);
+      expect(find.textContaining('双端自动化测试全绿'), findsNothing);
+      expect(find.text('待办'), findsOneWidget);
+      expect(find.text('文档'), findsOneWidget);
+      await tester.tap(find.text('目标详情'));
+      await tester.pumpAndSettle();
       // 行动条 + 左侧清单行动行（宽轨主区左缘也渲染一份清单）
       expect(find.textContaining('攻克多端同步快照收敛'), findsNWidgets(2));
       // 困难只在详情卡展示（清单不渲染 blocker 行）
@@ -442,6 +454,39 @@ void main() {
         tester.element(find.byType(GoalChatPanel)),
       );
       expect(container.read(selectedGoalIdProvider), 'g2');
+
+      // 前序两种角色均可选入当前工作区，原消息仍归属前序会话。
+      for (final messageId in ['pm-1', 'pm-2']) {
+        final action = find.byKey(ValueKey('workspace-add-$messageId'));
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SimpleDialog),
+            matching: find.text('文档'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '保存'));
+        await tester.pumpAndSettle();
+      }
+      final saved = (await repo.getGoalWorkspace('g2')).deliverables;
+      expect(
+        saved.map((d) => d.sourceMessageId),
+        unorderedEquals(['pm-1', 'pm-2']),
+      );
+      expect(
+        saved.singleWhere((d) => d.sourceMessageId == 'pm-1').content,
+        '获客先从已有联系人里筛 20 个',
+      );
+      expect(
+        saved.singleWhere((d) => d.sourceMessageId == 'pm-2').content,
+        endsWith('长消息结尾标记'),
+      );
+      expect((await repo.getGoalWorkspace('g1')).deliverables, isEmpty);
+      expect(repo.messages, isEmpty);
+      expect(container.read(selectedGoalIdProvider), 'g2');
       expect(tester.takeException(), isNull);
     });
 
@@ -461,6 +506,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('目标详情'));
+      await tester.pumpAndSettle();
       // 点击行动区域弹出调整当前行动对话框（左侧清单也有一份行动文本，取详情卡的）
       await tester.tap(find.textContaining('首发阶段 A').last);
       await tester.pumpAndSettle();
@@ -486,7 +533,279 @@ void main() {
       // 而不是把用户推去对话页的占位指引。
       expect(find.text('AI 立项工作室'), findsWidgets);
       expect(find.byType(GoalChatPanel), findsOneWidget);
+      expect(find.text('关于我 · 规划档案'), findsOneWidget);
       expect(find.text('目标'), findsOneWidget); // 窄轨退回的清单标题
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('中间栏执行工作区：清单勾选与文档新建', (tester) async {
+      useWideLayout(tester);
+      final repo = FakeGoalChatRepo();
+      await tester.pumpWidget(
+        _mainView(active: [_goal('g1', '上线并完成首次精准触达')], repository: repo),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. 清单：输入并提交一条行动项，再勾选完成
+      await tester.enterText(find.widgetWithText(TextField, '添加待办…'), '上架闲鱼商品');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(find.text('上架闲鱼商品'), findsOneWidget);
+      expect(find.text('0/1'), findsOneWidget);
+
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      expect(find.text('1/1'), findsOneWidget);
+
+      // 2. 文档：新建后显示紧凑预览。
+      await tester.tap(find.text('新建文档'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, '标题'), '闲鱼标题草稿');
+      await tester.enterText(
+        find.widgetWithText(TextField, '正文'),
+        '9.9 元爆款拆解提示词 SOP',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('闲鱼标题草稿'), findsOneWidget);
+      expect(find.textContaining('9.9 元爆款拆解提示词 SOP'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('右栏 AI 回复可一键「收入工作区」或「拆入清单」同步到中间栏', (tester) async {
+      useWideLayout(tester);
+      final repo = FakeGoalChatRepo()
+        ..messages = [
+          Message(
+            id: 'ai-reply-1',
+            conversationId: 'goal-conv-g1',
+            role: MessageRole.assistant,
+            content: '## 闲鱼上架精准截流文案\n\n- 上架 9.9 元链接\n- 发 3 篇小红书笔记\n\n商品正文内容。',
+            createdAt: DateTime(2026),
+          ),
+        ];
+      await tester.pumpWidget(
+        _mainView(active: [_goal('g1', '上线并完成首次精准触达')], repository: repo),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. 从回复收入工作区（标题自动提取，内容预填）
+      await tester.tap(find.byKey(const ValueKey('workspace-add-ai-reply-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('文档'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, '闲鱼上架精准截流文案'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('闲鱼上架精准截流文案'), findsWidgets);
+
+      // 2. 从回复拆入清单
+      await tester.tap(find.byKey(const ValueKey('workspace-add-ai-reply-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SimpleDialog),
+          matching: find.text('待办'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('加入待办'), findsOneWidget);
+      await tester.tap(find.text('加入 2 项'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('上架 9.9 元链接'), findsOneWidget);
+      expect(find.text('发 3 篇小红书笔记'), findsOneWidget);
+      expect(find.text('0/2'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final role in [MessageRole.user, MessageRole.assistant]) {
+      testWidgets('workspace selection and cancellation: ${role.name}', (
+        tester,
+      ) async {
+        useWideLayout(tester);
+        String? copied;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String;
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        final repo = FakeGoalChatRepo()
+          ..messages = [
+            Message(
+              id: 'pick',
+              conversationId: 'goal-conv-g1',
+              role: role,
+              content: '第一段保留原文。第二段只选这一句。',
+              createdAt: DateTime(2026),
+            ),
+          ];
+        await tester.pumpWidget(
+          _mainView(active: [_goal('g1', '测试目标')], repository: repo),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('workspace-add-pick')));
+        await tester.pumpAndSettle();
+        Navigator.of(tester.element(find.byType(SimpleDialog))).pop();
+        await tester.pumpAndSettle();
+        expect((await repo.getGoalWorkspace('g1')).deliverables, isEmpty);
+        final bubble = tester
+            .widgetList<WikiChatBubble>(find.byType(WikiChatBubble))
+            .firstWhere((b) => b.message.content.contains('第一段'));
+        expect(bubble.onUseSelection, isNotNull);
+        final actionY = tester
+            .getTopLeft(find.byKey(const ValueKey('workspace-add-pick')))
+            .dy;
+        final body = find.descendant(
+          of: find.byWidget(bubble),
+          matching: find.byType(
+            role == MessageRole.user ? SelectableText : MarkdownView,
+          ),
+        );
+        expect(actionY, lessThan(tester.getTopLeft(body).dy));
+        final copy = find.descendant(
+          of: find.byWidget(bubble),
+          matching: find.byTooltip('复制这条消息'),
+        );
+        expect(copy, findsOneWidget);
+        expect(
+          tester.getCenter(copy).dy,
+          tester.getCenter(find.byKey(const ValueKey('workspace-add-pick'))).dy,
+        );
+        expect(find.byTooltip('加入工作区'), findsOneWidget);
+        expect(find.text('加入工作区'), findsNothing);
+        await tester.tap(copy);
+        await tester.pumpAndSettle();
+        expect(copied, repo.messages.single.content);
+
+        bubble.onUseSelection!('第二段只选这一句。');
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SimpleDialog),
+            matching: find.text('文档'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, '保存'));
+        await tester.pumpAndSettle();
+        final saved = (await repo.getGoalWorkspace('g1')).deliverables.single;
+        expect(saved.content, '第二段只选这一句。');
+        expect(saved.sourceMessageId, 'pick');
+        expect(repo.messages.single.content, '第一段保留原文。第二段只选这一句。');
+        await tester.tap(find.byKey(const ValueKey('workspace-add-pick')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(SimpleDialog),
+            matching: find.text('待办'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final input = find.widgetWithText(TextField, '第一段保留原文。第二段只选这一句。');
+        expect(input, findsOneWidget);
+        await tester.enterText(input, '发布商品文案');
+        await tester.tap(find.widgetWithText(FilledButton, '加入 1 项'));
+        await tester.pumpAndSettle();
+        expect(
+          (await repo.getGoalWorkspace('g1')).checklist.single.text,
+          '发布商品文案',
+        );
+        expect(
+          (await repo.getGoalWorkspace('g1')).checklist.single.done,
+          isFalse,
+        );
+
+        expect(find.text(saved.title), findsWidgets);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('中间栏展示所属计划前提假设与关联参考资料，工作室支持编辑规划档案', (tester) async {
+      useWideLayout(tester);
+      final repo = FakeGoalChatRepo()
+        ..availableReferences = const [
+          GoalReference(
+            id: 'wp-1',
+            slug: 'method/cold-start',
+            title: '冷启动十条原则',
+            summary: '先找 10 个精准用户聊付费',
+          ),
+        ];
+      final plan = GoalPlan(
+        id: 'p-1',
+        intentText: '一周跑通商业闭环',
+        vision: '先赚到第一笔陌生人付款',
+        assumptions: '[{"kind":"路径","text":"先通过闲鱼/小红书测需求"}]',
+        status: PlanStatus.active,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+      final step = _goal('g1', '首次触达', planId: 'p-1', stepIndex: 1);
+      await tester.pumpWidget(
+        _mainView(
+          active: [step],
+          repository: repo,
+          planBoard: [
+            PlanBoardEntry(
+              plan: plan,
+              activeStep: step,
+              nextStep: null,
+              doneCount: 0,
+              totalCount: 1,
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('计划脉络与前提假设'), findsNothing);
+      await tester.tap(find.text('背景与参考资料'));
+      await tester.pumpAndSettle();
+      // 展开计划脉络与前提假设
+      await tester.tap(find.text('计划脉络与前提假设'));
+      await tester.pumpAndSettle();
+      expect(find.text('先赚到第一笔陌生人付款'), findsOneWidget);
+      expect(find.text('先通过闲鱼/小红书测需求'), findsOneWidget);
+
+      // 关联参考资料
+      await tester.tap(find.text('关联资料'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('冷启动十条原则'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/3'), findsOneWidget);
+      expect(find.text('冷启动十条原则'), findsOneWidget);
+
+      // 切到立项工作室编辑「关于我 · 规划档案」
+      await tester.tap(find.text('和 AI 拆解 / 立新目标'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '编辑'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, '能力与经验'),
+        '全栈开发与工具搭建',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, '保存'));
+      await tester.pumpAndSettle();
+      expect(repo.planningProfile.skills, '全栈开发与工具搭建');
+      expect(find.text('全栈开发与工具搭建'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

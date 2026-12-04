@@ -43,10 +43,12 @@ impl Store {
         for plan in &plans {
             self.delete_plan(&plan.id)?;
         }
-        // Old reference metadata belongs to discarded plans; user profile remains.
+        // Old reference & workspace metadata belong to discarded plans; user profile remains.
         let references = {
             let mut q = self.connection.prepare(
-                "SELECT slug FROM wiki_pages WHERE slug LIKE 'capability/goal-references-%'",
+                "SELECT slug FROM wiki_pages
+                 WHERE slug LIKE 'capability/goal-references-%'
+                    OR slug LIKE 'work-item/goal-%'",
             )?;
             q.query_map([], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?

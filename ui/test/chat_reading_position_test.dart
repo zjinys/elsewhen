@@ -189,6 +189,13 @@ void main() {
       tester,
     ) async {
       final repo = RunTestRepository();
+      // 紧凑消息工具栏降低了单条高度；提供足够历史以实际离开尾部跟随区。
+      repo.messages.addAll(
+        List.generate(
+          12,
+          (i) => message('older-$i', '更早的历史 $i\n第一行\n第二行', user: true),
+        ),
+      );
       final container = await mount(tester, repo);
       await tester.drag(readingList, const Offset(0, 350));
       await tester.pumpAndSettle();
@@ -335,10 +342,8 @@ class _PanelBridge extends RustBridgeRepository {
     String? parentMessageId,
   }) => repo.sendMessage(conversationId, content);
   @override
-  Future<String> generateReply(
-    String conversationId, {
-    String? providerType,
-  }) => repo.generateReply(conversationId);
+  Future<String> generateReply(String conversationId, {String? providerType}) =>
+      repo.generateReply(conversationId);
 }
 
 class _LegacyRepository extends RunTestRepository {

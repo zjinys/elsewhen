@@ -21,5 +21,8 @@ final discussionTodoProvider = FutureProvider.family<Todo?, String>((
 final taskDiscussionHistoryProvider = FutureProvider((ref) async {
   ref.watch(todosProvider);
   final repo = ref.read(storageRepositoryProvider) as RustBridgeRepository;
-  return repo.listWikiPages(kind: 'work_item');
+  final pages = await repo.listWikiPages(kind: 'work_item');
+  return pages
+      .where((p) => !(p.contentType?.startsWith('goal_workspace:') ?? false))
+      .toList();
 });

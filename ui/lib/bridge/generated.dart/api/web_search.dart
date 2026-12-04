@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<WebSearchConfigDto> getWebSearchConfig() =>
     RustLib.instance.api.crateApiWebSearchGetWebSearchConfig();
 
-/// 保存外网搜索配置。`api_key` 传空串表示「不改动已存的 key」，
+/// 保存外网搜索配置。同一引擎的 `api_key` 传空串保留已存 key；切换引擎清空旧 key。
 /// 只有传非空才覆盖——避免设置页每次保存都把已配置的 key 清掉。
 Future<void> saveWebSearchConfig({
   required bool enabled,

@@ -201,7 +201,7 @@ return detectFailed(_that.reportId,_that.error);case _:
 
 class PeriodReportTickResult_NoProvider extends PeriodReportTickResult {
   const PeriodReportTickResult_NoProvider(): super._();
-
+  
 
 
 
@@ -233,7 +233,7 @@ String toString() {
 
 class PeriodReportTickResult_Idle extends PeriodReportTickResult {
   const PeriodReportTickResult_Idle(): super._();
-
+  
 
 
 
@@ -265,7 +265,7 @@ String toString() {
 
 class PeriodReportTickResult_Generated extends PeriodReportTickResult {
   const PeriodReportTickResult_Generated({required this.period, required this.periodType}): super._();
-
+  
 
  final  String period;
  final  String periodType;
@@ -335,7 +335,7 @@ as String,
 
 class PeriodReportTickResult_Detected extends PeriodReportTickResult {
   const PeriodReportTickResult_Detected({required this.reportId, required this.deviations}): super._();
-
+  
 
  final  String reportId;
  final  BigInt deviations;
@@ -405,7 +405,7 @@ as BigInt,
 
 class PeriodReportTickResult_CardDelivered extends PeriodReportTickResult {
   const PeriodReportTickResult_CardDelivered({required this.period, required this.periodType, required this.messageId}): super._();
-
+  
 
  final  String period;
  final  String periodType;
@@ -477,7 +477,7 @@ as String,
 
 class PeriodReportTickResult_DetectFailed extends PeriodReportTickResult {
   const PeriodReportTickResult_DetectFailed({required this.reportId, required this.error}): super._();
-
+  
 
  final  String reportId;
  final  String error;

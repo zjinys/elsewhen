@@ -4228,5 +4228,47 @@
       }
     }
   },
-  "wikiTagCategoryHelp": "Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags."
+  "wikiTagCategoryHelp": "Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags.",
+  "goalChecklistTitle": "To-dos",
+  "goalChecklistAddHint": "Add a to-do…",
+  "goalChecklistEmpty": "No action items yet. Add one above or extract items from an AI reply.",
+  "goalChecklistEditTitle": "Edit action item",
+  "goalDeliverablesTitle": "Documents",
+  "goalDeliverablesAdd": "New document",
+  "goalDeliverablesEmpty": "Pin copy, SOPs, or prompts from AI chat here for quick reuse without scrolling back.",
+  "goalDeliverableTitleHint": "Title",
+  "goalDeliverableContentHint": "Content",
+  "goalDeliverableEditTitle": "Edit document",
+  "goalDeliverableCreateTitle": "Add document",
+  "goalDeliverableCopied": "Copied",
+  "goalPinToWorkspace": "Add to workspace",
+  "goalExtractToChecklist": "Add to checklist",
+  "goalExtractChecklistTitle": "Add to-dos",
+  "goalExtractChecklistHint": "Select to-dos to add",
+  "goalExtractChecklistEmpty": "One item per line",
+  "goalExtractAddCount": "Add {count}",
+  "@goalExtractAddCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalPlanContextTitle": "Plan vision & assumptions",
+  "goalReferencesTitle": "Reference pages",
+  "goalReferencesEmpty": "Link up to 3 knowledge pages as context for goal discussions.",
+  "goalReferencesAdd": "Link page",
+  "goalReferencesSearchHint": "Search knowledge pages…",
+  "goalReferencesNoMatch": "No matching knowledge pages",
+  "goalReferencesMaxReached": "Up to 3 reference pages can be linked",
+  "goalProfileTitle": "About me · Planning profile",
+  "goalProfileHelp": "AI uses your skills, resources, constraints, and preferences when planning.",
+  "goalProfileSkills": "Skills & experience",
+  "goalProfileResources": "Available resources",
+  "goalProfileLimits": "Time & constraints",
+  "goalProfilePreferences": "Preferences & boundaries",
+  "goalProfileSaved": "Planning profile saved",
+  "goalUseSelection": "Add selection to workspace",
+  "goalWorkspaceDetails": "Goal details",
+  "goalWorkspaceContext": "Context and references"
 }

@@ -11,6 +11,7 @@ import '../theme/app_theme.dart';
 import 'adaptive_panel.dart';
 import 'goal_chat_panel.dart';
 import 'goal_compass_banner.dart';
+import 'goal_workspace_panel.dart';
 import '../l10n/localization.dart';
 import 'feedback_toast.dart';
 import '../theme/design_tokens.dart';
@@ -377,24 +378,37 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
           GoalCompassNudgeCard(nudge: nudge),
           const SizedBox(height: 10),
         ],
-        _ActiveGoalCard(
-          goal: goal,
-          onRollFocus: () => _rollFocus(goal),
-          onEditFull: () => _editFull(goal),
-          // 活跃目标才有暂停/达成操作；暂停/已达成目标改用重新激活。
-          onPause: goal.status == GoalStatus.active
-              ? () => _pause(goal)
-              : () {},
-          onComplete: goal.status == GoalStatus.active
-              ? () => _complete(goal)
-              : () {},
-          onReactivate: goal.status == GoalStatus.active
-              ? null
-              : () => _reactivate(
-                  goal,
-                  ref.read(activeGoalsProvider).value?.length ?? 0,
-                ),
+        ExpansionTile(
+          key: ValueKey('goal-details-${goal.id}'),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          title: Text(
+            goal.content,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(context.l10n.goalWorkspaceDetails),
+          children: [
+            _ActiveGoalCard(
+              goal: goal,
+              onRollFocus: () => _rollFocus(goal),
+              onEditFull: () => _editFull(goal),
+              // 活跃目标才有暂停/达成操作；暂停/已达成目标改用重新激活。
+              onPause: goal.status == GoalStatus.active
+                  ? () => _pause(goal)
+                  : () {},
+              onComplete: goal.status == GoalStatus.active
+                  ? () => _complete(goal)
+                  : () {},
+              onReactivate: goal.status == GoalStatus.active
+                  ? null
+                  : () => _reactivate(
+                      goal,
+                      ref.read(activeGoalsProvider).value?.length ?? 0,
+                    ),
+            ),
+          ],
         ),
+        const SizedBox(height: 10),
+        GoalExecutionWorkspace(goal: goal),
       ],
     );
     return LayoutBuilder(
@@ -495,6 +509,14 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
       ),
     );
     const panelKey = ValueKey('goal-studio-panel');
+    final studioContext = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        intro,
+        const SizedBox(height: 10),
+        const GoalPlanningProfileCard(),
+      ],
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 720) {
@@ -503,7 +525,7 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                intro,
+                studioContext,
                 const SizedBox(height: 10),
                 const GoalChatPanel(key: panelKey, studio: true),
               ],
@@ -515,7 +537,10 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(flex: 5, child: SingleChildScrollView(child: intro)),
+              Expanded(
+                flex: 5,
+                child: SingleChildScrollView(child: studioContext),
+              ),
               const SizedBox(width: 12),
               const Expanded(
                 flex: 6,

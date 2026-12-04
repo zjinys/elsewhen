@@ -5031,5 +5031,47 @@
       }
     }
   },
-  "wikiTagCategoryHelp": "建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。"
+  "wikiTagCategoryHelp": "建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。",
+  "goalChecklistTitle": "待办",
+  "goalChecklistAddHint": "添加待办…",
+  "goalChecklistEmpty": "还没有拆出具体动作。可直接在上方输入，或把右侧 AI 回复拆入清单。",
+  "goalChecklistEditTitle": "编辑执行项",
+  "goalDeliverablesTitle": "文档",
+  "goalDeliverablesAdd": "新建文档",
+  "goalDeliverablesEmpty": "把右侧讨论产出的文案、SOP 或提示词固定到这里，随时复制复用，不必翻聊天记录。",
+  "goalDeliverableTitleHint": "标题",
+  "goalDeliverableContentHint": "正文",
+  "goalDeliverableEditTitle": "编辑文档",
+  "goalDeliverableCreateTitle": "加入文档",
+  "goalDeliverableCopied": "已复制",
+  "goalPinToWorkspace": "加入工作区",
+  "goalExtractToChecklist": "拆入清单",
+  "goalExtractChecklistTitle": "加入待办",
+  "goalExtractChecklistHint": "选择要加入的待办",
+  "goalExtractChecklistEmpty": "每行一项",
+  "goalExtractAddCount": "加入 {count} 项",
+  "@goalExtractAddCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "goalPlanContextTitle": "计划脉络与前提假设",
+  "goalReferencesTitle": "关联参考资料",
+  "goalReferencesEmpty": "最多关联 3 篇知识页，AI 讨论时会自动带上这些背景。",
+  "goalReferencesAdd": "关联资料",
+  "goalReferencesSearchHint": "搜索知识页标题或摘要…",
+  "goalReferencesNoMatch": "没有找到可关联的知识页",
+  "goalReferencesMaxReached": "最多关联 3 篇参考资料",
+  "goalProfileTitle": "关于我 · 规划档案",
+  "goalProfileHelp": "AI 立项与拆解时会优先参考这里的技能、资源、现实限制与偏好底线。",
+  "goalProfileSkills": "能力与经验",
+  "goalProfileResources": "已有资源",
+  "goalProfileLimits": "时间与现实限制",
+  "goalProfilePreferences": "偏好与底线",
+  "goalProfileSaved": "已保存规划档案",
+  "goalUseSelection": "将选中内容加入工作区",
+  "goalWorkspaceDetails": "目标详情",
+  "goalWorkspaceContext": "背景与参考资料"
 }

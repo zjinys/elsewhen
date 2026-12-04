@@ -223,6 +223,31 @@ pub(crate) fn build_system_context(
                 )?);
             }
         }
+        if let Ok(workspace) = store.get_goal_workspace(goal_id) {
+            if !workspace.checklist.is_empty() || !workspace.deliverables.is_empty() {
+                let done_count = workspace.checklist.iter().filter(|item| item.done).count();
+                prompt.push_str(&format!(
+                    "\n[goal_workspace checklist={}/{} deliverables={}]",
+                    done_count,
+                    workspace.checklist.len(),
+                    workspace.deliverables.len()
+                ));
+                for item in workspace.checklist.iter().take(12) {
+                    let mark = if item.done { "x" } else { " " };
+                    prompt.push_str(&format!(
+                        "\n- [{mark}] {}",
+                        crate::knowledge::shorten(&item.text, 100)
+                    ));
+                }
+                for deliverable in workspace.deliverables.iter().take(6) {
+                    prompt.push_str(&format!(
+                        "\n- [draft:{}] {}",
+                        crate::knowledge::shorten(&deliverable.title, 60),
+                        crate::knowledge::shorten(&deliverable.content.replace('\n', " "), 120)
+                    ));
+                }
+            }
+        }
     }
 
     let allow_record_event = !is_knowledge_mentor && !is_goal_mentor && !input_already_recorded;

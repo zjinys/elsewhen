@@ -15,6 +15,7 @@ import 'api/entities.dart';
 import 'api/event_stats.dart';
 import 'api/fonts.dart';
 import 'api/goal_grounding.dart';
+import 'api/goal_workspace.dart';
 import 'api/goals.dart';
 import 'api/habit_nudges.dart';
 import 'api/import.dart';
@@ -124,7 +125,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.14.0-beta.2';
 
   @override
-  int get rustContentHash => -1339673452;
+  int get rustContentHash => -2115556014;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -163,6 +164,11 @@ abstract class RustLibApi extends BaseApi {
     required String entityKind,
     required String entitySlug,
     required String alias,
+  });
+
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceAddGoalChecklistItems({
+    required String goalId,
+    required List<String> texts,
   });
 
   Future<String> crateApiKnowledgeAddKnowledgeRelation({
@@ -424,6 +430,16 @@ abstract class RustLibApi extends BaseApi {
     required String feeling,
   });
 
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceDeleteGoalChecklistItem({
+    required String goalId,
+    required String itemId,
+  });
+
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceDeleteGoalDeliverable({
+    required String goalId,
+    required String deliverableId,
+  });
+
   Future<bool> crateApiHabitNudgesDeleteHabitNudge({required String id});
 
   Future<void> crateApiMcpDeleteMcpServer({required String id});
@@ -617,6 +633,10 @@ abstract class RustLibApi extends BaseApi {
   Future<GoalDto?> crateApiGoalsGetGoal({required String id});
 
   Future<GoalReferencesDto> crateApiGoalGroundingGetGoalReferences({
+    required String goalId,
+  });
+
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceGetGoalWorkspace({
     required String goalId,
   });
 
@@ -1279,6 +1299,14 @@ abstract class RustLibApi extends BaseApi {
     required String dohMode,
   });
 
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceSaveGoalDeliverable({
+    required String goalId,
+    String? deliverableId,
+    required String title,
+    required String content,
+    String? sourceMessageId,
+  });
+
   Future<void> crateApiGoalGroundingSaveGoalReferences({
     required String goalId,
     required List<String> pageIds,
@@ -1648,6 +1676,12 @@ abstract class RustLibApi extends BaseApi {
 
   Future<bool> crateApiScoutTickScoutWeekly();
 
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceToggleGoalChecklistItem({
+    required String goalId,
+    required String itemId,
+    required bool done,
+  });
+
   Future<List<TopicOrganizationPreview>>
   crateApiKnowledgeWorkflowsTopicOrganizationHistory({
     required String slug,
@@ -1686,6 +1720,12 @@ abstract class RustLibApi extends BaseApi {
     required String id,
     required String content,
     required String phase,
+  });
+
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceUpdateGoalChecklistItem({
+    required String goalId,
+    required String itemId,
+    required String text,
   });
 
   Future<void> crateApiGoalsUpdateGoalFacets({
@@ -1991,6 +2031,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "add_entity_alias",
         argNames: ["entityKind", "entitySlug", "alias"],
+      );
+
+  @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceAddGoalChecklistItems({
+    required String goalId,
+    required List<String> texts,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          var arg1 = cst_encode_list_String(texts);
+          return wire
+              .wire__crate__api__goal_workspace__add_goal_checklist_items(
+                port_,
+                arg0,
+                arg1,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceAddGoalChecklistItemsConstMeta,
+        argValues: [goalId, texts],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceAddGoalChecklistItemsConstMeta =>
+      const TaskConstMeta(
+        debugName: "add_goal_checklist_items",
+        argNames: ["goalId", "texts"],
       );
 
   @override
@@ -3732,6 +3806,73 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceDeleteGoalChecklistItem({
+    required String goalId,
+    required String itemId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          var arg1 = cst_encode_String(itemId);
+          return wire
+              .wire__crate__api__goal_workspace__delete_goal_checklist_item(
+                port_,
+                arg0,
+                arg1,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceDeleteGoalChecklistItemConstMeta,
+        argValues: [goalId, itemId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceDeleteGoalChecklistItemConstMeta =>
+      const TaskConstMeta(
+        debugName: "delete_goal_checklist_item",
+        argNames: ["goalId", "itemId"],
+      );
+
+  @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceDeleteGoalDeliverable({
+    required String goalId,
+    required String deliverableId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          var arg1 = cst_encode_String(deliverableId);
+          return wire.wire__crate__api__goal_workspace__delete_goal_deliverable(
+            port_,
+            arg0,
+            arg1,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceDeleteGoalDeliverableConstMeta,
+        argValues: [goalId, deliverableId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceDeleteGoalDeliverableConstMeta =>
+      const TaskConstMeta(
+        debugName: "delete_goal_deliverable",
+        argNames: ["goalId", "deliverableId"],
+      );
+
+  @override
   Future<bool> crateApiHabitNudgesDeleteHabitNudge({required String id}) {
     return handler.executeNormal(
       NormalTask(
@@ -5284,6 +5425,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiGoalGroundingGetGoalReferencesConstMeta =>
       const TaskConstMeta(
         debugName: "get_goal_references",
+        argNames: ["goalId"],
+      );
+
+  @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceGetGoalWorkspace({
+    required String goalId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          return wire.wire__crate__api__goal_workspace__get_goal_workspace(
+            port_,
+            arg0,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceGetGoalWorkspaceConstMeta,
+        argValues: [goalId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceGetGoalWorkspaceConstMeta =>
+      const TaskConstMeta(
+        debugName: "get_goal_workspace",
         argNames: ["goalId"],
       );
 
@@ -10470,6 +10641,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceSaveGoalDeliverable({
+    required String goalId,
+    String? deliverableId,
+    required String title,
+    required String content,
+    String? sourceMessageId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          var arg1 = cst_encode_opt_String(deliverableId);
+          var arg2 = cst_encode_String(title);
+          var arg3 = cst_encode_String(content);
+          var arg4 = cst_encode_opt_String(sourceMessageId);
+          return wire.wire__crate__api__goal_workspace__save_goal_deliverable(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+            arg4,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceSaveGoalDeliverableConstMeta,
+        argValues: [goalId, deliverableId, title, content, sourceMessageId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceSaveGoalDeliverableConstMeta =>
+      const TaskConstMeta(
+        debugName: "save_goal_deliverable",
+        argNames: [
+          "goalId",
+          "deliverableId",
+          "title",
+          "content",
+          "sourceMessageId",
+        ],
+      );
+
+  @override
   Future<void> crateApiGoalGroundingSaveGoalReferences({
     required String goalId,
     required List<String> pageIds,
@@ -13012,6 +13231,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "tick_scout_weekly", argNames: []);
 
   @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceToggleGoalChecklistItem({
+    required String goalId,
+    required String itemId,
+    required bool done,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          var arg1 = cst_encode_String(itemId);
+          var arg2 = cst_encode_bool(done);
+          return wire
+              .wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+                port_,
+                arg0,
+                arg1,
+                arg2,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceToggleGoalChecklistItemConstMeta,
+        argValues: [goalId, itemId, done],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceToggleGoalChecklistItemConstMeta =>
+      const TaskConstMeta(
+        debugName: "toggle_goal_checklist_item",
+        argNames: ["goalId", "itemId", "done"],
+      );
+
+  @override
   Future<List<TopicOrganizationPreview>>
   crateApiKnowledgeWorkflowsTopicOrganizationHistory({
     required String slug,
@@ -13324,6 +13580,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     debugName: "update_goal",
     argNames: ["id", "content", "phase"],
   );
+
+  @override
+  Future<GoalWorkspaceDto> crateApiGoalWorkspaceUpdateGoalChecklistItem({
+    required String goalId,
+    required String itemId,
+    required String text,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(goalId);
+          var arg1 = cst_encode_String(itemId);
+          var arg2 = cst_encode_String(text);
+          return wire
+              .wire__crate__api__goal_workspace__update_goal_checklist_item(
+                port_,
+                arg0,
+                arg1,
+                arg2,
+              );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_goal_workspace_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiGoalWorkspaceUpdateGoalChecklistItemConstMeta,
+        argValues: [goalId, itemId, text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGoalWorkspaceUpdateGoalChecklistItemConstMeta =>
+      const TaskConstMeta(
+        debugName: "update_goal_checklist_item",
+        argNames: ["goalId", "itemId", "text"],
+      );
 
   @override
   Future<void> crateApiGoalsUpdateGoalFacets({
@@ -15027,6 +15320,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GoalChecklistItemDto dco_decode_goal_checklist_item_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return GoalChecklistItemDto(
+      id: dco_decode_String(arr[0]),
+      text: dco_decode_String(arr[1]),
+      done: dco_decode_bool(arr[2]),
+      createdAt: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   GoalCompassAssessmentDto dco_decode_goal_compass_assessment_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = dcoDecodeList(raw);
@@ -15083,6 +15390,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GoalDeliverableDto dco_decode_goal_deliverable_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return GoalDeliverableDto(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      content: dco_decode_String(arr[2]),
+      sourceMessageId: dco_decode_opt_String(arr[3]),
+      updatedAt: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
   GoalDto dco_decode_goal_dto(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = dcoDecodeList(raw);
@@ -15128,6 +15450,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return GoalReferencesDto(
       pages: dco_decode_list_goal_reference_dto(arr[0]),
       updatedAt: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
+  GoalWorkspaceDto dco_decode_goal_workspace_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = dcoDecodeList(raw);
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return GoalWorkspaceDto(
+      checklist: dco_decode_list_goal_checklist_item_dto(arr[0]),
+      deliverables: dco_decode_list_goal_deliverable_dto(arr[1]),
     );
   }
 
@@ -15907,6 +16241,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<GoalChecklistItemDto> dco_decode_list_goal_checklist_item_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeList(raw).map(dco_decode_goal_checklist_item_dto).toList();
+  }
+
+  @protected
   List<GoalCompassEvidenceDto> dco_decode_list_goal_compass_evidence_dto(
     dynamic raw,
   ) {
@@ -15914,6 +16256,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return dcoDecodeList(raw)
         .map(dco_decode_goal_compass_evidence_dto)
         .toList();
+  }
+
+  @protected
+  List<GoalDeliverableDto> dco_decode_list_goal_deliverable_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeList(raw).map(dco_decode_goal_deliverable_dto).toList();
   }
 
   @protected
@@ -19149,6 +19497,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GoalChecklistItemDto sse_decode_goal_checklist_item_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    var var_done = sse_decode_bool(deserializer);
+    var var_createdAt = sse_decode_String(deserializer);
+    return GoalChecklistItemDto(
+      id: var_id,
+      text: var_text,
+      done: var_done,
+      createdAt: var_createdAt,
+    );
+  }
+
+  @protected
   GoalCompassAssessmentDto sse_decode_goal_compass_assessment_dto(
     SseDeserializer deserializer,
   ) {
@@ -19226,6 +19591,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GoalDeliverableDto sse_decode_goal_deliverable_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_content = sse_decode_String(deserializer);
+    var var_sourceMessageId = sse_decode_opt_String(deserializer);
+    var var_updatedAt = sse_decode_String(deserializer);
+    return GoalDeliverableDto(
+      id: var_id,
+      title: var_title,
+      content: var_content,
+      sourceMessageId: var_sourceMessageId,
+      updatedAt: var_updatedAt,
+    );
+  }
+
+  @protected
   GoalDto sse_decode_goal_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -19281,6 +19665,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_pages = sse_decode_list_goal_reference_dto(deserializer);
     var var_updatedAt = sse_decode_opt_String(deserializer);
     return GoalReferencesDto(pages: var_pages, updatedAt: var_updatedAt);
+  }
+
+  @protected
+  GoalWorkspaceDto sse_decode_goal_workspace_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_checklist = sse_decode_list_goal_checklist_item_dto(deserializer);
+    var var_deliverables = sse_decode_list_goal_deliverable_dto(deserializer);
+    return GoalWorkspaceDto(
+      checklist: var_checklist,
+      deliverables: var_deliverables,
+    );
   }
 
   @protected
@@ -20455,6 +20850,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<GoalChecklistItemDto> sse_decode_list_goal_checklist_item_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <GoalChecklistItemDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_goal_checklist_item_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<GoalCompassEvidenceDto> sse_decode_list_goal_compass_evidence_dto(
     SseDeserializer deserializer,
   ) {
@@ -20464,6 +20873,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <GoalCompassEvidenceDto>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_goal_compass_evidence_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<GoalDeliverableDto> sse_decode_list_goal_deliverable_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <GoalDeliverableDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_goal_deliverable_dto(deserializer));
     }
     return ans_;
   }
@@ -24430,6 +24853,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_goal_checklist_item_dto(
+    GoalChecklistItemDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.text, serializer);
+    sse_encode_bool(self.done, serializer);
+    sse_encode_String(self.createdAt, serializer);
+  }
+
+  @protected
   void sse_encode_goal_compass_assessment_dto(
     GoalCompassAssessmentDto self,
     SseSerializer serializer,
@@ -24481,6 +24916,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_goal_deliverable_dto(
+    GoalDeliverableDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.content, serializer);
+    sse_encode_opt_String(self.sourceMessageId, serializer);
+    sse_encode_String(self.updatedAt, serializer);
+  }
+
+  @protected
   void sse_encode_goal_dto(GoalDto self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
@@ -24518,6 +24966,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_goal_reference_dto(self.pages, serializer);
     sse_encode_opt_String(self.updatedAt, serializer);
+  }
+
+  @protected
+  void sse_encode_goal_workspace_dto(
+    GoalWorkspaceDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_goal_checklist_item_dto(self.checklist, serializer);
+    sse_encode_list_goal_deliverable_dto(self.deliverables, serializer);
   }
 
   @protected
@@ -25377,6 +25835,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_goal_checklist_item_dto(
+    List<GoalChecklistItemDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_goal_checklist_item_dto(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_goal_compass_evidence_dto(
     List<GoalCompassEvidenceDto> self,
     SseSerializer serializer,
@@ -25385,6 +25855,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_goal_compass_evidence_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_goal_deliverable_dto(
+    List<GoalDeliverableDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_goal_deliverable_dto(item, serializer);
     }
   }
 

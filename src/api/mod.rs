@@ -111,3 +111,4 @@ pub mod named_secrets;
 pub mod prompts;
 
 pub mod goal_grounding;
+pub mod goal_workspace;

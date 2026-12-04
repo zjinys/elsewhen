@@ -15,6 +15,7 @@ import 'api/entities.dart';
 import 'api/event_stats.dart';
 import 'api/fonts.dart';
 import 'api/goal_grounding.dart';
+import 'api/goal_workspace.dart';
 import 'api/goals.dart';
 import 'api/habit_nudges.dart';
 import 'api/import.dart';
@@ -348,6 +349,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalChatPredecessorDto dco_decode_goal_chat_predecessor_dto(dynamic raw);
 
   @protected
+  GoalChecklistItemDto dco_decode_goal_checklist_item_dto(dynamic raw);
+
+  @protected
   GoalCompassAssessmentDto dco_decode_goal_compass_assessment_dto(dynamic raw);
 
   @protected
@@ -357,6 +361,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalCompassNudgeDto dco_decode_goal_compass_nudge_dto(dynamic raw);
 
   @protected
+  GoalDeliverableDto dco_decode_goal_deliverable_dto(dynamic raw);
+
+  @protected
   GoalDto dco_decode_goal_dto(dynamic raw);
 
   @protected
@@ -364,6 +371,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   GoalReferencesDto dco_decode_goal_references_dto(dynamic raw);
+
+  @protected
+  GoalWorkspaceDto dco_decode_goal_workspace_dto(dynamic raw);
 
   @protected
   GuidanceDto dco_decode_guidance_dto(dynamic raw);
@@ -561,9 +571,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EventSummaryDto> dco_decode_list_event_summary_dto(dynamic raw);
 
   @protected
+  List<GoalChecklistItemDto> dco_decode_list_goal_checklist_item_dto(
+    dynamic raw,
+  );
+
+  @protected
   List<GoalCompassEvidenceDto> dco_decode_list_goal_compass_evidence_dto(
     dynamic raw,
   );
+
+  @protected
+  List<GoalDeliverableDto> dco_decode_list_goal_deliverable_dto(dynamic raw);
 
   @protected
   List<GoalDto> dco_decode_list_goal_dto(dynamic raw);
@@ -1497,6 +1515,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GoalChecklistItemDto sse_decode_goal_checklist_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GoalCompassAssessmentDto sse_decode_goal_compass_assessment_dto(
     SseDeserializer deserializer,
   );
@@ -1512,6 +1535,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  GoalDeliverableDto sse_decode_goal_deliverable_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   GoalDto sse_decode_goal_dto(SseDeserializer deserializer);
 
   @protected
@@ -1521,6 +1549,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalReferencesDto sse_decode_goal_references_dto(
     SseDeserializer deserializer,
   );
+
+  @protected
+  GoalWorkspaceDto sse_decode_goal_workspace_dto(SseDeserializer deserializer);
 
   @protected
   GuidanceDto sse_decode_guidance_dto(SseDeserializer deserializer);
@@ -1792,7 +1823,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<GoalChecklistItemDto> sse_decode_list_goal_checklist_item_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<GoalCompassEvidenceDto> sse_decode_list_goal_compass_evidence_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GoalDeliverableDto> sse_decode_list_goal_deliverable_dto(
     SseDeserializer deserializer,
   );
 
@@ -3196,12 +3237,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  ffi.Pointer<wire_cst_list_goal_checklist_item_dto>
+  cst_encode_list_goal_checklist_item_dto(List<GoalChecklistItemDto> raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ans = wire.cst_new_list_goal_checklist_item_dto(raw.length);
+    for (var i = 0; i < raw.length; ++i) {
+      cst_api_fill_to_wire_goal_checklist_item_dto(raw[i], ans.ref.ptr[i]);
+    }
+    return ans;
+  }
+
+  @protected
   ffi.Pointer<wire_cst_list_goal_compass_evidence_dto>
   cst_encode_list_goal_compass_evidence_dto(List<GoalCompassEvidenceDto> raw) {
     // Codec=Cst (C-struct based), see doc to use other codecs
     final ans = wire.cst_new_list_goal_compass_evidence_dto(raw.length);
     for (var i = 0; i < raw.length; ++i) {
       cst_api_fill_to_wire_goal_compass_evidence_dto(raw[i], ans.ref.ptr[i]);
+    }
+    return ans;
+  }
+
+  @protected
+  ffi.Pointer<wire_cst_list_goal_deliverable_dto>
+  cst_encode_list_goal_deliverable_dto(List<GoalDeliverableDto> raw) {
+    // Codec=Cst (C-struct based), see doc to use other codecs
+    final ans = wire.cst_new_list_goal_deliverable_dto(raw.length);
+    for (var i = 0; i < raw.length; ++i) {
+      cst_api_fill_to_wire_goal_deliverable_dto(raw[i], ans.ref.ptr[i]);
     }
     return ans;
   }
@@ -5116,6 +5179,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_goal_checklist_item_dto(
+    GoalChecklistItemDto apiObj,
+    wire_cst_goal_checklist_item_dto wireObj,
+  ) {
+    wireObj.id = cst_encode_String(apiObj.id);
+    wireObj.text = cst_encode_String(apiObj.text);
+    wireObj.done = cst_encode_bool(apiObj.done);
+    wireObj.created_at = cst_encode_String(apiObj.createdAt);
+  }
+
+  @protected
   void cst_api_fill_to_wire_goal_compass_assessment_dto(
     GoalCompassAssessmentDto apiObj,
     wire_cst_goal_compass_assessment_dto wireObj,
@@ -5165,6 +5239,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   }
 
   @protected
+  void cst_api_fill_to_wire_goal_deliverable_dto(
+    GoalDeliverableDto apiObj,
+    wire_cst_goal_deliverable_dto wireObj,
+  ) {
+    wireObj.id = cst_encode_String(apiObj.id);
+    wireObj.title = cst_encode_String(apiObj.title);
+    wireObj.content = cst_encode_String(apiObj.content);
+    wireObj.source_message_id = cst_encode_opt_String(apiObj.sourceMessageId);
+    wireObj.updated_at = cst_encode_String(apiObj.updatedAt);
+  }
+
+  @protected
   void cst_api_fill_to_wire_goal_dto(
     GoalDto apiObj,
     wire_cst_goal_dto wireObj,
@@ -5202,6 +5288,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ) {
     wireObj.pages = cst_encode_list_goal_reference_dto(apiObj.pages);
     wireObj.updated_at = cst_encode_opt_String(apiObj.updatedAt);
+  }
+
+  @protected
+  void cst_api_fill_to_wire_goal_workspace_dto(
+    GoalWorkspaceDto apiObj,
+    wire_cst_goal_workspace_dto wireObj,
+  ) {
+    wireObj.checklist = cst_encode_list_goal_checklist_item_dto(
+      apiObj.checklist,
+    );
+    wireObj.deliverables = cst_encode_list_goal_deliverable_dto(
+      apiObj.deliverables,
+    );
   }
 
   @protected
@@ -7345,6 +7444,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_goal_checklist_item_dto(
+    GoalChecklistItemDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_compass_assessment_dto(
     GoalCompassAssessmentDto self,
     SseSerializer serializer,
@@ -7363,6 +7468,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_goal_deliverable_dto(
+    GoalDeliverableDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_dto(GoalDto self, SseSerializer serializer);
 
   @protected
@@ -7374,6 +7485,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_goal_references_dto(
     GoalReferencesDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_goal_workspace_dto(
+    GoalWorkspaceDto self,
     SseSerializer serializer,
   );
 
@@ -7717,8 +7834,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_goal_checklist_item_dto(
+    List<GoalChecklistItemDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_goal_compass_evidence_dto(
     List<GoalCompassEvidenceDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_goal_deliverable_dto(
+    List<GoalDeliverableDto> self,
     SseSerializer serializer,
   );
 
@@ -9657,6 +9786,23 @@ class RustLibWire implements BaseWire {
             ffi.Pointer<wire_cst_list_event_summary_dto> Function(int)
           >();
 
+  ffi.Pointer<wire_cst_list_goal_checklist_item_dto>
+  cst_new_list_goal_checklist_item_dto(int len) {
+    return _cst_new_list_goal_checklist_item_dto(len);
+  }
+
+  late final _cst_new_list_goal_checklist_item_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_list_goal_checklist_item_dto> Function(ffi.Int32)
+        >
+      >('frbgen_elsewhen_ui_cst_new_list_goal_checklist_item_dto');
+  late final _cst_new_list_goal_checklist_item_dto =
+      _cst_new_list_goal_checklist_item_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_list_goal_checklist_item_dto> Function(int)
+          >();
+
   ffi.Pointer<wire_cst_list_goal_compass_evidence_dto>
   cst_new_list_goal_compass_evidence_dto(int len) {
     return _cst_new_list_goal_compass_evidence_dto(len);
@@ -9674,6 +9820,23 @@ class RustLibWire implements BaseWire {
       _cst_new_list_goal_compass_evidence_dtoPtr
           .asFunction<
             ffi.Pointer<wire_cst_list_goal_compass_evidence_dto> Function(int)
+          >();
+
+  ffi.Pointer<wire_cst_list_goal_deliverable_dto>
+  cst_new_list_goal_deliverable_dto(int len) {
+    return _cst_new_list_goal_deliverable_dto(len);
+  }
+
+  late final _cst_new_list_goal_deliverable_dtoPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<wire_cst_list_goal_deliverable_dto> Function(ffi.Int32)
+        >
+      >('frbgen_elsewhen_ui_cst_new_list_goal_deliverable_dto');
+  late final _cst_new_list_goal_deliverable_dto =
+      _cst_new_list_goal_deliverable_dtoPtr
+          .asFunction<
+            ffi.Pointer<wire_cst_list_goal_deliverable_dto> Function(int)
           >();
 
   ffi.Pointer<wire_cst_list_goal_dto> cst_new_list_goal_dto(int len) {
@@ -12718,6 +12881,257 @@ class RustLibWire implements BaseWire {
       _wire__crate__api__goal_grounding__save_planning_profilePtr
           .asFunction<
             void Function(int, ffi.Pointer<wire_cst_planning_profile_dto>)
+          >();
+
+  void wire__crate__api__goal_workspace__add_goal_checklist_items(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+    ffi.Pointer<wire_cst_list_String> texts,
+  ) {
+    return _wire__crate__api__goal_workspace__add_goal_checklist_items(
+      port_,
+      goal_id,
+      texts,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__add_goal_checklist_itemsPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_String>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__add_goal_checklist_items',
+      );
+  late final _wire__crate__api__goal_workspace__add_goal_checklist_items =
+      _wire__crate__api__goal_workspace__add_goal_checklist_itemsPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_String>,
+            )
+          >();
+
+  void wire__crate__api__goal_workspace__delete_goal_checklist_item(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> item_id,
+  ) {
+    return _wire__crate__api__goal_workspace__delete_goal_checklist_item(
+      port_,
+      goal_id,
+      item_id,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__delete_goal_checklist_itemPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__delete_goal_checklist_item',
+      );
+  late final _wire__crate__api__goal_workspace__delete_goal_checklist_item =
+      _wire__crate__api__goal_workspace__delete_goal_checklist_itemPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__goal_workspace__delete_goal_deliverable(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> deliverable_id,
+  ) {
+    return _wire__crate__api__goal_workspace__delete_goal_deliverable(
+      port_,
+      goal_id,
+      deliverable_id,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__delete_goal_deliverablePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__delete_goal_deliverable',
+      );
+  late final _wire__crate__api__goal_workspace__delete_goal_deliverable =
+      _wire__crate__api__goal_workspace__delete_goal_deliverablePtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__goal_workspace__get_goal_workspace(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+  ) {
+    return _wire__crate__api__goal_workspace__get_goal_workspace(
+      port_,
+      goal_id,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__get_goal_workspacePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__get_goal_workspace',
+      );
+  late final _wire__crate__api__goal_workspace__get_goal_workspace =
+      _wire__crate__api__goal_workspace__get_goal_workspacePtr
+          .asFunction<
+            void Function(int, ffi.Pointer<wire_cst_list_prim_u_8_strict>)
+          >();
+
+  void wire__crate__api__goal_workspace__save_goal_deliverable(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> deliverable_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> title,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> content,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> source_message_id,
+  ) {
+    return _wire__crate__api__goal_workspace__save_goal_deliverable(
+      port_,
+      goal_id,
+      deliverable_id,
+      title,
+      content,
+      source_message_id,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__save_goal_deliverablePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__save_goal_deliverable',
+      );
+  late final _wire__crate__api__goal_workspace__save_goal_deliverable =
+      _wire__crate__api__goal_workspace__save_goal_deliverablePtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
+          >();
+
+  void wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> item_id,
+    bool done,
+  ) {
+    return _wire__crate__api__goal_workspace__toggle_goal_checklist_item(
+      port_,
+      goal_id,
+      item_id,
+      done,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__toggle_goal_checklist_itemPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Bool,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__toggle_goal_checklist_item',
+      );
+  late final _wire__crate__api__goal_workspace__toggle_goal_checklist_item =
+      _wire__crate__api__goal_workspace__toggle_goal_checklist_itemPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              bool,
+            )
+          >();
+
+  void wire__crate__api__goal_workspace__update_goal_checklist_item(
+    int port_,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> goal_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> item_id,
+    ffi.Pointer<wire_cst_list_prim_u_8_strict> text,
+  ) {
+    return _wire__crate__api__goal_workspace__update_goal_checklist_item(
+      port_,
+      goal_id,
+      item_id,
+      text,
+    );
+  }
+
+  late final _wire__crate__api__goal_workspace__update_goal_checklist_itemPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Void Function(
+            ffi.Int64,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+          )
+        >
+      >(
+        'frbgen_elsewhen_ui_wire__crate__api__goal_workspace__update_goal_checklist_item',
+      );
+  late final _wire__crate__api__goal_workspace__update_goal_checklist_item =
+      _wire__crate__api__goal_workspace__update_goal_checklist_itemPtr
+          .asFunction<
+            void Function(
+              int,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+              ffi.Pointer<wire_cst_list_prim_u_8_strict>,
+            )
           >();
 
   void wire__crate__api__goals__archive_goal(
@@ -22928,6 +23342,29 @@ final class wire_cst_goal_chat_predecessor_dto extends ffi.Struct {
     ..ref.conversation_id = conversation_id;
 }
 
+final class wire_cst_goal_checklist_item_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> text;
+
+  @ffi.Bool()
+  external bool done;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> created_at;
+
+  static ffi.Pointer<wire_cst_goal_checklist_item_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> text,
+    required bool done,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> created_at,
+  }) => $allocator<wire_cst_goal_checklist_item_dto>()
+    ..ref.id = id
+    ..ref.text = text
+    ..ref.done = done
+    ..ref.created_at = created_at;
+}
+
 final class wire_cst_goal_compass_assessment_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
 
@@ -23044,6 +23481,32 @@ final class wire_cst_goal_compass_nudge_dto extends ffi.Struct {
     ..ref.assessment = assessment;
 }
 
+final class wire_cst_goal_deliverable_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> title;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> content;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> source_message_id;
+
+  external ffi.Pointer<wire_cst_list_prim_u_8_strict> updated_at;
+
+  static ffi.Pointer<wire_cst_goal_deliverable_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> title,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> content,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> source_message_id,
+    required ffi.Pointer<wire_cst_list_prim_u_8_strict> updated_at,
+  }) => $allocator<wire_cst_goal_deliverable_dto>()
+    ..ref.id = id
+    ..ref.title = title
+    ..ref.content = content
+    ..ref.source_message_id = source_message_id
+    ..ref.updated_at = updated_at;
+}
+
 final class wire_cst_goal_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_list_prim_u_8_strict> id;
 
@@ -23136,6 +23599,20 @@ final class wire_cst_goal_references_dto extends ffi.Struct {
   }) => $allocator<wire_cst_goal_references_dto>()
     ..ref.pages = pages
     ..ref.updated_at = updated_at;
+}
+
+final class wire_cst_goal_workspace_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_list_goal_checklist_item_dto> checklist;
+
+  external ffi.Pointer<wire_cst_list_goal_deliverable_dto> deliverables;
+
+  static ffi.Pointer<wire_cst_goal_workspace_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_list_goal_checklist_item_dto> checklist,
+    required ffi.Pointer<wire_cst_list_goal_deliverable_dto> deliverables,
+  }) => $allocator<wire_cst_goal_workspace_dto>()
+    ..ref.checklist = checklist
+    ..ref.deliverables = deliverables;
 }
 
 final class wire_cst_guidance_dto extends ffi.Struct {
@@ -24747,6 +25224,21 @@ final class wire_cst_list_event_summary_dto extends ffi.Struct {
     ..ref.len = len;
 }
 
+final class wire_cst_list_goal_checklist_item_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_goal_checklist_item_dto> ptr;
+
+  @ffi.Int32()
+  external int len;
+
+  static ffi.Pointer<wire_cst_list_goal_checklist_item_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_goal_checklist_item_dto> ptr,
+    required int len,
+  }) => $allocator<wire_cst_list_goal_checklist_item_dto>()
+    ..ref.ptr = ptr
+    ..ref.len = len;
+}
+
 final class wire_cst_list_goal_compass_evidence_dto extends ffi.Struct {
   external ffi.Pointer<wire_cst_goal_compass_evidence_dto> ptr;
 
@@ -24758,6 +25250,21 @@ final class wire_cst_list_goal_compass_evidence_dto extends ffi.Struct {
     required ffi.Pointer<wire_cst_goal_compass_evidence_dto> ptr,
     required int len,
   }) => $allocator<wire_cst_list_goal_compass_evidence_dto>()
+    ..ref.ptr = ptr
+    ..ref.len = len;
+}
+
+final class wire_cst_list_goal_deliverable_dto extends ffi.Struct {
+  external ffi.Pointer<wire_cst_goal_deliverable_dto> ptr;
+
+  @ffi.Int32()
+  external int len;
+
+  static ffi.Pointer<wire_cst_list_goal_deliverable_dto> $allocate(
+    ffi.Allocator $allocator, {
+    required ffi.Pointer<wire_cst_goal_deliverable_dto> ptr,
+    required int len,
+  }) => $allocator<wire_cst_list_goal_deliverable_dto>()
     ..ref.ptr = ptr
     ..ref.len = len;
 }

@@ -9239,4 +9239,116 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get wikiTagCategoryHelp =>
       'Use topic:, goal:, method:, format:, status: (applicability). Add only useful tags.';
+
+  @override
+  String get goalChecklistTitle => 'To-dos';
+
+  @override
+  String get goalChecklistAddHint => 'Add a to-do…';
+
+  @override
+  String get goalChecklistEmpty =>
+      'No action items yet. Add one above or extract items from an AI reply.';
+
+  @override
+  String get goalChecklistEditTitle => 'Edit action item';
+
+  @override
+  String get goalDeliverablesTitle => 'Documents';
+
+  @override
+  String get goalDeliverablesAdd => 'New document';
+
+  @override
+  String get goalDeliverablesEmpty =>
+      'Pin copy, SOPs, or prompts from AI chat here for quick reuse without scrolling back.';
+
+  @override
+  String get goalDeliverableTitleHint => 'Title';
+
+  @override
+  String get goalDeliverableContentHint => 'Content';
+
+  @override
+  String get goalDeliverableEditTitle => 'Edit document';
+
+  @override
+  String get goalDeliverableCreateTitle => 'Add document';
+
+  @override
+  String get goalDeliverableCopied => 'Copied';
+
+  @override
+  String get goalPinToWorkspace => 'Add to workspace';
+
+  @override
+  String get goalExtractToChecklist => 'Add to checklist';
+
+  @override
+  String get goalExtractChecklistTitle => 'Add to-dos';
+
+  @override
+  String get goalExtractChecklistHint => 'Select to-dos to add';
+
+  @override
+  String get goalExtractChecklistEmpty => 'One item per line';
+
+  @override
+  String goalExtractAddCount(int count) {
+    return 'Add $count';
+  }
+
+  @override
+  String get goalPlanContextTitle => 'Plan vision & assumptions';
+
+  @override
+  String get goalReferencesTitle => 'Reference pages';
+
+  @override
+  String get goalReferencesEmpty =>
+      'Link up to 3 knowledge pages as context for goal discussions.';
+
+  @override
+  String get goalReferencesAdd => 'Link page';
+
+  @override
+  String get goalReferencesSearchHint => 'Search knowledge pages…';
+
+  @override
+  String get goalReferencesNoMatch => 'No matching knowledge pages';
+
+  @override
+  String get goalReferencesMaxReached =>
+      'Up to 3 reference pages can be linked';
+
+  @override
+  String get goalProfileTitle => 'About me · Planning profile';
+
+  @override
+  String get goalProfileHelp =>
+      'AI uses your skills, resources, constraints, and preferences when planning.';
+
+  @override
+  String get goalProfileSkills => 'Skills & experience';
+
+  @override
+  String get goalProfileResources => 'Available resources';
+
+  @override
+  String get goalProfileLimits => 'Time & constraints';
+
+  @override
+  String get goalProfilePreferences => 'Preferences & boundaries';
+
+  @override
+  String get goalProfileSaved => 'Planning profile saved';
+
+  @override
+  String get goalUseSelection => 'Add selection to workspace';
+
+  @override
+  String get goalWorkspaceDetails => 'Goal details';
+
+  @override
+  String get goalWorkspaceContext => 'Context and references';
 }

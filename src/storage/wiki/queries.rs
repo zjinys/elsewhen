@@ -299,6 +299,9 @@ impl Store {
         if let Some(k) = kind {
             owned.push(k.to_string());
             sql.push_str(" AND kind = ?");
+            if k == "work_item" {
+                sql.push_str(" AND COALESCE(content_type, '') NOT LIKE 'goal_workspace:%'");
+            }
         }
         sql.push_str(" ORDER BY source_url IS NULL, last_seen_at DESC");
         let arg_refs: Vec<&dyn rusqlite::ToSql> =

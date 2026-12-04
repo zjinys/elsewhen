@@ -2,6 +2,7 @@ import 'package:elsewhen_ui/bridge/api.dart' show ChatProposalDto, GoalDto;
 import 'package:elsewhen_ui/bridge/rust_bridge_repository.dart';
 import 'package:elsewhen_ui/models/conversation.dart';
 import 'package:elsewhen_ui/models/goal.dart';
+import 'package:elsewhen_ui/models/goal_workspace.dart';
 
 /// 目标相关 widget 测试共用的桥接 fake：不触碰真实桥接。
 ///
@@ -109,5 +110,196 @@ class FakeGoalChatRepo extends RustBridgeRepository {
       createdAt: '2026-11-04T00:00:00Z',
       updatedAt: '2026-11-04T00:00:00Z',
     ));
+  }
+
+  final Map<String, GoalWorkspace> _workspaces = {};
+  final Map<String, List<GoalReference>> _references = {};
+  List<GoalReference> availableReferences = const [];
+  PlanningProfile planningProfile = const PlanningProfile();
+  int _nextId = 1;
+
+  @override
+  Future<GoalWorkspace> getGoalWorkspace(String goalId) async =>
+      _workspaces[goalId] ?? const GoalWorkspace();
+
+  @override
+  Future<GoalWorkspace> addGoalChecklistItems(
+    String goalId,
+    List<String> texts,
+  ) async {
+    final current = _workspaces[goalId] ?? const GoalWorkspace();
+    final added = [
+      for (final t in texts)
+        if (t.trim().isNotEmpty)
+          GoalChecklistItem(
+            id: 'c-${_nextId++}',
+            text: t.trim(),
+            done: false,
+            createdAt: DateTime(2026),
+          ),
+    ];
+    final next = GoalWorkspace(
+      checklist: [...current.checklist, ...added],
+      deliverables: current.deliverables,
+    );
+    _workspaces[goalId] = next;
+    return next;
+  }
+
+  @override
+  Future<GoalWorkspace> toggleGoalChecklistItem(
+    String goalId,
+    String itemId,
+    bool done,
+  ) async {
+    final current = _workspaces[goalId] ?? const GoalWorkspace();
+    final next = GoalWorkspace(
+      checklist: [
+        for (final item in current.checklist)
+          if (item.id == itemId)
+            GoalChecklistItem(
+              id: item.id,
+              text: item.text,
+              done: done,
+              createdAt: item.createdAt,
+            )
+          else
+            item,
+      ],
+      deliverables: current.deliverables,
+    );
+    _workspaces[goalId] = next;
+    return next;
+  }
+
+  @override
+  Future<GoalWorkspace> updateGoalChecklistItem(
+    String goalId,
+    String itemId,
+    String text,
+  ) async {
+    final current = _workspaces[goalId] ?? const GoalWorkspace();
+    final next = GoalWorkspace(
+      checklist: [
+        for (final item in current.checklist)
+          if (item.id == itemId)
+            GoalChecklistItem(
+              id: item.id,
+              text: text.trim(),
+              done: item.done,
+              createdAt: item.createdAt,
+            )
+          else
+            item,
+      ],
+      deliverables: current.deliverables,
+    );
+    _workspaces[goalId] = next;
+    return next;
+  }
+
+  @override
+  Future<GoalWorkspace> deleteGoalChecklistItem(
+    String goalId,
+    String itemId,
+  ) async {
+    final current = _workspaces[goalId] ?? const GoalWorkspace();
+    final next = GoalWorkspace(
+      checklist: current.checklist.where((i) => i.id != itemId).toList(),
+      deliverables: current.deliverables,
+    );
+    _workspaces[goalId] = next;
+    return next;
+  }
+
+  @override
+  Future<GoalWorkspace> saveGoalDeliverable({
+    required String goalId,
+    String? deliverableId,
+    required String title,
+    required String content,
+    String? sourceMessageId,
+  }) async {
+    final current = _workspaces[goalId] ?? const GoalWorkspace();
+    final list = [...current.deliverables];
+    if (deliverableId != null) {
+      final idx = list.indexWhere((d) => d.id == deliverableId);
+      if (idx >= 0) {
+        list[idx] = GoalDeliverable(
+          id: deliverableId,
+          title: title.trim(),
+          content: content.trim(),
+          sourceMessageId: list[idx].sourceMessageId,
+          updatedAt: DateTime(2026),
+        );
+      }
+    } else {
+      list.insert(
+        0,
+        GoalDeliverable(
+          id: 'd-${_nextId++}',
+          title: title.trim(),
+          content: content.trim(),
+          sourceMessageId: sourceMessageId,
+          updatedAt: DateTime(2026),
+        ),
+      );
+    }
+    final next = GoalWorkspace(checklist: current.checklist, deliverables: list);
+    _workspaces[goalId] = next;
+    return next;
+  }
+
+  @override
+  Future<GoalWorkspace> deleteGoalDeliverable(
+    String goalId,
+    String deliverableId,
+  ) async {
+    final current = _workspaces[goalId] ?? const GoalWorkspace();
+    final next = GoalWorkspace(
+      checklist: current.checklist,
+      deliverables: current.deliverables
+          .where((d) => d.id != deliverableId)
+          .toList(),
+    );
+    _workspaces[goalId] = next;
+    return next;
+  }
+
+  @override
+  Future<GoalReferencesData> getGoalReferences(String goalId) async =>
+      GoalReferencesData(pages: _references[goalId] ?? const []);
+
+  @override
+  Future<List<GoalReference>> findGoalReferences(String query) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return availableReferences;
+    return availableReferences
+        .where(
+          (r) =>
+              r.title.toLowerCase().contains(q) ||
+              r.summary.toLowerCase().contains(q),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> saveGoalReferences({
+    required String goalId,
+    required List<String> pageIds,
+    String? expectedUpdatedAt,
+  }) async {
+    _references[goalId] = [
+      for (final id in pageIds)
+        ...availableReferences.where((r) => r.id == id),
+    ];
+  }
+
+  @override
+  Future<PlanningProfile> getPlanningProfile() async => planningProfile;
+
+  @override
+  Future<void> savePlanningProfile(PlanningProfile profile) async {
+    planningProfile = profile;
   }
 }

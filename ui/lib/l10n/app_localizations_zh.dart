@@ -8664,4 +8664,112 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get wikiTagCategoryHelp =>
       '建议按主题 topic:、目标 goal:、方法 method:、形式 format:、适用性 status: 标记；仅添加有用的标签。';
+
+  @override
+  String get goalChecklistTitle => '待办';
+
+  @override
+  String get goalChecklistAddHint => '添加待办…';
+
+  @override
+  String get goalChecklistEmpty => '还没有拆出具体动作。可直接在上方输入，或把右侧 AI 回复拆入清单。';
+
+  @override
+  String get goalChecklistEditTitle => '编辑执行项';
+
+  @override
+  String get goalDeliverablesTitle => '文档';
+
+  @override
+  String get goalDeliverablesAdd => '新建文档';
+
+  @override
+  String get goalDeliverablesEmpty =>
+      '把右侧讨论产出的文案、SOP 或提示词固定到这里，随时复制复用，不必翻聊天记录。';
+
+  @override
+  String get goalDeliverableTitleHint => '标题';
+
+  @override
+  String get goalDeliverableContentHint => '正文';
+
+  @override
+  String get goalDeliverableEditTitle => '编辑文档';
+
+  @override
+  String get goalDeliverableCreateTitle => '加入文档';
+
+  @override
+  String get goalDeliverableCopied => '已复制';
+
+  @override
+  String get goalPinToWorkspace => '加入工作区';
+
+  @override
+  String get goalExtractToChecklist => '拆入清单';
+
+  @override
+  String get goalExtractChecklistTitle => '加入待办';
+
+  @override
+  String get goalExtractChecklistHint => '选择要加入的待办';
+
+  @override
+  String get goalExtractChecklistEmpty => '每行一项';
+
+  @override
+  String goalExtractAddCount(int count) {
+    return '加入 $count 项';
+  }
+
+  @override
+  String get goalPlanContextTitle => '计划脉络与前提假设';
+
+  @override
+  String get goalReferencesTitle => '关联参考资料';
+
+  @override
+  String get goalReferencesEmpty => '最多关联 3 篇知识页，AI 讨论时会自动带上这些背景。';
+
+  @override
+  String get goalReferencesAdd => '关联资料';
+
+  @override
+  String get goalReferencesSearchHint => '搜索知识页标题或摘要…';
+
+  @override
+  String get goalReferencesNoMatch => '没有找到可关联的知识页';
+
+  @override
+  String get goalReferencesMaxReached => '最多关联 3 篇参考资料';
+
+  @override
+  String get goalProfileTitle => '关于我 · 规划档案';
+
+  @override
+  String get goalProfileHelp => 'AI 立项与拆解时会优先参考这里的技能、资源、现实限制与偏好底线。';
+
+  @override
+  String get goalProfileSkills => '能力与经验';
+
+  @override
+  String get goalProfileResources => '已有资源';
+
+  @override
+  String get goalProfileLimits => '时间与现实限制';
+
+  @override
+  String get goalProfilePreferences => '偏好与底线';
+
+  @override
+  String get goalProfileSaved => '已保存规划档案';
+
+  @override
+  String get goalUseSelection => '将选中内容加入工作区';
+
+  @override
+  String get goalWorkspaceDetails => '目标详情';
+
+  @override
+  String get goalWorkspaceContext => '背景与参考资料';
 }

@@ -63,8 +63,7 @@ Goal _goal(
   ),
 );
 
-/// 左侧导航「目标」域端到端：LeftSidebar（左栏即工作台清单）+
-/// 主区 GoalListView（详情 | AI 讨论），与 main_screen 的挂载方式一致。
+/// 左侧导航「目标」域端到端：LeftSidebar 导航 + GoalListView 工作台。
 /// 桥接 fake 默认注入：主区详情会自动挂载 GoalChatPanel。
 Widget _goalDomain({
   List<Goal> active = const [],
@@ -121,16 +120,16 @@ Widget _goalDomain({
 }
 
 void main() {
-  // 视口 640：主区不带内嵌清单（桌面 700~1024 时清单会退回主区左侧）。
+  // 导航占 280，主区保留至少 700，工作台清单保持可见。
   void useWideSidebar(WidgetTester tester) {
-    tester.view.physicalSize = const Size(640, 1000);
+    tester.view.physicalSize = const Size(1200, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
   }
 
-  // 视口 1200：主区足够宽，详情与 AI 讨论左右并排。
+  // 导航与工作台清单之外仍留足宽度，详情与讨论左右并排。
   void useWideLayout(WidgetTester tester) {
-    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.physicalSize = const Size(1800, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
   }
@@ -167,6 +166,9 @@ void main() {
 
       // 主区自动选中首条活跃目标：详情 + 讨论就位，占位提示消失
       expect(find.byType(GoalChatPanel), findsOneWidget);
+      expect(find.textContaining('当前行动：'), findsNothing);
+      await tester.tap(find.text('目标详情'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('当前行动：'), findsOneWidget);
       expect(find.textContaining('网络分区下的分片停滞'), findsOneWidget);
       expect(find.text('AI 立项工作室'), findsNothing); // 选中目标时不显示工作室
@@ -176,7 +178,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('左栏过滤：暂停搁置/已达成清单，读档唤醒回显动力回顾', (tester) async {
+    testWidgets('左栏三态清单并列展示，读档唤醒回显动力回顾', (tester) async {
       useWideSidebar(tester);
       await tester.pumpWidget(
         _goalDomain(
@@ -211,14 +213,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 缺省看活跃：暂停/已达成不在清单里
+      // 三态目标都保留在工作台清单中。
       expect(find.text('主线任务'), findsWidgets);
-      expect(find.text('学法语'), findsNothing);
-
-      // 切到「暂停搁置」：清单出现，点击选中进主区详情
-      await tester.tap(find.textContaining('暂停搁置'));
-      await tester.pumpAndSettle();
       expect(find.text('学法语'), findsOneWidget);
+      expect(find.text('考过驾照'), findsOneWidget);
       expect(find.text('暂停'), findsOneWidget);
 
       await tester.tap(find.text('学法语'));
@@ -226,6 +224,8 @@ void main() {
       expect(find.textContaining('目标讨论 · 学法语'), findsOneWidget);
 
       // ⋯ 菜单 → 重新激活（读档唤醒）：回显历史动力与行动
+      await tester.tap(find.text('目标详情'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.more_horiz));
       await tester.pumpAndSettle();
       await tester.tap(find.text('重新激活（读档唤醒）'));
@@ -245,10 +245,10 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
-      // 切到「已达成」：成就清单出现
-      await tester.tap(find.textContaining('已达成'));
+      // 仍可从清单选中已达成的目标讨论。
+      await tester.tap(find.text('考过驾照'));
       await tester.pumpAndSettle();
-      expect(find.text('考过驾照'), findsOneWidget);
+      expect(find.textContaining('目标讨论 · 考过驾照'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
