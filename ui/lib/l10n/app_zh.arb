@@ -599,6 +599,10 @@
   "noActiveGoalsCreate": "还没有活跃目标，点右上「新建」，或和 AI 共同立项",
   "goalCapHint": "活跃已满，新目标将先放入「暂停搁置」",
   "newGoalHint": "设立新目标愿景…（如：发布 Elsewhen 1.0）",
+  "collapseGoalList": "收起目标列表",
+  "expandGoalList": "展开目标列表",
+  "collapseGoalDetails": "收起目标详情栏",
+  "expandGoalDetails": "展开目标详情栏",
   "collapseGoalContext": "收起目标背景",
   "addGoalContext": "补充动力/行动/困难",
   "goalWhyOptional": "💡 为什么做 / 核心动力（可选）",
@@ -5073,5 +5077,7 @@
   "goalProfileSaved": "已保存规划档案",
   "goalUseSelection": "将选中内容加入工作区",
   "goalWorkspaceDetails": "目标详情",
-  "goalWorkspaceContext": "背景与参考资料"
+  "goalWorkspaceContext": "背景与参考资料",
+  "contactRename": "修改姓名",
+  "contactName": "姓名"
 }

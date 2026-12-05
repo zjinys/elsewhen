@@ -392,6 +392,10 @@
   "noActiveGoalsCreate": "No active goals. Select New or plan together with AI.",
   "goalCapHint": "Active limit reached. The new goal will start paused.",
   "newGoalHint": "Describe a new goal… (for example: Release Elsewhen 1.0)",
+  "collapseGoalList": "Collapse goal list",
+  "expandGoalList": "Expand goal list",
+  "collapseGoalDetails": "Collapse goal details",
+  "expandGoalDetails": "Expand goal details",
   "collapseGoalContext": "Hide goal context",
   "addGoalContext": "Add motivation, action or obstacle",
   "goalWhyOptional": "💡 Why / motivation (optional)",
@@ -4270,5 +4274,7 @@
   "goalProfileSaved": "Planning profile saved",
   "goalUseSelection": "Add selection to workspace",
   "goalWorkspaceDetails": "Goal details",
-  "goalWorkspaceContext": "Context and references"
+  "goalWorkspaceContext": "Context and references",
+  "contactRename": "Edit name",
+  "contactName": "Name"
 }

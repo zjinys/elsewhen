@@ -9982,6 +9982,20 @@ class RustLibWire implements BaseWire {
     relation_id,
   );
 
+  void wire__crate__api__wiki__rename_contact_page(
+    NativePortType port_,
+    String slug,
+    String page_id,
+    String expected_title,
+    String title,
+  ) => wasmModule.wire__crate__api__wiki__rename_contact_page(
+    port_,
+    slug,
+    page_id,
+    expected_title,
+    title,
+  );
+
   void wire__crate__api__conversations__rename_conversation(
     NativePortType port_,
     String conversation_id,
@@ -12744,6 +12758,14 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
     NativePortType port_,
     String slug,
     String relation_id,
+  );
+
+  external void wire__crate__api__wiki__rename_contact_page(
+    NativePortType port_,
+    String slug,
+    String page_id,
+    String expected_title,
+    String title,
   );
 
   external void wire__crate__api__conversations__rename_conversation(

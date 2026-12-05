@@ -379,6 +379,48 @@ void main() {
   });
 
   group('GoalListView（主区：详情 | AI 讨论）', () {
+    testWidgets('两栏独立折叠释放聊天宽度，保留草稿与详情展开状态', (tester) async {
+      useWideLayout(tester);
+      await tester.pumpWidget(_mainView(active: [_goal('g1', '测试目标')]));
+      await tester.pumpAndSettle();
+      final chat = find.byType(GoalChatPanel);
+      final initialState = tester.state(chat);
+      final initialWidth = tester.getSize(chat).width;
+      final draft = find
+          .descendant(of: chat, matching: find.byType(TextField))
+          .last;
+      await tester.enterText(draft, '保留这份草稿');
+      await tester.tap(find.text('背景与参考资料'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('收起目标列表'));
+      await tester.pumpAndSettle();
+      final listHiddenWidth = tester.getSize(chat).width;
+      expect(listHiddenWidth, greaterThan(initialWidth));
+      await tester.tap(find.byTooltip('收起目标详情栏'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(chat).width, greaterThan(listHiddenWidth));
+      expect(find.text('背景与参考资料'), findsNothing);
+      expect(tester.state(chat), same(initialState));
+      expect(find.text('保留这份草稿'), findsOneWidget);
+      await tester.tap(find.byTooltip('展开目标列表'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('展开目标详情栏'), findsOneWidget);
+      await tester.tap(find.byTooltip('展开目标详情栏'));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(chat).width, initialWidth);
+      expect(find.text('关联资料'), findsOneWidget);
+      // Crossing the stacked-layout breakpoint must also retain the chat.
+      tester.view.physicalSize = const Size(900, 1000);
+      await tester.pumpAndSettle();
+      expect(tester.state(chat), same(initialState));
+      expect(find.text('保留这份草稿'), findsOneWidget);
+      await tester.ensureVisible(find.byTooltip('收起目标详情栏'));
+      await tester.tap(find.byTooltip('收起目标详情栏'));
+      await tester.pumpAndSettle();
+      expect(tester.state(chat), same(initialState));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('自动选中首个活跃目标：详情高亮阶段 + 讨论面板并排', (tester) async {
       useWideLayout(tester);
       await tester.pumpWidget(

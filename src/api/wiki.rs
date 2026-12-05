@@ -319,6 +319,47 @@ pub fn save_wiki_page_content(
     Ok(WikiPageDto::serve(&store, page))
 }
 
+/// 联系人知识页人工改名。绑定页面 ID 和展示时标题，避免改到重建页或覆盖并发改名。
+pub fn rename_contact_page(
+    slug: String,
+    page_id: String,
+    expected_title: String,
+    title: String,
+) -> Result<WikiPageDto> {
+    let config = crate::config::AppConfig::load()?;
+    let store = Store::open(&config.database_path)?;
+    let page = rename_contact_checked(&store, &slug, &page_id, &expected_title, &title)?;
+    Ok(WikiPageDto::serve(&store, page))
+}
+
+fn rename_contact_checked(
+    store: &Store,
+    slug: &str,
+    page_id: &str,
+    expected_title: &str,
+    title: &str,
+) -> Result<crate::storage::WikiPage> {
+    let tx = store.begin_write_transaction()?;
+    let page = store.get_wiki_page(&slug)?.context("联系人页面不存在")?;
+    anyhow::ensure!(page.kind == "person", "此入口仅用于联系人");
+    anyhow::ensure!(
+        page.id == page_id && page.title == expected_title,
+        "联系人已变化，请重新打开后修改"
+    );
+    anyhow::ensure!(
+        !title.trim().is_empty() && title.trim().chars().count() <= 200,
+        "姓名须为 1–200 个字符"
+    );
+    let result = store.rename_wiki_page(&slug, &title, "[human] 在联系人知识页修改姓名")?;
+    let page = store
+        .get_wiki_page(&result.new_slug)?
+        .context("改名后页面不存在")?;
+    if let Some(tx) = tx {
+        tx.commit()?;
+    }
+    Ok(page)
+}
+
 /// 素材页观点评价（仅 source/note）。opinion：Some("endorse")=认可 / Some("reject")=不认可 /
 /// None=清空回未表态（读取按缺省认可处理）。不改变正文、不置位人工编辑保护。
 pub fn set_wiki_opinion(slug: String, opinion: Option<String>) -> Result<WikiPageDto> {
@@ -423,4 +464,49 @@ pub fn compose_page_reference_supplement(slugs: Vec<String>, request: String) ->
         lines.push(request.to_string());
     }
     Ok(lines.join("\n"))
+}
+
+#[cfg(test)]
+mod contact_name_tests {
+    use super::*;
+    #[test]
+    fn contact_rename_checks_identity_and_preserves_content() {
+        let path = std::env::temp_dir().join(format!("contact-name-{}.db", uuid::Uuid::new_v4()));
+        let store = Store::open(&path).unwrap();
+        let draft = crate::storage::WikiPageDraft {
+            slug: "person/contact".into(),
+            kind: "person".into(),
+            title: "联系人张三".into(),
+            summary: "人物介绍".into(),
+            content_md: "原有正文".into(),
+            tags: vec![],
+            source_event_ids: vec![],
+            status: "active".into(),
+            reason: "fixture".into(),
+            source_url: None,
+        };
+        let old = store
+            .upsert_wiki_page(&draft, crate::storage::ContentPolicy::Always)
+            .unwrap()
+            .page;
+        for (id, expected, name) in [
+            ("wrong", old.title.as_str(), "张三"),
+            (old.id.as_str(), "旧姓名", "张三"),
+            (old.id.as_str(), old.title.as_str(), "  "),
+        ] {
+            assert!(rename_contact_checked(&store, &old.slug, id, expected, name).is_err());
+            assert_eq!(
+                store.get_wiki_page(&old.slug).unwrap().unwrap().title,
+                old.title
+            );
+        }
+        let new = rename_contact_checked(&store, &old.slug, &old.id, &old.title, " 张三 ").unwrap();
+        assert_eq!(new.title, "张三");
+        assert_eq!(new.id, old.id);
+        assert_eq!(new.content_md, old.content_md);
+        assert!(store.get_wiki_page(&old.slug).unwrap().is_none());
+        assert!(rename_contact_checked(&store, &old.slug, &old.id, &old.title, "张四").is_err());
+        let memo = store.create_wiki_page("memo", "记事", "内容", &[]).unwrap();
+        assert!(rename_contact_checked(&store, &memo.slug, &memo.id, &memo.title, "新名").is_err());
+    }
 }

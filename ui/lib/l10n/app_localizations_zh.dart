@@ -1256,6 +1256,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get newGoalHint => '设立新目标愿景…（如：发布 Elsewhen 1.0）';
 
   @override
+  String get collapseGoalList => '收起目标列表';
+
+  @override
+  String get expandGoalList => '展开目标列表';
+
+  @override
+  String get collapseGoalDetails => '收起目标详情栏';
+
+  @override
+  String get expandGoalDetails => '展开目标详情栏';
+
+  @override
   String get collapseGoalContext => '收起目标背景';
 
   @override
@@ -8772,4 +8784,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get goalWorkspaceContext => '背景与参考资料';
+
+  @override
+  String get contactRename => '修改姓名';
+
+  @override
+  String get contactName => '姓名';
 }

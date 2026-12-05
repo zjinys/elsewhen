@@ -90,6 +90,10 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
   /// 本页生命周期内是否已自动选中过首个活跃目标（只做一次：进入目标页
   /// 主区直接落到第一条活跃目标，之后跟随左栏清单的选择变化）。
   bool _chatAutoSelected = false;
+  bool _listCollapsed = false;
+  bool _detailsCollapsed = false;
+  final _detailKey = GlobalKey();
+  final _chatKey = GlobalKey();
 
   /// 导航抽屉不再承载目标清单（已搬进主区），无需按抽屉形态切换布局。
 
@@ -320,14 +324,40 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Container(
-                width: 320,
+                width: _listCollapsed ? 48 : 320,
                 decoration: BoxDecoration(
                   color: AppTheme.surface2.withValues(alpha: 0.45),
                   border: Border(
                     right: BorderSide(color: AppTheme.boundaryColor),
                   ),
                 ),
-                child: const GoalWorkbenchPanel(),
+                child: Stack(
+                  children: [
+                    Visibility(
+                      visible: !_listCollapsed,
+                      maintainState: true,
+                      child: OverflowBox(
+                        minWidth: 320,
+                        maxWidth: 320,
+                        alignment: Alignment.topLeft,
+                        child: GoalWorkbenchPanel(
+                          onCollapse: () =>
+                              setState(() => _listCollapsed = true),
+                        ),
+                      ),
+                    ),
+                    if (_listCollapsed)
+                      Align(
+                        alignment: Alignment.topCenter,
+                        child: IconButton(
+                          tooltip: context.l10n.expandGoalList,
+                          onPressed: () =>
+                              setState(() => _listCollapsed = false),
+                          icon: const Icon(Icons.chevron_right),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               Expanded(child: detail),
             ],
@@ -411,50 +441,14 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
         GoalExecutionWorkspace(goal: goal),
       ],
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 720) {
-          // 窄主区（手机 / 窄窗）：详情与讨论上下堆叠，整页滚动。
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                detailContent,
-                const SizedBox(height: 10),
-                GoalChatPanel(
-                  key: ValueKey('goal-chat-${goal.id}'),
-                  goalId: goal.id,
-                  goalContent: goal.content,
-                ),
-              ],
-            ),
-          );
-        }
-        // 宽主区：详情与 AI 讨论左右并排，讨论面板占满栏高。
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 5,
-                child: SingleChildScrollView(child: detailContent),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 6,
-                child: GoalChatPanel(
-                  key: ValueKey('goal-chat-${goal.id}'),
-                  goalId: goal.id,
-                  goalContent: goal.content,
-                  fillHeight: true,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+    return _buildWorkspaceLayout(
+      detail: detailContent,
+      chat: (fillHeight) => GoalChatPanel(
+        key: ValueKey('goal-chat-${goal.id}'),
+        goalId: goal.id,
+        goalContent: goal.content,
+        fillHeight: fillHeight,
+      ),
     );
   }
 
@@ -517,40 +511,86 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
         const GoalPlanningProfileCard(),
       ],
     );
+    return _buildWorkspaceLayout(
+      detail: studioContext,
+      chat: (fillHeight) =>
+          GoalChatPanel(key: panelKey, studio: true, fillHeight: fillHeight),
+    );
+  }
+
+  Widget _buildWorkspaceLayout({
+    required Widget detail,
+    required Widget Function(bool fillHeight) chat,
+  }) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 720) {
-          return SingleChildScrollView(
+        final sideBySide = constraints.maxWidth >= 720;
+        final toggle = IconButton(
+          tooltip: _detailsCollapsed
+              ? context.l10n.expandGoalDetails
+              : context.l10n.collapseGoalDetails,
+          onPressed: () =>
+              setState(() => _detailsCollapsed = !_detailsCollapsed),
+          icon: Icon(
+            _detailsCollapsed ? Icons.chevron_right : Icons.chevron_left,
+          ),
+        );
+        final content = KeyedSubtree(key: _detailKey, child: detail);
+        final discussion = KeyedSubtree(
+          key: _chatKey,
+          child: chat(sideBySide || _detailsCollapsed),
+        );
+        final details = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(alignment: Alignment.centerRight, child: toggle),
+            if (sideBySide)
+              Expanded(child: SingleChildScrollView(child: content))
+            else
+              content,
+          ],
+        );
+        // Keep both subtrees mounted when collapsing or crossing the breakpoint:
+        // drafts, the active conversation and expanded sections must survive.
+        if (sideBySide || _detailsCollapsed) {
+          return Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                studioContext,
-                const SizedBox(height: 10),
-                const GoalChatPanel(key: panelKey, studio: true),
+                Flexible(
+                  flex: _detailsCollapsed ? 0 : 5,
+                  fit: FlexFit.tight,
+                  child: _detailsCollapsed
+                      ? SizedBox(
+                          width: 40,
+                          child: Column(
+                            children: [
+                              toggle,
+                              Visibility(
+                                visible: false,
+                                maintainState: true,
+                                child: UnconstrainedBox(
+                                  constrainedAxis: Axis.vertical,
+                                  child: SizedBox(width: 320, child: content),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : details,
+                ),
+                const SizedBox(width: 12),
+                Expanded(flex: 6, child: discussion),
               ],
             ),
           );
         }
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                flex: 5,
-                child: SingleChildScrollView(child: studioContext),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                flex: 6,
-                child: GoalChatPanel(
-                  key: panelKey,
-                  studio: true,
-                  fillHeight: true,
-                ),
-              ),
-            ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [details, const SizedBox(height: 10), discussion],
           ),
         );
       },
@@ -599,7 +639,9 @@ class _GoalListViewState extends ConsumerState<GoalListView> {
 /// 选中经 [selectedGoalIdProvider] 与主区详情/讨论共享；移动端
 /// 抽屉形态下点选后自动收起抽屉。
 class GoalWorkbenchPanel extends ConsumerWidget {
-  const GoalWorkbenchPanel({super.key});
+  const GoalWorkbenchPanel({super.key, this.onCollapse});
+
+  final VoidCallback? onCollapse;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -659,6 +701,13 @@ class GoalWorkbenchPanel extends ConsumerWidget {
                 ),
               ),
               const Spacer(),
+              if (onCollapse != null)
+                IconButton(
+                  tooltip: context.l10n.collapseGoalList,
+                  onPressed: onCollapse,
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                  visualDensity: VisualDensity.compact,
+                ),
               // 新建入口：始终可点——活跃已满时后端会以「暂停搁置」状态创建。
               FilledButton.tonalIcon(
                 onPressed: () => showGoalCreateSheet(context),

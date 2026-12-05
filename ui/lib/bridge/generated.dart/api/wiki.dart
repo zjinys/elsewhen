@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `rename_contact_checked`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 // These functions are ignored (category: IgnoreBecauseExplicitAttribute): `serve`
 
@@ -97,6 +98,19 @@ Future<WikiPageDto> saveWikiPageContent({
   contentMd: contentMd,
   reason: reason,
   expectedUpdatedAt: expectedUpdatedAt,
+);
+
+/// 联系人知识页人工改名。绑定页面 ID 和展示时标题，避免改到重建页或覆盖并发改名。
+Future<WikiPageDto> renameContactPage({
+  required String slug,
+  required String pageId,
+  required String expectedTitle,
+  required String title,
+}) => RustLib.instance.api.crateApiWikiRenameContactPage(
+  slug: slug,
+  pageId: pageId,
+  expectedTitle: expectedTitle,
+  title: title,
 );
 
 /// 素材页观点评价（仅 source/note）。opinion：Some("endorse")=认可 / Some("reject")=不认可 /

@@ -56,6 +56,7 @@ import 'knowledge_import.dart';
 import '../providers/knowledge_provider.dart';
 import 'feedback_toast.dart';
 import 'glass.dart';
+import 'contact_name_dialog.dart';
 
 part 'wiki_detail_import_section.dart';
 part 'wiki_page_parts/wiki_detail_entity_items.dart';

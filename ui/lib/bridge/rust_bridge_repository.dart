@@ -760,6 +760,18 @@ class RustBridgeRepository implements StorageRepository {
     return WikiPage.fromDto(dto);
   }
 
+  /// 人工修改联系人姓名，绑定原页面与展示标题。
+  Future<WikiPage> renameContactPage(WikiPage page, String title) async {
+    final dto = await api.renameContactPage(
+      slug: page.slug,
+      pageId: page.id,
+      expectedTitle: page.title,
+      title: title,
+    );
+    if (!_disposed) knowledgeRevision.value++;
+    return WikiPage.fromDto(dto);
+  }
+
   /// 与某页相关的人物关系（双向：作为人物方或作为事情/项目方）
   Future<List<Relation>> listRelationsForPage(String slug) async {
     final dtos = await api.listRelationsForPage(slug: slug);

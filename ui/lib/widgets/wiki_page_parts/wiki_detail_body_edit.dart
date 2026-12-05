@@ -432,8 +432,28 @@ extension _WikiPageBodyEdit on _WikiPageBodyState {
           ),
         ),
         _copyTitleButton(context),
+        if (widget.page.kind == 'person' && !_editing)
+          IconButton(
+            tooltip: context.l10n.contactRename,
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            onPressed: _renameContact,
+          ),
       ],
     );
+  }
+
+  /// 改名成功后更新当前页签与列表。
+  Future<void> _renameContact() async {
+    final page = widget.page;
+    final renamed = await showDialog<WikiPage>(
+      context: context,
+      builder: (_) => ContactNameDialog(page: page),
+    );
+    if (!mounted || renamed == null) return;
+    ref.invalidate(wikiPagesProvider);
+    ref.invalidate(wikiPageProvider(page.slug));
+    if (renamed.slug != page.slug) closeWikiTab(ref, 'page-${page.slug}');
+    openWikiPageTab(ref, renamed);
   }
 
   /// 复制标题：与来源链接 chip 同一套反馈（floating SnackBar），文案带「标题」

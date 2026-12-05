@@ -2450,6 +2450,30 @@ abstract class AppLocalizations {
   /// **'设立新目标愿景…（如：发布 Elsewhen 1.0）'**
   String get newGoalHint;
 
+  /// No description provided for @collapseGoalList.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起目标列表'**
+  String get collapseGoalList;
+
+  /// No description provided for @expandGoalList.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开目标列表'**
+  String get expandGoalList;
+
+  /// No description provided for @collapseGoalDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起目标详情栏'**
+  String get collapseGoalDetails;
+
+  /// No description provided for @expandGoalDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开目标详情栏'**
+  String get expandGoalDetails;
+
   /// No description provided for @collapseGoalContext.
   ///
   /// In zh, this message translates to:
@@ -15801,6 +15825,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'背景与参考资料'**
   String get goalWorkspaceContext;
+
+  /// No description provided for @contactRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改姓名'**
+  String get contactRename;
+
+  /// No description provided for @contactName.
+  ///
+  /// In zh, this message translates to:
+  /// **'姓名'**
+  String get contactName;
 }
 
 class _AppLocalizationsDelegate

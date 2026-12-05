@@ -3,7 +3,33 @@ part of '../wiki_editor_integration_test.dart';
 class _FakeRepo extends RustBridgeRepository {
   _FakeRepo({required this.page, this.wikilinkTarget});
 
-  final WikiPage page;
+  WikiPage page;
+  int renamedCount = 0;
+
+  @override
+  Future<WikiPage> renameContactPage(WikiPage original, String title) async {
+    if (saveThrows) throw Exception('模拟保存失败');
+    renamedCount++;
+    page = WikiPage(
+      id: original.id,
+      slug: 'person/$title',
+      kind: original.kind,
+      title: title,
+      summary: original.summary,
+      contentMd: original.contentMd,
+      tags: original.tags,
+      sourceEventIds: original.sourceEventIds,
+      evidenceCount: original.evidenceCount,
+      firstSeenAt: original.firstSeenAt,
+      lastSeenAt: original.lastSeenAt,
+      status: original.status,
+      createdAt: original.createdAt,
+      updatedAt: DateTime.now(),
+      area: original.area,
+    );
+    return page;
+  }
+
   final WikiPage? wikilinkTarget;
   int savedCount = 0;
   bool saveThrows = false;
@@ -18,6 +44,7 @@ class _FakeRepo extends RustBridgeRepository {
   @override
   Future<WikiPage?> getWikiPage(String slug) async {
     wikilinkLookups.add(slug);
+    if (slug == page.slug) return page;
     if (slug == wikilinkTarget?.slug) return wikilinkTarget;
     return page;
   }

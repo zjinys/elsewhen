@@ -125,7 +125,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.14.0-beta.2';
 
   @override
-  int get rustContentHash => -2115556014;
+  int get rustContentHash => 1956340267;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1197,6 +1197,13 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiKnowledgeRemoveKnowledgeRelation({
     required String slug,
     required String relationId,
+  });
+
+  Future<WikiPageDto> crateApiWikiRenameContactPage({
+    required String slug,
+    required String pageId,
+    required String expectedTitle,
+    required String title,
   });
 
   Future<void> crateApiConversationsRenameConversation({
@@ -9970,6 +9977,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "remove_knowledge_relation",
         argNames: ["slug", "relationId"],
+      );
+
+  @override
+  Future<WikiPageDto> crateApiWikiRenameContactPage({
+    required String slug,
+    required String pageId,
+    required String expectedTitle,
+    required String title,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          var arg0 = cst_encode_String(slug);
+          var arg1 = cst_encode_String(pageId);
+          var arg2 = cst_encode_String(expectedTitle);
+          var arg3 = cst_encode_String(title);
+          return wire.wire__crate__api__wiki__rename_contact_page(
+            port_,
+            arg0,
+            arg1,
+            arg2,
+            arg3,
+          );
+        },
+        codec: DcoCodec(
+          decodeSuccessData: dco_decode_wiki_page_dto,
+          decodeErrorData: dco_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiWikiRenameContactPageConstMeta,
+        argValues: [slug, pageId, expectedTitle, title],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWikiRenameContactPageConstMeta =>
+      const TaskConstMeta(
+        debugName: "rename_contact_page",
+        argNames: ["slug", "pageId", "expectedTitle", "title"],
       );
 
   @override

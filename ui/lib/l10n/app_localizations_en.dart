@@ -1335,6 +1335,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Describe a new goal… (for example: Release Elsewhen 1.0)';
 
   @override
+  String get collapseGoalList => 'Collapse goal list';
+
+  @override
+  String get expandGoalList => 'Expand goal list';
+
+  @override
+  String get collapseGoalDetails => 'Collapse goal details';
+
+  @override
+  String get expandGoalDetails => 'Expand goal details';
+
+  @override
   String get collapseGoalContext => 'Hide goal context';
 
   @override
@@ -9351,4 +9363,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goalWorkspaceContext => 'Context and references';
+
+  @override
+  String get contactRename => 'Edit name';
+
+  @override
+  String get contactName => 'Name';
 }

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueNom,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.14.0-beta.2";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2115556014;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1956340267;
 
 // Section: executor
 
@@ -6951,6 +6951,40 @@ fn wire__crate__api__knowledge__remove_knowledge_relation_impl(
                         let output_ok = crate::api::knowledge::remove_knowledge_relation(
                             api_slug,
                             api_relation_id,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__wiki__rename_contact_page_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    slug: impl CstDecode<String>,
+    page_id: impl CstDecode<String>,
+    expected_title: impl CstDecode<String>,
+    title: impl CstDecode<String>,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::DcoCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rename_contact_page",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let api_slug = slug.cst_decode();
+            let api_page_id = page_id.cst_decode();
+            let api_expected_title = expected_title.cst_decode();
+            let api_title = title.cst_decode();
+            move |context| {
+                transform_result_dco::<_, _, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::wiki::rename_contact_page(
+                            api_slug,
+                            api_page_id,
+                            api_expected_title,
+                            api_title,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),
@@ -32965,6 +32999,23 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__wiki__rename_contact_page(
+        port_: i64,
+        slug: *mut wire_cst_list_prim_u_8_strict,
+        page_id: *mut wire_cst_list_prim_u_8_strict,
+        expected_title: *mut wire_cst_list_prim_u_8_strict,
+        title: *mut wire_cst_list_prim_u_8_strict,
+    ) {
+        wire__crate__api__wiki__rename_contact_page_impl(
+            port_,
+            slug,
+            page_id,
+            expected_title,
+            title,
+        )
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_elsewhen_ui_wire__crate__api__conversations__rename_conversation(
         port_: i64,
         conversation_id: *mut wire_cst_list_prim_u_8_strict,
@@ -46140,6 +46191,23 @@ mod web {
         relation_id: String,
     ) {
         wire__crate__api__knowledge__remove_knowledge_relation_impl(port_, slug, relation_id)
+    }
+
+    #[wasm_bindgen]
+    pub fn wire__crate__api__wiki__rename_contact_page(
+        port_: flutter_rust_bridge::for_generated::MessagePort,
+        slug: String,
+        page_id: String,
+        expected_title: String,
+        title: String,
+    ) {
+        wire__crate__api__wiki__rename_contact_page_impl(
+            port_,
+            slug,
+            page_id,
+            expected_title,
+            title,
+        )
     }
 
     #[wasm_bindgen]
